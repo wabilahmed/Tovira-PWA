@@ -3,6 +3,11 @@ import { render, screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { ImportReview, type ReviewResult } from './ImportReview.js';
 
+// [P91 · owner, 28 Nov] The annual tests moved to monthly in P90-3 are restored as they were, and run with the annual
+// switch turned on here, so the annual path stays covered whatever the app shows. The hidden state is pinned in
+// billing/annual-hidden-p90.test.tsx.
+vi.mock('../billing/plans.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../billing/plans.js')>()), ANNUAL_AVAILABLE: true }));
+
 function result(over: Partial<ReviewResult> = {}): ReviewResult {
   return { repName: 'Wabil', needsRepId: false, rows: [], ...over };
 }
@@ -172,9 +177,8 @@ describe('<ImportReview>', () => {
       upsell={{ shortfall: true, n: 3, canTopUp: false, recommendedOptionId: null, options: [] }}
     />);
     expect(screen.getByTestId('subscribe-upsell')).toHaveTextContent('Subscribing gives you 10,000 messages a month.'); // [P37 · owner] was "…to the full AED 60."; [P83] in messages
-    // [P90-3 · owner, Prompt 88] moved: the annual plan is hidden until its checkout is proven, so the prompt offers monthly only
-    await userEvent.click(screen.getByTestId('subscribe-monthly'));
-    expect(onSubscribe).toHaveBeenLastCalledWith('monthly');
+    await userEvent.click(screen.getByTestId('subscribe-annual'));
+    expect(onSubscribe).toHaveBeenLastCalledWith('annual');
     await userEvent.click(screen.getByTestId('subscribe-monthly'));
     expect(onSubscribe).toHaveBeenLastCalledWith('monthly');
     expect(screen.queryByText(/\+\d+%/)).toBeNull(); // no top-up option (percentage) buttons for a trial — the tell of a top-up price

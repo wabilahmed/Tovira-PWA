@@ -5,6 +5,11 @@ import { Inventory, type InventoryApi } from './Inventory.js';
 import type { InventoryItem } from './inventoryClient.js';
 import { LOCKED } from '../billing/gated.js';
 
+// [P91 · owner, 28 Nov] The annual tests moved to monthly in P90-3 are restored as they were, and run with the annual
+// switch turned on here, so the annual path stays covered whatever the app shows. The hidden state is pinned in
+// billing/annual-hidden-p90.test.tsx.
+vi.mock('../billing/plans.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../billing/plans.js')>()), ANNUAL_AVAILABLE: true }));
+
 const item = (over: Partial<InventoryItem>): InventoryItem => ({
   id: 'i1', title: 'Marina 402', description: '2-bed, sea view', quantity: 3,
   status: 'active', disabledReason: null, createdAt: 1, updatedAt: 1, ...over,
@@ -93,8 +98,7 @@ describe('<Inventory>', () => {
 
   it('a lapsed trial (402 → LOCKED) shows the Locked card but keeps the add form usable', async () => {
     render(<Inventory api={makeApi({ list: vi.fn().mockResolvedValue(LOCKED) })} onSubscribe={vi.fn()} />);
-    // [P90-3 · owner, Prompt 88] moved: the annual plan is hidden until its checkout is proven, so the prompt offers monthly only
-    await waitFor(() => expect(screen.getByTestId('subscribe-monthly')).toBeInTheDocument()); // Locked card's plan button
+    await waitFor(() => expect(screen.getByTestId('subscribe-annual')).toBeInTheDocument()); // Locked card's plan buttons
     // [P46-1 · owner] the add form is the "+ Add item" sheet
     await userEvent.click(screen.getByRole('button', { name: '+ Add item' }));
     expect(screen.getByLabelText('Title')).toBeInTheDocument();

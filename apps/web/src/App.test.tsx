@@ -3,6 +3,11 @@ import { render, screen, within, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from './App.js';
 
+// [P91 · owner, 28 Nov] The annual tests moved to monthly in P90-3 are restored as they were, and run with the annual
+// switch turned on here, so the annual path stays covered whatever the app shows. The hidden state is pinned in
+// billing/annual-hidden-p90.test.tsx.
+vi.mock('./billing/plans.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('./billing/plans.js')>()), ANNUAL_AVAILABLE: true }));
+
 function json(status: number, body: unknown): Response {
   return new Response(JSON.stringify(body), { status, headers: { 'content-type': 'application/json' } });
 }
@@ -153,9 +158,9 @@ describe('<App> integration', () => {
     await user.click(await screen.findByRole('button', { name: /meridian/i })); // open the client
     await user.click(await screen.findByRole('button', { name: /pre-meeting brief/i }));
     expect(await screen.findByText(/your trial has ended/i)).toBeInTheDocument();
-    // The Locked card's plan button starts checkout.
-    // [P90-3 · owner, Prompt 88] moved: the annual plan is hidden until its checkout is proven, so the prompt offers monthly only
-    await user.click(screen.getByTestId('subscribe-monthly'));
+    // The Locked card offers both plans; the annual button starts checkout.
+    expect(screen.getByTestId('subscribe-monthly')).toBeInTheDocument();
+    await user.click(screen.getByTestId('subscribe-annual'));
     await waitFor(() => expect((globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.some((c) => String(c[0]).includes('/billing/checkout'))).toBe(true));
   });
 

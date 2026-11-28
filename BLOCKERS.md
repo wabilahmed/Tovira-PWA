@@ -230,6 +230,16 @@ The seven game pages are static files at `game/index.html` and `game/<industry>/
 - **Left as it was:** the checkout disclosure sentence ("monthly plans each month, yearly plans each year"), which mirrors the Terms.
 - **To bring it back:** create the yearly Stripe price ([P89-annual]), prove a test-mode checkout, then set the switch to true.
 
+## [P91] Annual checkout proven in Stripe test mode; the switch stays off for the owner (28 Nov)
+- **Tests:** the annual tests moved to monthly in P90-3 are restored as they were. Each of the eight files turns the annual switch on for itself, so the annual path is tested whatever the app shows. All pass: the app's annual code was never the broken part.
+- **What was broken:** Stripe, not the code. Test mode had no yearly price; the only AED 2,990 price bills every month. The API checks the price's interval before every checkout and refuses a mismatch (503 "Billing is being set up"), which is why annual never worked.
+- **Fixed in test mode:** a yearly AED 2,990 price now exists on "Tovira Yearly Subscription": `price_1UgmSARouYBVUKS02C8dGyub`. The old monthly-interval AED 2,990 price is left as it was.
+- **Proof (local API on Stripe test mode, stub model):** Subscription → "Subscribe annually: AED 2,990 / year" → Stripe showed "AED 2,990.00 per year, billed annually" → test card → back on "You're subscribed to the Yearly plan." All 12 webhooks answered 200. The account went active with the period 28 Nov 2026 to 28 Nov 2027, and Stripe shows the same yearly subscription. With the old price in the annual slot, the checkout is still refused. Screenshots: `~/Tovira-screens-2026-11-28/annual-checkout-proof/`. The test subscription was cancelled afterwards.
+- **Not yet safe to switch on in prod:** prod's STRIPE_ANNUAL_PRICE_ID has not changed, and I cannot read it. Owner steps:
+  1. Set STRIPE_ANNUAL_PRICE_ID in the prod secret to a yearly AED 2,990 price in the mode prod uses (the id above if prod is on test mode; a new yearly price if it is live), then redeploy.
+  2. Check the ops health view: the annual plan check must read `ok: true` with interval `year`.
+  3. Then set `ANNUAL_AVAILABLE` to true, and separately restore the landing line ([P89-annual]).
+
 ## [P90-5] A rep cannot delete one client (findings only, 28 Nov, Prompt 88)
 - **In the app:** a rep can delete a single promise, a single meeting, or the whole account. There is no button and no API route to delete one client and what was derived from it.
 - **Privacy Policy:** conversations "are deleted when you close your account"; "You can ask us to give you a copy of your data, correct it, delete it"; a person in a chat can ask for erasure, which the operator handles.

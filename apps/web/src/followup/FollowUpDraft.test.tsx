@@ -4,6 +4,11 @@ import userEvent from '@testing-library/user-event';
 import { FollowUpDraft, type FollowUpApi } from './FollowUpDraft.js';
 import { LOCKED } from '../billing/gated.js';
 
+// [P91 · owner, 28 Nov] The annual tests moved to monthly in P90-3 are restored as they were, and run with the annual
+// switch turned on here, so the annual path stays covered whatever the app shows. The hidden state is pinned in
+// billing/annual-hidden-p90.test.tsx.
+vi.mock('../billing/plans.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('../billing/plans.js')>()), ANNUAL_AVAILABLE: true }));
+
 // [P69 · owner] "Reading…" → "Analysing…" everywhere (one voice): the pinned wording below changed by owner decision.
 
 const makeApi = (draft: string | null): FollowUpApi => ({ draftFollowUp: vi.fn().mockResolvedValue(draft) });
@@ -20,9 +25,8 @@ describe('<FollowUpDraft>', () => {
     await user.click(screen.getByRole('button', { name: /draft follow-up/i }));
     expect(await screen.findByText(/your trial has ended/i)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument(); // not an error
-    // [P90-3 · owner, Prompt 88] moved: the annual plan is hidden until its checkout is proven, so the prompt offers monthly only
-    await user.click(screen.getByTestId('subscribe-monthly'));
-    expect(onSubscribe).toHaveBeenLastCalledWith('monthly');
+    await user.click(screen.getByTestId('subscribe-annual'));
+    expect(onSubscribe).toHaveBeenLastCalledWith('annual');
   });
 
   // [P18-10g] A never-trialed account (status 'none') must NOT read "Your trial has ended" in the
