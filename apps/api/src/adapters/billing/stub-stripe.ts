@@ -1,4 +1,5 @@
 import type { CheckoutSessionInfo, CustomerDetails, Plan, PlanPriceCheck, StripeCheckout, StripeGateway, StripeWebhookEvent } from '../../ports/billing.js';
+import { PLAN_PRICES, PRICE_CURRENCY } from '../../services/billing/prices.js';
 
 /**
  * Local stand-in for Stripe (test mode). Checkout returns a fake URL; webhook
@@ -35,8 +36,8 @@ export class StubStripeGateway implements StripeGateway {
   // trips the interval guard. The real gateway does the live check.
   async verifyPlanPrices(): Promise<PlanPriceCheck[]> {
     return [
-      { plan: 'monthly', priceId: 'stub_monthly', expected: 'month', interval: 'month', ok: true },
-      { plan: 'annual', priceId: 'stub_annual', expected: 'year', interval: 'year', ok: true },
+      { plan: 'monthly', priceId: 'stub_monthly', expected: 'month', interval: 'month', intervalCount: 1, currency: PRICE_CURRENCY, unitAmount: PLAN_PRICES.monthly.cents, expectedCurrency: PRICE_CURRENCY, expectedUnitAmount: PLAN_PRICES.monthly.cents, livemode: false, ok: true },
+      { plan: 'annual', priceId: 'stub_annual', expected: 'year', interval: 'year', intervalCount: 1, currency: PRICE_CURRENCY, unitAmount: PLAN_PRICES.annual.cents, expectedCurrency: PRICE_CURRENCY, expectedUnitAmount: PLAN_PRICES.annual.cents, livemode: false, ok: true },
     ];
   }
 

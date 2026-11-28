@@ -1,6 +1,10 @@
 import Stripe from 'stripe';
 import type { CheckoutSessionInfo, CustomerDetails, Plan, PlanInterval, PlanPriceCheck, StripeCheckout, StripeGateway, StripeWebhookEvent } from '../../ports/billing.js';
 import { PriceIntervalMismatchError } from '../../ports/billing.js';
+import { PLAN_PRICES, PRICE_CURRENCY } from '../../services/billing/prices.js';
+
+/** [P92] What Stripe holds for one price. */
+interface StripePriceFacts { interval: string | null; intervalCount: number | null; currency: string | null; unitAmount: number | null; livemode: boolean | null }
 
 /** Minimal Stripe surface we use — lets tests inject a fake (no live calls/keys). */
 export interface StripeLike {
@@ -22,7 +26,7 @@ export interface StripeLike {
     update(id: string, params: Stripe.CustomerUpdateParams): Promise<{ id: string }>;
   };
   // [PAY-04] Read a price to verify its recurring interval before charging on it.
-  prices: { retrieve(id: string): Promise<{ recurring: { interval: string } | null }> };
+  prices: { retrieve(id: string): Promise<{ recurring: { interval: string; interval_count?: number } | null; unit_amount?: number | null; currency?: string; livemode?: boolean }> };
   invoices: { pay(id: string, params?: Stripe.InvoicePayParams): Promise<{ status: string | null }> };
   billingPortal: { sessions: { create(params: Stripe.BillingPortal.SessionCreateParams): Promise<{ url: string }> } };
   webhooks: { constructEvent(payload: string, sig: string, secret: string): Stripe.Event };
@@ -88,20 +92,31 @@ export class StripeGatewayImpl implements StripeGateway {
 
   // [PAY-04] Price intervals don't change under us, so cache each verified lookup — a steady-state
   // checkout costs no extra Stripe call.
-  private readonly intervalCache = new Map<string, string | null>();
+  private readonly priceCache = new Map<string, StripePriceFacts>();
 
   private planInterval(plan: Plan): PlanInterval {
     return plan === 'annual' ? 'year' : 'month';
   }
 
-  /** The recurring interval of a price (null if not recurring), cached after the first lookup. */
-  private async priceInterval(priceId: string): Promise<string | null> {
-    const cached = this.intervalCache.get(priceId);
+  /** What Stripe holds for a price (interval, count, currency, amount, mode), cached after the first lookup. */
+  private async priceFacts(priceId: string): Promise<StripePriceFacts> {
+    const cached = this.priceCache.get(priceId);
     if (cached !== undefined) return cached;
     const price = await this.stripe.prices.retrieve(priceId);
-    const interval = price.recurring?.interval ?? null;
-    this.intervalCache.set(priceId, interval);
-    return interval;
+    const facts: StripePriceFacts = {
+      interval: price.recurring?.interval ?? null,
+      intervalCount: price.recurring ? price.recurring.interval_count ?? 1 : null,
+      currency: typeof price.currency === 'string' ? price.currency.toLowerCase() : null,
+      unitAmount: typeof price.unit_amount === 'number' ? price.unit_amount : null,
+      livemode: typeof price.livemode === 'boolean' ? price.livemode : null,
+    };
+    this.priceCache.set(priceId, facts);
+    return facts;
+  }
+
+  /** The recurring interval of a price (null if not recurring). */
+  private async priceInterval(priceId: string): Promise<string | null> {
+    return (await this.priceFacts(priceId)).interval;
   }
 
   /** [PAY-04] Refuse the checkout unless the price's interval matches the plan. A lookup failure fails
@@ -129,11 +144,14 @@ export class StripeGatewayImpl implements StripeGateway {
     const out: PlanPriceCheck[] = [];
     for (const { plan, priceId } of plans) {
       const expected = this.planInterval(plan);
+      // [P92 · owner, Prompt 89] the amount and currency the plan must have (the price the screens show)
+      const want = { expectedCurrency: PRICE_CURRENCY, expectedUnitAmount: PLAN_PRICES[plan].cents };
       try {
-        const interval = await this.priceInterval(priceId);
-        out.push({ plan, priceId, expected, interval, ok: interval === expected });
+        const f = await this.priceFacts(priceId);
+        const ok = f.interval === expected && f.intervalCount === 1 && f.currency === want.expectedCurrency && f.unitAmount === want.expectedUnitAmount;
+        out.push({ plan, priceId, expected, interval: f.interval, intervalCount: f.intervalCount, currency: f.currency, unitAmount: f.unitAmount, ...want, livemode: f.livemode, ok });
       } catch {
-        out.push({ plan, priceId, expected, interval: null, ok: false, error: 'lookup_failed' });
+        out.push({ plan, priceId, expected, interval: null, intervalCount: null, currency: null, unitAmount: null, ...want, livemode: null, ok: false, error: 'lookup_failed' });
       }
     }
     return out;

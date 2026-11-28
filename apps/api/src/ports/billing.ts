@@ -191,6 +191,17 @@ export interface PlanPriceCheck {
   expected: PlanInterval;
   /** The price's actual recurring interval, or null (not recurring / lookup failed). */
   interval: string | null;
+  /** [P92] How many intervals between charges (1 = every month / every year); null if not recurring or not read. */
+  intervalCount: number | null;
+  /** [P92] What Stripe will charge: the price's currency (lower case) and amount in its smallest unit (cents). */
+  currency: string | null;
+  unitAmount: number | null;
+  /** [P92] What the plan must cost (services/billing/prices.ts): the price the screens show. */
+  expectedCurrency: string;
+  expectedUnitAmount: number;
+  /** [P92] true = a live-mode price, false = test mode; null if not read. */
+  livemode: boolean | null;
+  /** The interval, the interval count (1), the currency and the amount all match. */
   ok: boolean;
   /** Set when the price could not be looked up. */
   error?: string;

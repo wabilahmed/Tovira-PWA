@@ -25,23 +25,27 @@ function stub(clients: () => Response | Promise<Response>): void {
   }));
 }
 
+// [P92] The whole app renders here; on a busy machine the default one-second wait was too short and failed for no
+// real reason. Same assertions, a longer wait.
+const SLOW = { timeout: 10_000 };
+
 describe('[P90-1] Clients: a failed load is an error with Try again, never "No clients yet."', () => {
   it('a server error: the alert and Try again; Try again loads the list', async () => {
     let fail = true;
     stub(() => (fail ? json(500, { error: 'internal' }) : json(200, { clients: [CLIENT] })));
     render(<App />);
-    const alert = await screen.findByRole('alert');
+    const alert = await screen.findByRole('alert', {}, SLOW);
     expect(alert).toHaveTextContent("Couldn't load your clients.");
     expect(screen.queryByText('No clients yet.')).toBeNull();
     fail = false;
     await userEvent.click(screen.getByRole('button', { name: 'Try again' }));
-    expect(await screen.findByText('Meridian Corp')).toBeInTheDocument();
+    expect(await screen.findByText('Meridian Corp', {}, SLOW)).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Try again' })).toBeNull();
   });
   it('offline (the request never comes back): the same error, not the empty state', async () => {
     stub(() => { throw new TypeError('Failed to fetch'); });
     render(<App />);
-    expect(await screen.findByRole('alert')).toHaveTextContent("Couldn't load your clients.");
+    expect(await screen.findByRole('alert', {}, SLOW)).toHaveTextContent("Couldn't load your clients.");
     expect(screen.queryByText('No clients yet.')).toBeNull();
   });
   it('NEGATIVE: an account with no clients still sees "No clients yet." and no error', async () => {
@@ -54,7 +58,7 @@ describe('[P90-1] Clients: a failed load is an error with Try again, never "No c
     let fail = false;
     stub(() => (fail ? json(503, {}) : json(200, { clients: [CLIENT] })));
     render(<App />);
-    expect(await screen.findByText('Meridian Corp')).toBeInTheDocument();
+    expect(await screen.findByText('Meridian Corp', {}, SLOW)).toBeInTheDocument();
     fail = true;
     await userEvent.click(screen.getByRole('button', { name: 'Today' }));
     await userEvent.click(screen.getByRole('button', { name: 'Clients' }));

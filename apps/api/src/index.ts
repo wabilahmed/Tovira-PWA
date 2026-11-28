@@ -24,6 +24,7 @@ import { BulkBatchNotifier } from './services/import/bulk-batch-notifier.js';
 import { withClaimHeartbeat } from './services/import/claim-heartbeat.js';
 import { messagesToRead } from './services/import/reading-estimate.js';
 import { createPackCreditor } from './services/billing/credit-pack.js';
+import { planPriceLogLine } from './services/billing/plan-price-log.js';
 import { KeptSuggestionService } from './services/promises/kept-suggestion-service.js';
 import { BulkBatchRetentionService, BULK_BATCH_TTL_MS } from './services/import/bulk-batch-retention.js';
 import { BulkUpsellService } from './services/import/bulk-upsell.js';
@@ -867,6 +868,9 @@ async function main(): Promise<void> {
   });
   server.listen(config.port, () => {
     console.log(`[api] listening on http://0.0.0.0:${config.port} (${config.nodeEnv})`);
+    // [P92 · owner, Prompt 89] what Stripe holds for each plan's price, once at boot (real Stripe only): the same facts
+    // as the ops health view, so a deploy shows them in the service log.
+    if (config.stripeSecretKey) void billing.verifyPlanPrices().then((checks) => console.log(planPriceLogLine(checks))).catch(() => console.warn('[billing] plan prices: could not be checked at boot'));
     // CACHE-1: name, per task class, the model + prefix size + whether a cache
     // breakpoint is set — so a broken/absent cache is visible at boot, not inferred.
     const prefixTok = estimateTokens(EXTRACTION_SYSTEM_PROMPT);

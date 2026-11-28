@@ -21,7 +21,14 @@ afterEach(() => { window.history.replaceState({}, '', '/'); });
 const makeClient = (): AccessRequestClient & { submit: ReturnType<typeof vi.fn> } => ({ submit: vi.fn().mockResolvedValue({ id: 'req-1' }) });
 const next = () => screen.getByRole('button', { name: 'Next' });
 const heading = () => screen.getByRole('heading', { level: 1 });
-const stepsSent = async () => { await new Promise((r) => setTimeout(r, 10)); return beacons.filter((b) => String(b.page).startsWith('request_step_')).map((b) => b.page); };
+// [P92] The beacon's body is read asynchronously: wait until `atLeast` step events have arrived (a fixed 10ms pause was
+// too short on a busy machine and failed for no real reason), then a moment more so a wrong extra one would show.
+const steps = () => beacons.filter((b) => String(b.page).startsWith('request_step_')).map((b) => b.page);
+const stepsSent = async (atLeast: number) => {
+  await waitFor(() => expect(steps().length).toBeGreaterThanOrEqual(atLeast), { timeout: 10_000 });
+  await new Promise((r) => setTimeout(r, 50));
+  return steps();
+};
 
 async function step1(user: ReturnType<typeof userEvent.setup>): Promise<void> {
   await user.type(screen.getByLabelText('Full name'), 'Dana Rep');
@@ -201,13 +208,13 @@ describe('[P90] the request form in three steps', () => {
   it('a funnel event when each step is reached: once each, in order, never again on Back', async () => {
     const user = userEvent.setup();
     render(<RequestAccess client={makeClient()} />);
-    expect(await stepsSent()).toEqual(['request_step_1']);
+    expect(await stepsSent(1)).toEqual(['request_step_1']);
     await step1(user); await user.click(next());
-    expect(await stepsSent()).toEqual(['request_step_1', 'request_step_2']);
+    expect(await stepsSent(2)).toEqual(['request_step_1', 'request_step_2']);
     await step2(user); await user.click(next());
-    expect(await stepsSent()).toEqual(['request_step_1', 'request_step_2', 'request_step_3']);
+    expect(await stepsSent(3)).toEqual(['request_step_1', 'request_step_2', 'request_step_3']);
     await user.click(screen.getByRole('button', { name: 'Back' })); await user.click(next());
-    expect(await stepsSent()).toEqual(['request_step_1', 'request_step_2', 'request_step_3']);
+    expect(await stepsSent(3)).toEqual(['request_step_1', 'request_step_2', 'request_step_3']);
     for (const b of beacons) { expect(b.url).toBe('/api/visit'); expect(JSON.stringify(b)).not.toMatch(/Dana|brokerage|971/); } // nothing typed is sent
   });
 

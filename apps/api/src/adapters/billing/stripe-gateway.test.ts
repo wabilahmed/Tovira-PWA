@@ -3,6 +3,13 @@ import { StripeGatewayImpl, type StripeLike } from './stripe-gateway.js';
 
 const opts = { secretKey: 'sk_test_x', webhookSecret: 'whsec_x', priceId: 'price_1', successUrl: 'http://s', cancelUrl: 'http://c' };
 
+// [P92 · owner, Prompt 89] moved: a plan's Stripe price must now match the amount and currency too ("monthly = USD 69.00
+// billed every month, yearly = USD 690.00 billed every year"), so the fake price carries them. A price id mentioning
+// "annual" is the yearly price, anything else the monthly one.
+const usdPrice = (id: string) => (id.includes('annual')
+  ? { recurring: { interval: 'year', interval_count: 1 }, unit_amount: 69000, currency: 'usd', livemode: false }
+  : { recurring: { interval: 'month', interval_count: 1 }, unit_amount: 6900, currency: 'usd', livemode: false });
+
 describe('StripeGatewayImpl', () => {
   function fakeStripe(over: Partial<StripeLike> = {}) {
     const sessionCreate = vi.fn(async (_p: Record<string, unknown>) => ({ url: 'https://checkout.stripe.com/abc', id: 'cs_1' }));
@@ -10,7 +17,7 @@ describe('StripeGatewayImpl', () => {
     const customerUpdate = vi.fn(async (_id: string, _p: Record<string, unknown>) => ({ id: 'cus_new' }));
     // [PAY-04] The interval guard looks the price up before checkout. By default a price id mentioning
     // "annual" is a yearly price, anything else monthly — so the existing monthly/annual flows verify clean.
-    const priceRetrieve = vi.fn(async (id: string) => ({ recurring: { interval: id.includes('annual') ? 'year' : 'month' } }));
+    const priceRetrieve = vi.fn(async (id: string) => usdPrice(id));
     const stripe = {
       checkout: { sessions: { create: sessionCreate } },
       customers: { create: customerCreate, update: customerUpdate },
@@ -230,7 +237,7 @@ describe('StripeGatewayImpl', () => {
   describe('PAY-04 price-interval guard', () => {
     it('refuses a YEARLY checkout when the annual price is not a yearly interval (and creates no session)', async () => {
       const { stripe, sessionCreate, customerCreate } = fakeStripe({
-        prices: { retrieve: vi.fn(async () => ({ recurring: { interval: 'month' } })) },
+        prices: { retrieve: vi.fn(async () => ({ ...usdPrice('price_annual'), recurring: { interval: 'month', interval_count: 1 } })) },
       } as unknown as Partial<StripeLike>);
       const g = new StripeGatewayImpl({ ...opts, annualPriceId: 'price_annual', stripe });
       await expect(g.createCheckoutSession('u', 'a@b.com', 'annual')).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
@@ -240,7 +247,7 @@ describe('StripeGatewayImpl', () => {
 
     it('refuses a MONTHLY checkout when the monthly price is not a monthly interval', async () => {
       const { stripe, sessionCreate } = fakeStripe({
-        prices: { retrieve: vi.fn(async () => ({ recurring: { interval: 'year' } })) },
+        prices: { retrieve: vi.fn(async () => ({ ...usdPrice('price_1'), recurring: { interval: 'year', interval_count: 1 } })) },
       } as unknown as Partial<StripeLike>);
       const g = new StripeGatewayImpl({ ...opts, stripe });
       await expect(g.createCheckoutSession('u', 'a@b.com', 'monthly')).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
@@ -257,7 +264,7 @@ describe('StripeGatewayImpl', () => {
 
     it('verifyPlanPrices reports ok per plan and flags a mismatch (for the /health ops view)', async () => {
       const { stripe } = fakeStripe({
-        prices: { retrieve: vi.fn(async (id: string) => ({ recurring: { interval: id.includes('annual') ? 'month' : 'month' } })) },
+        prices: { retrieve: vi.fn(async (id: string) => ({ ...usdPrice(id), recurring: { interval: 'month', interval_count: 1 } })) },
       } as unknown as Partial<StripeLike>);
       const checks = await new StripeGatewayImpl({ ...opts, annualPriceId: 'price_annual', stripe }).verifyPlanPrices();
       const monthly = checks.find((c) => c.plan === 'monthly')!;
@@ -265,6 +272,31 @@ describe('StripeGatewayImpl', () => {
       expect(monthly.ok).toBe(true); // month price is a month interval
       expect(annual.ok).toBe(false); // annual price wrongly a month interval
       expect(annual.interval).toBe('month');
+    });
+
+    // [P92 · owner, Prompt 89] "If either has the wrong amount, currency or interval, stop there." The same check
+    // guards the checkout: the page says $69 a month and $690 a year, so Stripe may charge nothing else.
+    describe('[P92] the amount and the currency', () => {
+      const withPrices = (prices: Record<string, unknown>) => fakeStripe({ prices: { retrieve: vi.fn(async (id: string) => prices[id] ?? usdPrice(id)) } } as unknown as Partial<StripeLike>);
+      const gw = (stripe: StripeLike) => new StripeGatewayImpl({ ...opts, annualPriceId: 'price_annual', stripe });
+
+      it('the health view: each plan with what Stripe holds and what it must be', async () => {
+        const { stripe } = withPrices({ price_annual: { recurring: { interval: 'year', interval_count: 1 }, unit_amount: 299000, currency: 'aed', livemode: true } });
+        const checks = await gw(stripe).verifyPlanPrices();
+        expect(checks.find((c) => c.plan === 'monthly')).toEqual({
+          plan: 'monthly', priceId: 'price_1', expected: 'month', interval: 'month', intervalCount: 1, currency: 'usd', unitAmount: 6900,
+          expectedCurrency: 'usd', expectedUnitAmount: 6900, livemode: false, ok: true,
+        });
+        expect(checks.find((c) => c.plan === 'annual')).toEqual({
+          plan: 'annual', priceId: 'price_annual', expected: 'year', interval: 'year', intervalCount: 1, currency: 'aed', unitAmount: 299000,
+          expectedCurrency: 'usd', expectedUnitAmount: 69000, livemode: true, ok: false,
+        });
+      });
+      it('the health view: a price that cannot be read is not ok', async () => {
+        const { stripe } = fakeStripe({ prices: { retrieve: vi.fn(async () => { throw new Error('No such price'); }) } } as unknown as Partial<StripeLike>);
+        const checks = await gw(stripe).verifyPlanPrices();
+        expect(checks.every((c) => c.ok === false && c.error === 'lookup_failed' && c.unitAmount === null && c.currency === null)).toBe(true);
+      });
     });
   });
 });
@@ -293,7 +325,7 @@ describe('[P29] a test-mode customer id in live mode', () => {
     const stripe = {
       checkout: { sessions: { create: sessionCreate } },
       customers: { create: customerCreate, update: vi.fn(over.customerUpdate ?? (async () => { throw noSuchCustomer(); })) },
-      prices: { retrieve: async (id: string) => ({ recurring: { interval: id.includes('annual') ? 'year' : 'month' } }) },
+      prices: { retrieve: async (id: string) => usdPrice(id) },
       billingPortal: { sessions: { create: portalCreate } },
       webhooks: { constructEvent: () => ({}) },
     } as unknown as StripeLike;
@@ -357,7 +389,7 @@ describe('[P32] checkout sends no tax parameters while the VAT switch is off', (
     const stripe = {
       checkout: { sessions: { create: async (p: Record<string, unknown>) => { calls.push(p); return { url: 'https://checkout.stripe.com/x', id: 'cs' }; } } },
       customers: { create: async () => ({ id: 'cus_1' }), update: async () => ({ id: 'cus_1' }) },
-      prices: { retrieve: async (id: string) => ({ recurring: { interval: id.includes('annual') ? 'year' : 'month' } }) },
+      prices: { retrieve: async (id: string) => usdPrice(id) },
       webhooks: { constructEvent: () => ({}) },
     } as unknown as StripeLike;
     const g = new StripeGatewayImpl({ secretKey: 'sk_test_x', webhookSecret: 'whsec_x', priceId: 'price_1', annualPriceId: 'price_annual', successUrl: 'http://s', cancelUrl: 'http://c', stripe });
