@@ -1,16 +1,27 @@
 /**
  * [P11-ship] The single source of the plan ids and their displayed prices, shared by the Billing page
- * and every SubscribeNow upsell so a price can never drift between two surfaces. The AED amounts are
- * the published subscription prices (no VAT: Prospera is not VAT-registered — P32); they mirror the Stripe prices behind
- * STRIPE_PRICE_ID / STRIPE_ANNUAL_PRICE_ID. `annual.save` is the two-months-free saving (2 × 299 = 598).
+ * and every SubscribeNow upsell so a price can never drift between two surfaces.
+ *
+ * [P92 · owner, Prompt 89, 28 Nov] US dollars: "$69 a month" and "$690 a year". The amounts (in cents) are the ones the
+ * API holds in services/billing/prices.ts, which the checkout refuses to depart from; test/prices-match.test.ts fails
+ * if the two files ever disagree, so the page can never show one price while Stripe charges another.
  */
 export type Plan = 'monthly' | 'annual';
 
-/** [P90-3 · owner, Prompt 88] The annual plan is offered nowhere in the app until its checkout is proven end to end
- *  (Stripe has no yearly price yet: BLOCKERS [P89-annual]). Turn this on when it is. */
-export const ANNUAL_AVAILABLE: boolean = false;
+/** [P90-3 · owner, Prompt 88] One switch for the annual plan everywhere in the app. [P92 · owner, Prompt 89] On: the
+ *  yearly price (USD 690.00 billed every year) was verified in production before this was turned on. */
+export const ANNUAL_AVAILABLE: boolean = true;
 
-export const PLANS: Record<Plan, { id: Plan; price: string }> & { annual: { save: string } } = {
-  monthly: { id: 'monthly', price: 'AED 299 / month' },
-  annual: { id: 'annual', price: 'AED 2,990 / year', save: 'save AED 598' },
+export const PLAN_CURRENCY = 'usd';
+const dollars = (cents: number): string => {
+  const digits = cents % 100 === 0 ? 0 : 2;
+  return `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: digits, maximumFractionDigits: digits })}`;
+};
+
+const MONTHLY_CENTS = 6900;
+const ANNUAL_CENTS = 69000;
+export const PLANS: Record<Plan, { id: Plan; cents: number; interval: 'month' | 'year'; price: string }> & { annual: { save: string } } = {
+  monthly: { id: 'monthly', cents: MONTHLY_CENTS, interval: 'month', price: `${dollars(MONTHLY_CENTS)} a month` },
+  // the saving against twelve months of the monthly plan: 12 x $69 - $690 = $138 (two months free)
+  annual: { id: 'annual', cents: ANNUAL_CENTS, interval: 'year', price: `${dollars(ANNUAL_CENTS)} a year`, save: `save ${dollars(12 * MONTHLY_CENTS - ANNUAL_CENTS)}` },
 };

@@ -626,6 +626,27 @@ describe('[P44-2] revenue recording from the webhook', () => {
     expect(recorded).toEqual([expect.objectContaining({ stripeId: 'cs_1', userId: 'u1', kind: 'topup', amountFils: 4900, currency: 'aed', periodKey: 'p:1790000000000' })]);
   });
 
+  // [P92 · owner, Prompt 89, 28 Nov] "Fix what reports revenue so it reads the real charged amount and currency."
+  it('[P92] a dollar invoice and a dollar pack are recorded as dollars, in cents, exactly as Stripe charged', async () => {
+    const { billing, recorded } = await setup();
+    expect(await billing.handleWebhook(paid('evt_usd', { invoiceId: 'in_usd', invoiceTotalFils: 6900, invoiceCurrency: 'USD' }), 'whsec_test')).toBe(200);
+    expect(await billing.handleWebhook(evt({ id: 'evt_pack', type: 'checkout.session.completed', mode: 'payment', userId: 'u1', topUpOptionId: 'topup_50', checkoutSessionId: 'cs_usd', amountTotalFils: 1400, checkoutCurrency: 'usd' }), 'whsec_test')).toBe(200);
+    expect(recorded.map((r) => [r.stripeId, r.kind, r.amountFils, r.currency])).toEqual([['in_usd', 'subscription', 6900, 'usd'], ['cs_usd', 'topup', 1400, 'usd']]);
+  });
+  it('[P92] NEGATIVE: a payment with no currency on it is not recorded as revenue (never a guessed currency); the webhook still succeeds', async () => {
+    const { billing, recorded } = await setup();
+    expect(await billing.handleWebhook(paid('evt_nocur', { invoiceId: 'in_nocur', invoiceCurrency: undefined }), 'whsec_test')).toBe(200);
+    expect(await billing.handleWebhook(evt({ id: 'evt_pack_nocur', type: 'checkout.session.completed', mode: 'payment', userId: 'u1', topUpOptionId: 'topup_50', checkoutSessionId: 'cs_nocur', amountTotalFils: 1400 }), 'whsec_test')).toBe(200);
+    expect(recorded).toEqual([]);
+  });
+  it('[P92] the pack handler is told the amount and the currency Stripe charged', async () => {
+    const { billing } = await setup();
+    const seen: unknown[][] = [];
+    billing.setTopUpHandler(async (...a) => { seen.push(a); });
+    await billing.handleWebhook(evt({ id: 'evt_h', type: 'checkout.session.completed', mode: 'payment', userId: 'u1', topUpOptionId: 'custom_2000', checkoutSessionId: 'cs_h', amountTotalFils: 1800, checkoutCurrency: 'usd' }), 'whsec_test');
+    expect(seen).toEqual([['evt_h', 'u1', 'custom_2000', 1800, 'usd']]);
+  });
+
   it('NEGATIVE: a recorder failure never fails the webhook (Stripe is not made to retry a processed payment)', async () => {
     const { billing } = await setup(true);
     expect(await billing.handleWebhook(paid('evt_4'), 'whsec_test')).toBe(200);

@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { AllowanceStatus, CheckoutResult } from './allowanceClient.js';
 import { CHOOSE_OWN } from './usageCopy.js';
-import { customCheck, customPriceFils, formatAed, packPriceLabel } from './purchaseCopy.js';
+import { customCheck, customPriceCents, formatPrice, packPriceLabel } from './purchaseCopy.js';
 
 /**
  * [P83 · owner, 21 Nov] The purchase screen (Settings → Subscription): the three packs at their prices, and "Choose your
@@ -52,7 +52,7 @@ export function PurchaseMessages({ options, custom, busy, onBuy, onBuyCustom }: 
               style={{ display: 'block', width: '100%' }}
             />
           </label>
-          {valid && !serverError && <p data-testid="custom-price" style={{ margin: 0 }}>{formatAed(customPriceFils(n, custom))}</p>}
+          {valid && !serverError && <p data-testid="custom-price" style={{ margin: 0 }}>{formatPrice(customPriceCents(n, custom))}</p>}
           {error && <p data-testid="custom-error" role="alert" style={{ margin: 0, color: 'var(--claret)' }}>{error}</p>}
           <button type="button" data-testid="custom-buy" className="tov-primary" disabled={!valid || busy !== null} onClick={() => void buyCustom()}>
             Buy

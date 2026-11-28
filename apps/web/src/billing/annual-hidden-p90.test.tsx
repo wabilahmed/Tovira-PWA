@@ -8,32 +8,43 @@ import { Billing } from './Billing.js';
 
 /**
  * [P90-3 · owner, Prompt 88] "The trial Subscription screen: hide the annual price until annual checkout is proven end
- * to end." Annual checkout is not proven (Stripe has no yearly price: BLOCKERS [P89-annual]), so no screen in the app
- * offers it: the trial Subscription screen and every Subscribe prompt show the monthly plan only. One switch,
- * ANNUAL_AVAILABLE in plans.ts, brings it back when the checkout is proven.
+ * to end." One switch, ANNUAL_AVAILABLE in plans.ts, takes the annual plan away from every screen in the app.
+ *
+ * [P92 · owner, Prompt 89, 28 Nov] moved: "Then turn ANNUAL_AVAILABLE on." The switch is now on (the yearly price, USD
+ * 690.00 billed every year, was verified in production first), so this file turns it off for itself to keep the hidden
+ * state covered: with the switch off, no screen offers the annual plan. Prices moved to dollars ("$69 a month").
  */
-describe('[P90-3] the annual plan is not offered until its checkout is proven', () => {
-  it('the switch is off', () => { expect(ANNUAL_AVAILABLE).toBe(false); });
+vi.mock('./plans.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('./plans.js')>()), ANNUAL_AVAILABLE: false }));
+
+describe('[P92] the annual switch', () => {
+  it('is on in the app', async () => {
+    expect((await vi.importActual<typeof import('./plans.js')>('./plans.js')).ANNUAL_AVAILABLE).toBe(true);
+  });
+});
+
+describe('[P90-3] with the switch off, the annual plan is offered nowhere', () => {
+  it('the switch is off in this file', () => { expect(ANNUAL_AVAILABLE).toBe(false); });
   it('the trial Subscription screen: monthly only, no annual price or button', async () => {
     const api = { status: async () => ({ entitled: true, status: 'trialing', trialEndsAt: Date.now() + 9 * 86_400_000 }), checkout: vi.fn(async () => null), portal: async () => null };
     const { container } = render(<Billing api={api as never} />);
-    expect(await screen.findByRole('button', { name: /Subscribe monthly: AED 299 \/ month/ })).toBeInTheDocument();
+    expect(await screen.findByRole('button', { name: 'Subscribe monthly: $69 a month' })).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: /annual/i })).toBeNull();
-    expect(container.textContent).not.toMatch(/2,990|annually|2 months free/);
+    expect(container.textContent).not.toMatch(/690|annually|2 months free/);
   });
   it('every Subscribe prompt (trial ended, messages used up): the monthly plan only, and it goes to monthly checkout', async () => {
     const onSubscribe = vi.fn();
     const { container } = render(<SubscribeNow onSubscribe={onSubscribe} />);
     expect(screen.queryByTestId('subscribe-annual')).toBeNull();
-    expect(container.textContent).not.toMatch(/2,990|save AED/);
+    expect(container.textContent).not.toMatch(/690|save \$/);
+    expect(screen.getByTestId('subscribe-monthly')).toHaveClass('tov-primary');
     await userEvent.click(screen.getByTestId('subscribe-monthly'));
     expect(onSubscribe).toHaveBeenCalledWith('monthly');
     await waitFor(() => expect(onSubscribe).toHaveBeenCalledTimes(1));
   });
   it('the locked screen offers monthly only', () => {
     const { container } = render(<Locked onSubscribe={vi.fn()} />);
-    expect(screen.getByTestId('subscribe-monthly')).toHaveTextContent('AED 299 / month');
-    expect(container.textContent).not.toMatch(/2,990/);
+    expect(screen.getByTestId('subscribe-monthly')).toHaveTextContent('$69 a month');
+    expect(container.textContent).not.toMatch(/690/);
   });
 });
 

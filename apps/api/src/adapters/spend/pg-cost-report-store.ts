@@ -52,13 +52,14 @@ export class PgCostReportStore implements CostReportStore {
 
   async revenue(view: CostView): Promise<RevenueRow[]> {
     const key = keyExpr(view, 'period_key', 'paid_at');
-    const { rows } = await this.pool.query<{ user_id: string; key: string; kind: 'subscription' | 'topup'; fils: string | number }>(
-      `SELECT user_id, ${key} AS key, kind, sum(amount_fils) AS fils
+    // [P92] grouped by the currency charged too: a dollar payment is never added to a dirham one
+    const { rows } = await this.pool.query<{ user_id: string; key: string; kind: 'subscription' | 'topup'; currency: string; fils: string | number }>(
+      `SELECT user_id, ${key} AS key, kind, lower(currency) AS currency, sum(amount_fils) AS fils
          FROM revenue_events
         WHERE user_id IS NOT NULL AND ${key} IS NOT NULL
-        GROUP BY user_id, ${key}, kind`,
+        GROUP BY user_id, ${key}, kind, lower(currency)`,
     );
-    return rows.map((r) => ({ userId: r.user_id, key: r.key, kind: r.kind, fils: Number(r.fils) }));
+    return rows.map((r) => ({ userId: r.user_id, key: r.key, kind: r.kind, fils: Number(r.fils), currency: r.currency }));
   }
 
   async legacyInvoices(): Promise<LegacyInvoiceRow[]> {

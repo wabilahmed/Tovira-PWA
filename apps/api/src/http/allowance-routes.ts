@@ -3,7 +3,8 @@ import type { AuthService } from '../services/auth/auth-service.js';
 import type { BillingService } from '../services/billing/billing-service.js';
 import type { AllowanceStatusService } from '../services/spend/allowance-status.js';
 import { extractToken, sendJson } from './helpers.js';
-import { TOP_UP_OPTIONS, CUSTOM_PACK, MONTHLY_MESSAGES } from '../config.js';
+import { CUSTOM_PACK, MONTHLY_MESSAGES } from '../config.js';
+import { CUSTOM_PACK_BANDS, PRICE_CURRENCY, packOptions } from '../services/billing/prices.js';
 
 export interface AllowanceRouteDeps {
   auth: AuthService;
@@ -56,8 +57,10 @@ export async function handleAllowanceRoute(req: IncomingMessage, res: ServerResp
     resetAt: new Date(s.resetAtMs).toISOString(),
     canTopUp,
     // the purchase screen's packs and the custom range (prices are shown only there and at checkout)
-    options: canTopUp ? TOP_UP_OPTIONS.map((o) => ({ id: o.id, label: o.label, messages: o.messages, priceAed: o.priceAed })) : [],
-    custom: canTopUp ? { min: CUSTOM_PACK.min, max: CUSTOM_PACK.max, step: CUSTOM_PACK.step, bands: CUSTOM_PACK.bands.map((b) => ({ ...b })) } : null,
+    // [P92 · owner, Prompt 89] in US dollars: each price in cents, exactly what the checkout charges (prices.ts)
+    currency: PRICE_CURRENCY,
+    options: canTopUp ? packOptions() : [],
+    custom: canTopUp ? { min: CUSTOM_PACK.min, max: CUSTOM_PACK.max, step: CUSTOM_PACK.step, bands: CUSTOM_PACK_BANDS.map((b) => ({ ...b })) } : null,
     aiPaused,
     subscription: ent?.status ?? null,
   });

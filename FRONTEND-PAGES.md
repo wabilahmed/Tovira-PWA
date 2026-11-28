@@ -273,7 +273,7 @@ no Claude). Onboarding nudges "add what you're selling" (no reveal — Batch 2).
 **Functionality**
 - **Plan status** (`Billing`) — trial days remaining, subscribed, past-due, or
   expired states.
-- **Subscribe** — **monthly (AED 299/mo)** or **annual (AED 2,990/yr)**; each
+- **Subscribe** — **monthly ($69 a month)** or **annual ($690 a year)**; each
   starts Stripe Checkout for that plan and redirects. Annual is shown as a yearly
   charge, never as a monthly one. Webhooks remain the server's source of truth.
 - **Enable notifications** (`NotificationSetup`, P3-6) — install-first guidance on

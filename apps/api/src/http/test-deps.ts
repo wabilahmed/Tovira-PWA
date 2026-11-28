@@ -352,7 +352,7 @@ export function buildInMemoryDeps(
     },
     warn: () => {},
   });
-  billing.setTopUpHandler(async (eventId, userId, optionId, amountPaidFils) => { await creditPack(eventId, userId, optionId, amountPaidFils); });
+  billing.setTopUpHandler(async (eventId, userId, optionId, amountPaid, currency) => { await creditPack(eventId, userId, optionId, amountPaid, currency); });
   const modelCallEvents = new InMemoryModelCallEventStore();
   // [ASYNC-EXTRACT] The production processor — extraction is async by default, so tests drive it via
   // the SWEEP (the real path), not by an inline /extract. `runSweep()` runs a bounded number of passes

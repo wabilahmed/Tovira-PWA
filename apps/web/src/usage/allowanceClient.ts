@@ -1,12 +1,12 @@
 /** [USAGE-ALLOWANCE → P83 · owner, 21 Nov] Client for the messages meter. The server sends messages only (read, left,
- *  packs, the last pack added) and a reset date; pack prices ride along for the purchase screen, the one place AED
- *  is shown before checkout. Never a usage cost, tokens or a percentage of an allowance. */
+ *  packs, the last pack added) and a reset date; pack prices ride along for the purchase screen, the one place a
+ *  price is shown before checkout ([P92] in US dollars, each in cents, exactly what the checkout charges). Never a usage cost, tokens or a percentage of an allowance. */
 
 export interface TopUpChoice {
   id: string;
   label: string; // '+1,500 messages'
   messages: number;
-  priceAed: number; // what the rep pays (shown on the purchase screen only)
+  priceCents: number; // what the rep pays, in US cents (shown on the purchase screen only)
 }
 
 /** The custom pack: the range, and the price bands the purchase screen uses to show the price as the rep types. The
@@ -15,7 +15,7 @@ export interface CustomPackRange {
   min: number;
   max: number;
   step: number;
-  bands: Array<{ from: number; filsPer1000: number }>;
+  bands: Array<{ from: number; centsPer1000: number }>;
 }
 
 export interface AllowanceStatus {

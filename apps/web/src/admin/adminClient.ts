@@ -62,10 +62,10 @@ export interface CostRow {
   userId: string; email: string; plan: string; key: string; periodLabel: string; group: string;
   claudeAed: number; calls: number; byClass: Record<string, number>;
   voiceSeconds: number | null; voiceAed: number | null; voiceEstimated: boolean;
-  totalCostAed: number; revenueAed: number; marginAed: number; marginPct: number | null;
+  totalCostAed: number; revenueAed: number; revenueCharged?: string; revenueUnconverted?: boolean; marginAed: number; marginPct: number | null;
   overCeiling: boolean; cap: { capAed: number; spentAed: number; reached: boolean } | null;
 }
-export interface CostTotals { group: string; label: string; costAed: number; revenueAed: number; marginAed: number; marginPct: number | null }
+export interface CostTotals { group: string; label: string; costAed: number; revenueAed: number; revenueCharged?: string; marginAed: number; marginPct: number | null }
 export interface CostReport { view: CostView; ceilingAed: number; voiceRecordedSince: number | null; rows: CostRow[]; totals: CostTotals[] }
 export type LeadStatus = 'new' | 'contacted' | 'invited' | 'requested' | 'signed_up' | 'not_interested';
 export interface HotLead {

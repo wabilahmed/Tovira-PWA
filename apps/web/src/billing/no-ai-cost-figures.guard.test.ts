@@ -17,7 +17,8 @@ function files(dir: string): string[] {
 }
 const strip = (code: string) => code.replace(/\/\*[\s\S]*?\*\//g, '').replace(/^\s*\/\/.*$/gm, '').replace(/\s\/\/ .*$/gm, '');
 // An AED amount within a few words of allowance / AI / usage, either order.
-const AI_COST = /(allowance|\bAI\b|usage)[^'"`<>{}\n]{0,40}AED\s*[\d,.]+|AED\s*[\d,.]+[^'"`<>{}\n]{0,40}(allowance|\bAI\b|usage)/i;
+// [P92 · owner, Prompt 89, 28 Nov] a dollar figure is caught the same way as a dirham one
+const AI_COST = /(allowance|\bAI\b|usage)[^'"`<>{}\n]{0,40}(?:AED\s*|USD\s*|\$)[\d,.]+|(?:AED\s*|USD\s*|\$)[\d,.]+[^'"`<>{}\n]{0,40}(allowance|\bAI\b|usage)/i;
 
 describe('[P37] no AED-of-AI figures in rep-facing copy', () => {
   it('no web source pairs an AED amount with the allowance / AI / usage', () => {
@@ -27,6 +28,7 @@ describe('[P37] no AED-of-AI figures in rep-facing copy', () => {
 
   it('the guard catches the old line', () => {
     expect(AI_COST.test("'Subscribing resets your AI allowance to the full AED 60.'")).toBe(true);
+    expect(AI_COST.test("'Subscribing resets your AI allowance to the full $16.'")).toBe(true);
     expect(AI_COST.test("'Subscribing gives you a full month\\'s allowance.'")).toBe(false);
     expect(AI_COST.test('`AED ${o.priceAed}: ${o.label} of your monthly allowance`')).toBe(false); // a price, not a cost
   });

@@ -61,6 +61,8 @@ describe('[P70-3→P89] the game is frozen; the Marker reference and the page na
       const m = src.match(bad) ?? src.match(/\b(UK|USA|U\.S\.|KSA)\b/);
       expect(m?.[0] ?? null, name).toBeNull();
     }
-    expect(html).toMatch(/\bAED\b/); // AED stays
+    // [P92 · owner, Prompt 89, 28 Nov] moved: prices are in US dollars; no dirham price stays (this pinned "AED stays")
+    expect(html).not.toMatch(/\bAED\b/);
+    expect(html).toContain('>$69<');
   });
 });

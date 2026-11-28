@@ -188,6 +188,7 @@ The seven game pages are static files at `game/index.html` and `game/<industry>/
 - **Once it is applied:** after the live `/game` returns the game page itself, remove that script and its test in `game-pages.test.ts`.
 
 ## [P89-annual] Annual price removed from the landing until annual checkout works (27 Nov)
+- **CLOSED 28 Nov by [P92]:** the yearly price is verified in production (USD 690.00 every year), the annual plan is on in the app and back on the landing.
 - **What was checked:** in Stripe test mode, the only AED 2,990 price is a *monthly* recurring price, and no yearly price exists. This is the P14 problem: STRIPE_ANNUAL_PRICE_ID pointed at a monthly price. So annual checkout could not be proven end to end.
 - **What changed:** the landing shows AED 299 a month only. The copy guard (`copy-guard.test.ts`) fails if an annual price comes back before this is fixed.
 - **The fix (owner):**
@@ -224,6 +225,7 @@ The seven game pages are static files at `game/index.html` and `game/<industry>/
 - **If the count is above zero:** nothing more to fix for the brief. Say so, and I will check the other readers of concerns (What they care about already skips anything that is not text).
 
 ## [P90-3] The annual plan is hidden in the app until annual checkout is proven (28 Nov, Prompt 88)
+- **CLOSED 28 Nov by [P92]:** the yearly price is verified in production (USD 690.00 every year), the annual plan is on in the app and back on the landing.
 - **Owner:** "The trial Subscription screen: hide the annual price until annual checkout is proven end to end."
 - **Done:** one switch, `ANNUAL_AVAILABLE` in `apps/web/src/billing/plans.ts`, is off. The trial Subscription screen and every Subscribe prompt (trial ended, messages used up, locked screens) offer the monthly plan only.
 - **Wider than asked:** the same dead-end button sat on the Subscribe prompts, so they follow the same switch.
@@ -231,6 +233,7 @@ The seven game pages are static files at `game/index.html` and `game/<industry>/
 - **To bring it back:** create the yearly Stripe price ([P89-annual]), prove a test-mode checkout, then set the switch to true.
 
 ## [P91] Annual checkout proven in Stripe test mode; the switch stays off for the owner (28 Nov)
+- **CLOSED 28 Nov by [P92]:** the yearly price is verified in production (USD 690.00 every year), the annual plan is on in the app and back on the landing.
 - **Tests:** the annual tests moved to monthly in P90-3 are restored as they were. Each of the eight files turns the annual switch on for itself, so the annual path is tested whatever the app shows. All pass: the app's annual code was never the broken part.
 - **What was broken:** Stripe, not the code. Test mode had no yearly price; the only AED 2,990 price bills every month. The API checks the price's interval before every checkout and refuses a mismatch (503 "Billing is being set up"), which is why annual never worked.
 - **Fixed in test mode:** a yearly AED 2,990 price now exists on "Tovira Yearly Subscription": `price_1UgmSARouYBVUKS02C8dGyub`. The old monthly-interval AED 2,990 price is left as it was.
@@ -239,6 +242,19 @@ The seven game pages are static files at `game/index.html` and `game/<industry>/
   1. Set STRIPE_ANNUAL_PRICE_ID in the prod secret to a yearly AED 2,990 price in the mode prod uses (the id above if prod is on test mode; a new yearly price if it is live), then redeploy.
   2. Check the ops health view: the annual plan check must read `ok: true` with interval `year`.
   3. Then set `ANNUAL_AVAILABLE` to true, and separately restore the landing line ([P89-annual]).
+
+## [P92] Prices in US dollars: $69 a month, $690 a year, dollar packs (owner, Prompt 89, 28 Nov)
+- **Verified first (point 1):** after the deploy of 5bddebb, production's boot line read `monthly = USD 69.00 every month (live) ok | annual = USD 690.00 every year (live) ok`. Production Stripe is in **live mode**. The ops health view now carries the same facts (amount, currency, interval, count, mode, and what each must be); I read them from the service log because I do not hold the ops token.
+- **One price table:** `apps/api/src/services/billing/prices.ts`. The plan checkout refuses any Stripe price that is not exactly that amount, currency and interval. Packs are charged inline from it (no Stripe price ids to create). `test/prices-match.test.ts` fails if the screens and the table ever disagree.
+- **Annual is on:** `ANNUAL_AVAILABLE = true`. This closes [P89-annual], [P90-3] and [P91].
+- **HELD, gated file:** `apps/api/src/config.ts` still holds the old dirham numbers (`PLAN_PRICE_AED = 299`, `PLAN_RATE_AED_PER_1000 = 30`, the AED 50 / 100 / 150 packs, the AED 33 / 30 custom bands). Nothing charges from them any more. They are read in one place: a custom-pack checkout opened before this change and paid in dirhams afterwards is still credited at its old dirham price. Removing them touches a gated file, so it waits for a push that runs the gate anyway.
+- **HELD, lawyer:** Terms 6.1, 6.3 and 11.4 still state the dirham price (see the report). The copy guard exempts the Terms and Privacy pages and pins exactly those three clauses, so nothing new can join them.
+- **Open decision, the rep's own money:** the Ledger ("Deal value (AED)", "AED 12,500") and a client's budget on a card or in Find ("AED 2M to 5M") still say AED. Those are the rep's deals and their clients' budgets, not Tovira's prices (owner, P83: "their money, not Tovira usage"), and the budget wording comes from a gated file (`services/clients/requirement-summary.ts`). So "no screen shows dirhams" is true of every Tovira price, and not yet of these. Decide what currency a rep's own money should be shown in.
+- **Internal numbers left as they are (owner: "internal cost limits, not prices"):** the AED 60 monthly spending stop and the AED 30 trial stop. Against the new price (USD 69 = AED 253.40 at the fixed 3.6725): AED 60 is 23.7% of a monthly subscription (it was 20.1% of AED 299), and 28.4% of a yearly subscriber's month (USD 57.50 = AED 211.17). The trial stop is 11.8%.
+- **Also still tied to AED 299, not changed:** the admin report's "Over AED 67" flag (`MARGIN_CEILING_AED`, set as 22.4% of AED 299; it is now 26.4% of USD 69); the dormant VAT code (`vat.ts`, `invoice_tax`: "AED 299 is VAT-inclusive", amounts read as fils; VAT is switched off); the AED 300 total-spend alert email to the owner.
+- **Fixed for revenue:** a payment is recorded in the currency Stripe charged (none on the event = not recorded, never guessed); the admin cost report shows it as charged ("USD 69.00") and converts it to dirhams at the fixed peg for the margin; a custom pack is credited only for the dollar price in dollars.
+- **Existing subscribers:** anyone already subscribed stays on the dirham Stripe price they bought until moved. Terms 6.6 promises 30 days' notice before a price change. I cannot see how many there are.
+- **Proof (point 7):** production is live, so nothing was bought there. The same code was run locally against Stripe test mode with two new test-mode prices (`price_1UgpJlRouYBVUKS0OXulnVNy` USD 69.00 monthly, `price_1UgpJmRouYBVUKS0INBcL4q7` USD 690.00 yearly): monthly, yearly, the +1,500 pack and a 5,500 custom pack, each through the app's own button, Stripe's page and a test card. Screenshots: `~/Tovira-screens-2026-11-28/usd-checkout-proof/`.
 
 ## [P90-5] A rep cannot delete one client (findings only, 28 Nov, Prompt 88)
 - **In the app:** a rep can delete a single promise, a single meeting, or the whole account. There is no button and no API route to delete one client and what was derived from it.

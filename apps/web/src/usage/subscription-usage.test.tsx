@@ -17,8 +17,9 @@ import type { AllowanceStatus } from './allowanceClient.js';
  * "+1,500 messages · AED 50.00" on the purchase screen, "Extra messages: 1,500 left (never expire)", the run-out line
  * "You've read your 10,000 messages this month. Resets 5 Nov." then the three packs and "Choose your own amount".
  */
-const PACKS = [{ id: 'topup_50', label: '+1,500 messages', messages: 1500, priceAed: 50 }, { id: 'topup_100', label: '+3,000 messages', messages: 3000, priceAed: 100 }, { id: 'topup_150', label: '+5,000 messages', messages: 5000, priceAed: 150 }];
-const CUSTOM = { min: 1000, max: 50_000, step: 500, bands: [{ from: 1000, filsPer1000: 3300 }, { from: 5000, filsPer1000: 3000 }] };
+const PACKS = [{ id: 'topup_50', label: '+1,500 messages', messages: 1500, priceCents: 1400 }, { id: 'topup_100', label: '+3,000 messages', messages: 3000, priceCents: 2700 }, { id: 'topup_150', label: '+5,000 messages', messages: 5000, priceCents: 4100 }];
+// [P92 · owner, Prompt 89, 28 Nov] moved: packs in US dollars (USD 14 / 27 / 41; they were AED 50 / 100 / 150)
+const CUSTOM = { min: 1000, max: 50_000, step: 500, bands: [{ from: 1000, centsPer1000: 900 }, { from: 5000, centsPer1000: 820 }] };
 /** `pct` = messages read as a share of the month (10,000), the old percentage tests' axis. */
 const at = (pct: number): Partial<AllowanceStatus> => ({ messagesUsed: pct * 100, messagesLeft: 10_000 - pct * 100, exhausted: pct >= 100, messagesExhausted: pct >= 100 });
 const s = (over: Partial<AllowanceStatus> = {}): AllowanceStatus => ({
@@ -49,7 +50,7 @@ describe('[P37 → P83] Settings → Subscription: Add messages', () => {
     await userEvent.click(await screen.findByRole('button', { name: 'Add messages' }));
     const sheet = screen.getByTestId('topup-sheet');
     expect(PACKS.map((p) => within(sheet).getByTestId(`topup-${p.id}`).textContent)).toEqual([
-      '+1,500 messages · AED 50.00', '+3,000 messages · AED 100.00', '+5,000 messages · AED 150.00',
+      '+1,500 messages · $14.00', '+3,000 messages · $27.00', '+5,000 messages · $41.00',
     ]);
     expect(within(sheet).getByTestId('custom-pack')).toHaveTextContent('Choose your own amount');
     expect(sheet.textContent).not.toMatch(/Most popular/i);
@@ -101,7 +102,7 @@ describe('[P37 → P83] Settings → Subscription: Add messages', () => {
     const onRedirect = vi.fn();
     render(<UsageMeter api={api(s({ ...at(40), messagesTotal: 11_000, packMessagesLeft: 1000 }))} onRedirect={onRedirect} />);
     await userEvent.click(await screen.findByRole('button', { name: 'Add messages' }));
-    await userEvent.click(screen.getByRole('button', { name: '+3,000 messages · AED 100.00' }));
+    await userEvent.click(screen.getByRole('button', { name: '+3,000 messages · $27.00' }));
     await waitFor(() => expect(onRedirect).toHaveBeenCalledWith('https://checkout.stripe.test/topup'));
     expect(JSON.parse(sessionStorage.getItem('tovira.topup.baseline') ?? '{}')).toEqual({ total: 11_000 });
   });
@@ -123,13 +124,13 @@ describe('[P37 → P83] Today warns at 80 / 95% of the messages and when they ru
       expect(onOpen).toHaveBeenCalled();
     });
   }
-  it('run out (subscriber): the owner line, then the three packs and "Choose your own amount", no AED', async () => {
+  it('run out (subscriber): the owner line, then the three packs and "Choose your own amount", no price', async () => {
     const onOpen = vi.fn();
     render(<UsageBanner api={api(s(at(100)))} onOpenSubscription={onOpen} />);
     const banner = await screen.findByTestId('usage-banner-100');
     expect(banner).toHaveTextContent("You've read your 10,000 messages this month. Resets 5 Nov.");
     expect(within(banner).getAllByRole('button').map((b) => b.textContent)).toEqual(['+1,500 messages', '+3,000 messages', '+5,000 messages', 'Choose your own amount']);
-    expect(banner.textContent).not.toMatch(/AED|%/);
+    expect(banner.textContent).not.toMatch(/AED|\$|USD|%/);
     await userEvent.click(within(banner).getByRole('button', { name: 'Choose your own amount' }));
     expect(onOpen).toHaveBeenCalled();
   });

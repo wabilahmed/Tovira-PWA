@@ -1,5 +1,5 @@
 import type { CapSpendRow, ClaudeCostRow, CostView, LegacyInvoiceRow, RevenueRow, SubscriptionRow, VoiceRow } from '../../ports/cost-report.js';
-import { transcriptionCostUsd, usdToAed } from './ai-prices.js';
+import { transcriptionCostUsd, usdToAed, USD_TO_AED } from './ai-prices.js';
 
 /**
  * [P44-2 · owner] The ops cost report, built from stored data only (no model calls). One row per user per period:
@@ -13,6 +13,9 @@ import { transcriptionCostUsd, usdToAed } from './ai-prices.js';
  *  - Revenue: what Stripe says was paid (subscription invoices + top-ups). An invoice paid before revenue events
  *    were recorded (from the VAT invoice record) goes to its month, or to the rep's period that starts at or before
  *    it (within a day; Stripe invoices a period at its start), else "unattributed".
+ *    [P92 · owner, Prompt 89] Read in the currency Stripe charged (US dollars now; dirhams before): `revenueCharged`
+ *    is that amount as charged, and `revenueAed` its value in dirhams at the fixed peg (AED 3.6725 to the dollar), so
+ *    it can be set against the costs. A currency with no fixed rate is shown as charged and left out of the margin.
  *  - Margin = revenue − cost (AED), and as a % of revenue (null when there is no revenue).
  *  - Flags: AI cost (Claude + voice) PAST the AED 67 margin ceiling; and, in the billing-period view, spend at or
  *    past the cap the app enforces for that period (the same cap: trial cap, AED 45, or an ops override).
@@ -50,12 +53,16 @@ export interface CostReportRow {
   voiceEstimated: boolean;
   totalCostAed: number;
   revenueAed: number;
+  /** [P92] What Stripe charged, by currency: "USD 69.00", "AED 50.00 + USD 83.00", or '' for none. */
+  revenueCharged: string;
+  /** [P92] true when some revenue is in a currency the report cannot convert (left out of revenueAed). */
+  revenueUnconverted: boolean;
   marginAed: number;
   marginPct: number | null;
   overCeiling: boolean;
   cap: { capAed: number; spentAed: number; reached: boolean } | null;
 }
-export interface CostReportTotals { group: string; label: string; costAed: number; revenueAed: number; marginAed: number; marginPct: number | null }
+export interface CostReportTotals { group: string; label: string; costAed: number; revenueAed: number; revenueCharged: string; marginAed: number; marginPct: number | null }
 export interface CostReport { view: CostView; ceilingAed: number; voiceRecordedSince: number | null; rows: CostReportRow[]; totals: CostReportTotals[] }
 
 const ymd = (ms: number): string => { const d = new Date(ms); return `${d.getUTCDate()} ${MONTHS[d.getUTCMonth()]} ${d.getUTCFullYear()}`; };
@@ -95,14 +102,37 @@ function planOf(s: SubscriptionRow | undefined): string {
   return s.status[0]!.toUpperCase() + s.status.slice(1);
 }
 
+/** [P92] Revenue by the currency it was charged in (lower case), in that currency's smallest unit. */
+type Charged = Record<string, number>;
+function addCharged(c: Charged, currency: string | undefined, minor: number): void {
+  const cur = (currency ?? 'aed').toLowerCase();
+  c[cur] = (c[cur] ?? 0) + minor;
+}
+/** Dirhams per one unit of a charged currency: the dirham itself, and the dollar at its fixed peg. */
+const AED_PER: Readonly<Record<string, number>> = { aed: 1, usd: USD_TO_AED };
+function chargedToAed(c: Charged): { aed: number; unconverted: boolean } {
+  let aed = 0; let unconverted = false;
+  for (const [cur, minor] of Object.entries(c)) {
+    const rate = AED_PER[cur];
+    if (rate === undefined) { if (minor !== 0) unconverted = true; continue; }
+    aed += (minor / 100) * rate;
+  }
+  return { aed, unconverted };
+}
+/** "USD 69.00", "AED 50.00 + USD 83.00", or '' when nothing was charged. */
+function chargedLabel(c: Charged): string {
+  return Object.entries(c).filter(([, minor]) => minor !== 0).sort(([a], [b]) => a.localeCompare(b))
+    .map(([cur, minor]) => `${cur.toUpperCase()} ${(minor / 100).toFixed(2)}`).join(' + ');
+}
+
 export function buildCostReport(input: BuildInput): CostReport {
   const { view } = input;
-  type Acc = { userId: string; key: string; claudeAed: number; calls: number; byClass: Record<string, number>; voiceSeconds: number; voiceUsd: number; voiceRows: number; voiceEstimated: boolean; revenueFils: number };
+  type Acc = { userId: string; key: string; claudeAed: number; calls: number; byClass: Record<string, number>; voiceSeconds: number; voiceUsd: number; voiceRows: number; voiceEstimated: boolean; revenue: Charged };
   const acc = new Map<string, Acc>();
   const at = (userId: string, key: string): Acc => {
     const k = `${userId}|${key}`;
     let a = acc.get(k);
-    if (!a) { a = { userId, key, claudeAed: 0, calls: 0, byClass: {}, voiceSeconds: 0, voiceUsd: 0, voiceRows: 0, voiceEstimated: false, revenueFils: 0 }; acc.set(k, a); }
+    if (!a) { a = { userId, key, claudeAed: 0, calls: 0, byClass: {}, voiceSeconds: 0, voiceUsd: 0, voiceRows: 0, voiceEstimated: false, revenue: {} }; acc.set(k, a); }
     return a;
   };
   for (const c of input.claude) {
@@ -116,7 +146,7 @@ export function buildCostReport(input: BuildInput): CostReport {
     a.voiceUsd += transcriptionCostUsd(v.model, v.audioSeconds); // per transcription: Groq's 10-second minimum
     a.voiceEstimated ||= v.estimated;
   }
-  for (const r of input.revenue) at(r.userId, r.key).revenueFils += r.fils;
+  for (const r of input.revenue) addCharged(at(r.userId, r.key).revenue, r.currency, r.fils);
 
   // Invoices from before revenue events: their month, or the rep's period starting at or before them.
   const periodStarts = new Map<string, number[]>();
@@ -134,7 +164,7 @@ export function buildCostReport(input: BuildInput): CostReport {
       const starts = (periodStarts.get(l.userId) ?? []).filter((s) => s <= l.issuedAt + DAY_MS);
       key = starts.length ? `p:${Math.max(...starts)}` : 'unattributed';
     }
-    at(l.userId, key).revenueFils += l.fils;
+    addCharged(at(l.userId, key).revenue, 'aed', l.fils); // invoices from before revenue events were all in dirhams
   }
 
   const subs = new Map(input.subscriptions.map((s) => [s.userId, s]));
@@ -144,7 +174,7 @@ export function buildCostReport(input: BuildInput): CostReport {
     const recorded = a.voiceRows > 0 || (input.voiceSince !== null && start !== null && start >= input.voiceSince);
     const voiceAed = a.voiceRows > 0 ? usdToAed(a.voiceUsd) : recorded ? 0 : null;
     const totalCostAed = a.claudeAed + (voiceAed ?? 0);
-    const revenueAed = a.revenueFils / 100;
+    const { aed: revenueAed, unconverted: revenueUnconverted } = chargedToAed(a.revenue);
     const marginAed = revenueAed - totalCostAed;
     const spentAed = capSpent.get(`${a.userId}|${a.key}`) ?? a.claudeAed;
     const capAed = view === 'period' && a.key !== 'unattributed' ? input.capFor(a.userId, a.key) : null;
@@ -164,6 +194,8 @@ export function buildCostReport(input: BuildInput): CostReport {
       voiceEstimated: a.voiceEstimated,
       totalCostAed,
       revenueAed,
+      revenueCharged: chargedLabel(a.revenue),
+      revenueUnconverted,
       marginAed,
       marginPct: revenueAed > 0 ? (marginAed / revenueAed) * 100 : null,
       overCeiling: totalCostAed > MARGIN_CEILING_AED,
@@ -173,9 +205,16 @@ export function buildCostReport(input: BuildInput): CostReport {
   rows.sort((x, y) => y.group.localeCompare(x.group) || y.totalCostAed - x.totalCostAed || x.email.localeCompare(y.email));
 
   const totals = new Map<string, CostReportTotals>();
+  const groupCharged = new Map<string, Charged>();
+  for (const a of acc.values()) {
+    const g = groupOf(view, a.key).group;
+    const c = groupCharged.get(g) ?? {};
+    for (const [cur, minor] of Object.entries(a.revenue)) addCharged(c, cur, minor);
+    groupCharged.set(g, c);
+  }
   for (const r of rows) {
     const g = groupOf(view, r.key);
-    const t = totals.get(g.group) ?? { group: g.group, label: g.label, costAed: 0, revenueAed: 0, marginAed: 0, marginPct: null };
+    const t = totals.get(g.group) ?? { group: g.group, label: g.label, costAed: 0, revenueAed: 0, revenueCharged: chargedLabel(groupCharged.get(g.group) ?? {}), marginAed: 0, marginPct: null };
     t.costAed += r.totalCostAed; t.revenueAed += r.revenueAed; t.marginAed += r.marginAed;
     totals.set(g.group, t);
   }
@@ -189,17 +228,17 @@ const pct = (x: number | null): string => (x === null ? '' : x.toFixed(1));
 
 /** [P44-2] The report as CSV: a header, one line per row, then each period group's totals line. */
 export function costReportCsv(r: CostReport): string {
-  const lines = ['period,email,plan,claude_aed,voice_aed,voice_seconds,total_cost_aed,calls,by_type,revenue_aed,margin_aed,margin_pct,over_67,cap_aed,at_cap'];
+  const lines = ['period,email,plan,claude_aed,voice_aed,voice_seconds,total_cost_aed,calls,by_type,revenue_aed,margin_aed,margin_pct,over_67,cap_aed,at_cap,revenue_charged'];
   for (const x of r.rows) {
     const byType = Object.entries(x.byClass).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k}:${v.toFixed(2)}`).join('; ');
     lines.push([
       q(x.periodLabel), q(x.email), q(x.plan), n2(x.claudeAed), n2(x.voiceAed), x.voiceSeconds === null ? '' : String(Math.round(x.voiceSeconds)),
       n2(x.totalCostAed), String(x.calls), q(byType), n2(x.revenueAed), n2(x.marginAed), pct(x.marginPct),
-      x.overCeiling ? 'yes' : 'no', x.cap ? String(x.cap.capAed) : '', x.cap ? (x.cap.reached ? 'yes' : 'no') : '',
+      x.overCeiling ? 'yes' : 'no', x.cap ? String(x.cap.capAed) : '', x.cap ? (x.cap.reached ? 'yes' : 'no') : '', q(x.revenueCharged),
     ].join(','));
   }
   for (const t of r.totals) {
-    lines.push([q(`TOTAL ${t.label}`), q(''), q(''), '', '', '', n2(t.costAed), '', q(''), n2(t.revenueAed), n2(t.marginAed), pct(t.marginPct), '', '', ''].join(','));
+    lines.push([q(`TOTAL ${t.label}`), q(''), q(''), '', '', '', n2(t.costAed), '', q(''), n2(t.revenueAed), n2(t.marginAed), pct(t.marginPct), '', '', '', q(t.revenueCharged)].join(','));
   }
   return `${lines.join('\n')}\n`;
 }

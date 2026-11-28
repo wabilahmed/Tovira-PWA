@@ -1,4 +1,4 @@
-import { CUSTOM_PACK, customPackCheck, packPriceFils } from '../../config.js';
+import { CUSTOM_PACK, customPackCheck, groupNumber, packPriceFils } from '../../config.js';
 
 /**
  * [P92 · owner, Prompt 89, 28 Nov] The prices, in US dollars. The ONE place a price is set:
@@ -24,6 +24,10 @@ export const PACK_PRICES: ReadonlyArray<{ id: string; messages: number; cents: n
   { id: 'topup_100', messages: 3000, cents: 2700 },
   { id: 'topup_150', messages: 5000, cents: 4100 },
 ];
+/** The packs as the purchase screen and a refused checkout list them: "+1,500 messages" at its price in cents. */
+export function packOptions(): Array<{ id: string; label: string; messages: number; priceCents: number }> {
+  return PACK_PRICES.map((p) => ({ id: p.id, label: `+${groupNumber(p.messages)} messages`, messages: p.messages, priceCents: p.cents }));
+}
 /** Custom pack: USD 9.00 per 1,000 below 5,000 messages, USD 8.20 per 1,000 from 5,000. */
 export const CUSTOM_PACK_BANDS: ReadonlyArray<{ from: number; centsPer1000: number }> = [
   { from: CUSTOM_PACK.min, centsPer1000: 900 },

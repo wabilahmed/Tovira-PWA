@@ -39,6 +39,9 @@ async function subscribe(userId: string): Promise<void> {
 const credit = (id: string, userId: string, optionId: string) => fetch(`${base}/billing/webhook`, { method: 'POST', headers: { 'stripe-signature': 'whsec_test', 'content-type': 'application/json' }, body: JSON.stringify({ id, type: 'checkout.session.completed', mode: 'payment', userId, topUpOptionId: optionId }) });
 
 describe('[P37] the top-up packs', () => {
+  // [P92 · owner, Prompt 89] The packs are now sold in US dollars from services/billing/prices.ts (USD 14 / 27 / 41).
+  // config.ts still carries the old dirham numbers, unused for charging: it is a gated file, so removing them is held
+  // (BLOCKERS [P92]). This pin stays so they are not changed by accident meanwhile.
   it('config: exactly three packs, {price_aed, messages} = 50/1,500, 100/3,000, 150/5,000', () => {
     expect(TOP_UP_PACKS.map((p) => [p.priceAed, p.messages])).toEqual([[50, 1500], [100, 3000], [150, 5000]]);
     expect(TOP_UP_OPTIONS.map((o) => [o.priceAed, o.label])).toEqual([[50, '+1,500 messages'], [100, '+3,000 messages'], [150, '+5,000 messages']]);
@@ -55,8 +58,10 @@ describe('[P37] the top-up packs', () => {
   it('a subscriber is offered exactly the three packs', async () => {
     const { token, userId } = await signup('packs-offer@example.com');
     await subscribe(userId);
-    const s = (await (await fetch(`${base}/allowance/status`, { headers: H(token) })).json()) as { options: Array<{ id: string; label: string; priceAed: number }> };
-    expect(s.options.map((o) => [o.priceAed, o.label])).toEqual([[50, '+1,500 messages'], [100, '+3,000 messages'], [150, '+5,000 messages']]);
+    // [P92 · owner, Prompt 89] moved: in US dollars, "+1,500 messages: USD 14, +3,000: USD 27, +5,000: USD 41" (was AED 50 / 100 / 150)
+    const s = (await (await fetch(`${base}/allowance/status`, { headers: H(token) })).json()) as { currency: string; options: Array<{ id: string; label: string; priceCents: number }> };
+    expect(s.currency).toBe('usd');
+    expect(s.options.map((o) => [o.priceCents, o.label])).toEqual([[1400, '+1,500 messages'], [2700, '+3,000 messages'], [4100, '+5,000 messages']]);
   });
 
   it('the webhook credits +5,000 messages (and AED 30 of gate headroom)', async () => {
@@ -68,7 +73,8 @@ describe('[P37] the top-up packs', () => {
     expect(st.topupAed).toBeCloseTo(packGateAed(5000, DEFAULT_MONTHLY_AI_ALLOWANCE_AED, MONTHLY_MESSAGES), 9);
   });
 
-  it('the retired AED 65 / 85 / 120 packs are refused at checkout; only 50 / 100 / 150 can be charged', async () => {
+  // [P92 · owner, Prompt 89] moved: what can be charged is USD 14 / 27 / 41 (was AED 50 / 100 / 150), read from what Stripe was asked for
+  it('the retired packs are refused at checkout; only the three packs on sale can be charged, at USD 14 / 27 / 41', async () => {
     const { token, userId } = await signup('packs-retired@example.com');
     await subscribe(userId);
     for (const retired of ['topup_15', 'topup_25', 'topup_75']) {
@@ -79,10 +85,11 @@ describe('[P37] the top-up packs', () => {
     for (const o of TOP_UP_OPTIONS) {
       const res = await fetch(`${base}/billing/top-up`, { method: 'POST', headers: H(token), body: JSON.stringify({ optionId: o.id }) });
       expect(res.status).toBe(200);
-      charged.push(o.priceAed);
+      const sent = deps.stripeStub.topUps[deps.stripeStub.topUps.length - 1]!;
+      expect([sent.topUpOptionId, sent.currency]).toEqual([o.id, 'usd']);
+      charged.push(sent.amountCents);
     }
-    expect(charged.sort((a, b) => a - b)).toEqual([50, 100, 150]);
-    expect(charged.some((p) => [65, 85, 120].includes(p))).toBe(false);
+    expect(charged.sort((a, b) => a - b)).toEqual([1400, 2700, 4100]);
   });
 
   it('a past top-up keeps exactly what it credited; a retired pack bought before the change still credits its old amount', async () => {

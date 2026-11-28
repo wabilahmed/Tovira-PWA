@@ -28,8 +28,11 @@ describe('<Billing>', () => {
   it('shows the annual price as yearly, never as a monthly charge', async () => {
     render(<Billing api={makeApi({ entitled: false, status: 'none', trialEndsAt: 0 })} now={NOW} />);
     const annual = await screen.findByRole('button', { name: /subscribe annually/i });
-    expect(annual).toHaveTextContent(/AED 2,990 \/ year/);
-    expect(annual).not.toHaveTextContent(/2,990 \/ month/);
+    // [P92 · owner, Prompt 89, 28 Nov] moved: "$690 a year" (was AED 2,990 / year)
+    expect(annual).toHaveTextContent('Subscribe annually: $690 a year (2 months free)');
+    expect(annual).not.toHaveTextContent(/690 a month|690 \/ month/);
+    expect(screen.getByRole('button', { name: /subscribe monthly/i })).toHaveTextContent('Subscribe monthly: $69 a month');
+    expect(document.body.textContent).not.toMatch(/AED|2,990|\b299\b/);
   });
 
   it('shows the subscribed state and hides Subscribe when active', async () => {
@@ -83,12 +86,14 @@ describe('<Billing>', () => {
   });
 
   // [TASK 3] The checkout disclosure renders beside the plans, with a working Terms link.
-  // [P32] Owner, 2026-10-19: not VAT-registered — the disclosure states AED prices with no VAT wording
+  // [P32] Owner, 2026-10-19: not VAT-registered — the disclosure states the prices' currency with no VAT wording
   // (it used to pin "include VAT").
-  it('shows the checkout disclosure beside the plans (AED, no VAT wording, renewal, cancellation, period-end) + a Terms link', async () => {
+  // [P92 · owner, Prompt 89, 28 Nov] moved: "Prices are in US dollars." (was "Prices are in AED.")
+  it('shows the checkout disclosure beside the plans (US dollars, no VAT wording, renewal, cancellation, period-end) + a Terms link', async () => {
     render(<Billing api={makeApi({ entitled: false, status: 'none', trialEndsAt: 0 })} now={NOW} />);
     const disclosure = await screen.findByTestId('checkout-disclosure');
-    expect(disclosure).toHaveTextContent(/Prices are in AED\./); // the price is just the price
+    expect(disclosure).toHaveTextContent(/Prices are in US dollars\./); // the price is just the price
+    expect(disclosure).not.toHaveTextContent(/AED|dirham/i);
     expect(disclosure).not.toHaveTextContent(/VAT|inclusive/i);
     expect(disclosure).toHaveTextContent(/same date and time/i); // renews at the same date & time
     expect(disclosure).toHaveTextContent(/cancel anytime from Billing/i); // cancel from Billing

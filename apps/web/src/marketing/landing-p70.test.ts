@@ -111,9 +111,10 @@ describe('[P70→P89] the sections, in order', () => {
     const trust = d.querySelector('section[aria-labelledby="trust-h"]')!;
     expect([...trust.querySelectorAll('svg + div')].map(text)).toEqual(['It only receives', 'You choose', 'Not used for training', 'Proof for what it catches']);
   });
-  it('the plan: AED 299 a month, 10,000 messages, the trial in messages, cancel any time, Start free', () => {
+  // [P92 · owner, Prompt 89, 28 Nov] moved: "$69 a month" and "$690 a year" (was AED 299 a month, no annual line)
+  it('the plan: $69 a month or $690 a year, 10,000 messages, the trial in messages, cancel any time, Start free', () => {
     const plan = d.querySelector('[data-pricing]')!;
-    expect(text(plan)).toBe('AED 299 a month 10,000 messages a month14 days free with 5,000 messages. No card.Cancel any time Start free');
+    expect(text(plan)).toBe('$69 a month · or $690 a year 10,000 messages a month14 days free with 5,000 messages. No card.Cancel any time Start free');
   });
   it('the two FAQ questions, as <details>', () => {
     expect([...d.querySelectorAll('details > summary')].map(text)).toEqual(['Do I have to connect my WhatsApp?', 'Who is it not for?']);

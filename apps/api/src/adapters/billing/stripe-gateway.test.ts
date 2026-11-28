@@ -226,9 +226,10 @@ describe('StripeGatewayImpl', () => {
   it('names the top-up line item "Tovira extra usage: +50%" (inline price_data, nothing to create in Stripe)', async () => {
     const { stripe, sessionCreate } = fakeStripe();
     const g = new StripeGatewayImpl({ ...opts, stripe });
-    await g.createTopUpCheckout('u', 'a@b.com', 'topup_50', 50, { productName: 'Tovira extra usage: +50%' });
+    // [P92 · owner, Prompt 89] moved: packs are charged in US dollars, the amount in cents (was AED 50 → 5,000 fils)
+    await g.createTopUpCheckout('u', 'a@b.com', 'topup_50', 1400, { productName: 'Tovira extra usage: +50%' });
     const item = (sessionCreate.mock.calls.at(-1)![0] as { line_items: Array<{ price_data: unknown }> }).line_items[0]!;
-    expect(item.price_data).toMatchObject({ currency: 'aed', unit_amount: 5000, product_data: { name: 'Tovira extra usage: +50%' } });
+    expect(item.price_data).toMatchObject({ currency: 'usd', unit_amount: 1400, product_data: { name: 'Tovira extra usage: +50%' } });
   });
 
   // [PAY-04] The interval guard: NEVER create a checkout on a price whose recurring interval doesn't match
@@ -280,6 +281,36 @@ describe('StripeGatewayImpl', () => {
       const withPrices = (prices: Record<string, unknown>) => fakeStripe({ prices: { retrieve: vi.fn(async (id: string) => prices[id] ?? usdPrice(id)) } } as unknown as Partial<StripeLike>);
       const gw = (stripe: StripeLike) => new StripeGatewayImpl({ ...opts, annualPriceId: 'price_annual', stripe });
 
+      it('NEGATIVE: the old dirham price (AED 299.00 a month) is refused, and nothing is created', async () => {
+        const { stripe, sessionCreate, customerCreate } = withPrices({ price_1: { recurring: { interval: 'month', interval_count: 1 }, unit_amount: 29900, currency: 'aed', livemode: true } });
+        await expect(gw(stripe).createCheckoutSession('u', 'a@b.com', 'monthly')).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
+        expect(sessionCreate).not.toHaveBeenCalled();
+        expect(customerCreate).not.toHaveBeenCalled();
+      });
+      it('NEGATIVE: the right currency and interval but the wrong amount is refused (USD 79.00 a month; USD 69.00 a year)', async () => {
+        const a = withPrices({ price_1: { ...usdPrice('price_1'), unit_amount: 7900 } });
+        await expect(gw(a.stripe).createCheckoutSession('u', 'a@b.com', 'monthly')).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
+        const b = withPrices({ price_annual: { ...usdPrice('price_annual'), unit_amount: 6900 } });
+        await expect(gw(b.stripe).createCheckoutSession('u', 'a@b.com', 'annual')).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
+        expect(a.sessionCreate).not.toHaveBeenCalled();
+        expect(b.sessionCreate).not.toHaveBeenCalled();
+      });
+      it('NEGATIVE: USD 69.00 every 3 months is not "every month"', async () => {
+        const { stripe, sessionCreate } = withPrices({ price_1: { ...usdPrice('price_1'), recurring: { interval: 'month', interval_count: 3 } } });
+        await expect(gw(stripe).createCheckoutSession('u', 'a@b.com', 'monthly')).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
+        expect(sessionCreate).not.toHaveBeenCalled();
+      });
+      it('NEGATIVE: a price with no fixed amount (tiered or metered) is refused', async () => {
+        const { stripe, sessionCreate } = withPrices({ price_1: { ...usdPrice('price_1'), unit_amount: null } });
+        await expect(gw(stripe).createCheckoutSession('u', 'a@b.com', 'monthly')).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
+        expect(sessionCreate).not.toHaveBeenCalled();
+      });
+      it('USD 69.00 every month and USD 690.00 every year open a checkout on those price ids', async () => {
+        const { stripe, sessionCreate } = withPrices({});
+        await gw(stripe).createCheckoutSession('u', 'a@b.com', 'monthly');
+        await gw(stripe).createCheckoutSession('u', 'a@b.com', 'annual');
+        expect(sessionCreate.mock.calls.map((c) => (c[0].line_items as Array<{ price: string }>)[0]!.price)).toEqual(['price_1', 'price_annual']);
+      });
       it('the health view: each plan with what Stripe holds and what it must be', async () => {
         const { stripe } = withPrices({ price_annual: { recurring: { interval: 'year', interval_count: 1 }, unit_amount: 299000, currency: 'aed', livemode: true } });
         const checks = await gw(stripe).verifyPlanPrices();

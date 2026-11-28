@@ -53,7 +53,7 @@ export class InMemoryCostReportStore implements CostReportStore {
   async revenue(view: CostView): Promise<RevenueRow[]> {
     return this.revenues.flatMap((r) => {
       const key = view === 'period' ? r.periodKey : month(r.paidAt);
-      return r.userId && key ? [{ userId: r.userId, key, kind: r.kind, fils: r.amountFils }] : [];
+      return r.userId && key ? [{ userId: r.userId, key, kind: r.kind, fils: r.amountFils, currency: r.currency.toLowerCase() }] : [];
     });
   }
 

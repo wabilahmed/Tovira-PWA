@@ -84,7 +84,7 @@ export class BillingService {
    *  transactionally (records the event + credits in one DB tx — see creditTopUpOnce). Set at boot after
    *  the allowance repo is built. MUST throw on a DB failure so the webhook returns non-2xx and Stripe
    *  retries (the credit is never lost); a replay after success is a no-op. */
-  private onTopUp?: (eventId: string, userId: string, topUpOptionId: string, amountPaidFils?: number) => Promise<void>;
+  private onTopUp?: (eventId: string, userId: string, topUpOptionId: string, amountPaid?: number, currency?: string) => Promise<void>;
   /** [P44-2] Records paid revenue for the ops cost report; set at boot. */
   private revenue?: { periodKeyFor(userId: string): Promise<string | null>; record(e: RevenueEvent): Promise<void> };
   setRevenueRecorder(r: { periodKeyFor(userId: string): Promise<string | null>; record(e: RevenueEvent): Promise<void> }): void {
@@ -100,15 +100,15 @@ export class BillingService {
       console.warn(`[cost-report] revenue not recorded (payment unaffected): ${err instanceof Error ? err.message : String(err)}`);
     }
   }
-  setTopUpHandler(fn: (eventId: string, userId: string, topUpOptionId: string, amountPaidFils?: number) => Promise<void>): void {
+  setTopUpHandler(fn: (eventId: string, userId: string, topUpOptionId: string, amountPaid?: number, currency?: string) => Promise<void>): void {
     this.onTopUp = fn;
   }
 
   /** [USAGE-ALLOWANCE · D6/D10/D12] Open a one-time top-up checkout. Trial accounts (no card on file)
    *  cannot buy top-ups — the caller enforces D10 and this throws if reached in trial as a backstop. */
-  async topUpCheckout(userId: string, email: string, topUpOptionId: string, amountAed: number, productName?: string): Promise<{ url: string }> {
+  async topUpCheckout(userId: string, email: string, topUpOptionId: string, amountCents: number, productName?: string): Promise<{ url: string }> {
     const existingCustomerId = (await this.subs.get(userId))?.stripeCustomerId ?? undefined;
-    const session = await this.stripe.createTopUpCheckout(userId, email, topUpOptionId, amountAed, { existingCustomerId, ...(productName ? { productName } : {}) });
+    const session = await this.stripe.createTopUpCheckout(userId, email, topUpOptionId, amountCents, { existingCustomerId, ...(productName ? { productName } : {}) });
     if (session.customerId) await this.subs.update(userId, { stripeCustomerId: session.customerId });
     return { url: session.url };
   }
@@ -335,12 +335,14 @@ export class BillingService {
     // succeeds, in one transaction (creditTopUpOnce). NOT swallowed: a DB failure throws → the webhook
     // returns non-2xx → Stripe retries and credits; a replay after success is a no-op.
     if (event.type === 'checkout.session.completed' && event.mode === 'payment' && event.userId && event.topUpOptionId) {
-      if (this.onTopUp) await this.onTopUp(event.id, event.userId, event.topUpOptionId, event.amountTotalFils); // [P83] the amount Stripe charged
+      if (this.onTopUp) await this.onTopUp(event.id, event.userId, event.topUpOptionId, event.amountTotalFils, event.checkoutCurrency); // [P83] the amount Stripe charged, [P92] and its currency
       const uid = event.userId;
-      if (event.amountTotalFils !== undefined) {
+      // [P92] revenue is recorded in the currency Stripe charged; with none on the event it is not recorded (never guessed)
+      if (event.amountTotalFils !== undefined && !event.checkoutCurrency) console.warn(`[cost-report] pack payment ${event.checkoutSessionId ?? event.id} has no currency: revenue not recorded`);
+      if (event.amountTotalFils !== undefined && event.checkoutCurrency) {
         await this.recordRevenue(async () => ({
           stripeId: event.checkoutSessionId ?? event.id, userId: uid, kind: 'topup', amountFils: event.amountTotalFils!,
-          currency: event.checkoutCurrency ?? 'aed', paidAt: this.now(), periodKey: await this.revenue!.periodKeyFor(uid),
+          currency: event.checkoutCurrency!.toLowerCase(), paidAt: this.now(), periodKey: await this.revenue!.periodKeyFor(uid),
         }));
       }
       return 200;
@@ -395,11 +397,12 @@ export class BillingService {
           ...period, // [P44-3] the subscription's period (a renewal moves it forward exactly one cycle)
         });
         await this.recordInvoiceTax(event, s.userId);
-        if (event.invoiceId && event.invoiceTotalFils !== undefined) {
+        if (event.invoiceId && event.invoiceTotalFils !== undefined && !event.invoiceCurrency) console.warn(`[cost-report] invoice ${event.invoiceId} has no currency: revenue not recorded`);
+        if (event.invoiceId && event.invoiceTotalFils !== undefined && event.invoiceCurrency) {
           const uid = s.userId;
           await this.recordRevenue(async () => ({
             stripeId: event.invoiceId!, userId: uid, kind: 'subscription', amountFils: event.invoiceTotalFils!,
-            currency: event.invoiceCurrency ?? 'aed', paidAt: event.invoiceIssuedAtMs ?? this.now(),
+            currency: event.invoiceCurrency!.toLowerCase(), paidAt: event.invoiceIssuedAtMs ?? this.now(),
             periodKey: event.invoiceLinePeriodStart !== undefined ? `p:${event.invoiceLinePeriodStart}` : await this.revenue!.periodKeyFor(uid),
           }));
         }

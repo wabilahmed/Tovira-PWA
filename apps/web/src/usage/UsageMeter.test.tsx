@@ -12,11 +12,13 @@ import type { AllowanceStatus } from './allowanceClient.js';
  * price at checkout.
  */
 const OPTIONS = [
-  { id: 'topup_50', label: '+1,500 messages', messages: 1500, priceAed: 50 },
-  { id: 'topup_100', label: '+3,000 messages', messages: 3000, priceAed: 100 },
-  { id: 'topup_150', label: '+5,000 messages', messages: 5000, priceAed: 150 },
+  { id: 'topup_50', label: '+1,500 messages', messages: 1500, priceCents: 1400 },
+  { id: 'topup_100', label: '+3,000 messages', messages: 3000, priceCents: 2700 },
+  { id: 'topup_150', label: '+5,000 messages', messages: 5000, priceCents: 4100 },
 ];
-const CUSTOM = { min: 1000, max: 50_000, step: 500, bands: [{ from: 1000, filsPer1000: 3300 }, { from: 5000, filsPer1000: 3000 }] };
+// [P92 · owner, Prompt 89, 28 Nov] moved: the packs and the custom bands in US dollars, as the server sends them (USD 14 / 27 / 41; USD 9.00
+// per 1,000 below 5,000 and USD 8.20 from 5,000). They were AED 50 / 100 / 150 and AED 33 / 30 per 1,000.
+const CUSTOM = { min: 1000, max: 50_000, step: 500, bands: [{ from: 1000, centsPer1000: 900 }, { from: 5000, centsPer1000: 820 }] };
 function status(over: Partial<AllowanceStatus> = {}): AllowanceStatus {
   return {
     messagesAllowance: 10_000, messagesUsed: 2340, messagesTotal: 10_000, messagesLeft: 7660, packMessagesLeft: 0, lastTopupMessages: null,
@@ -36,13 +38,13 @@ function makeApi(s: AllowanceStatus, over: Partial<UsageMeterApi> = {}): UsageMe
 beforeEach(() => { try { localStorage.clear(); } catch { /* ignore */ } });
 
 describe('<UsageMeter> in messages', () => {
-  it('shows messages read and the reset day; no AED, no percentage, no tokens while nothing is being bought', async () => {
+  it('shows messages read and the reset day; no price, no percentage, no tokens while nothing is being bought', async () => {
     render(<UsageMeter api={makeApi(status())} />);
     expect(await screen.findByTestId('usage-used')).toHaveTextContent('2,340 of 10,000 messages read this month · resets 5 Dec');
     expect(screen.getByTestId('usage-bar')).toHaveAttribute('aria-valuenow', '2340');
     expect(screen.getByTestId('usage-bar')).toHaveAttribute('aria-valuemax', '10000');
     const body = screen.getByTestId('usage-meter').textContent ?? '';
-    expect(body).not.toMatch(/AED|%|token|cost/i);
+    expect(body).not.toMatch(/AED|\$|USD|%|token|cost/i);
   });
 
   it('unused pack messages: "Extra messages: 1,500 left (never expire)"; the last pack: "+1,500 messages added"', async () => {
@@ -77,9 +79,9 @@ describe('<UsageMeter> in messages', () => {
   it('run out: the owner line, then the three packs and "Choose your own amount" (prices on this purchase screen)', async () => {
     render(<UsageMeter api={makeApi(status(OUT))} />);
     expect(await screen.findByTestId('usage-paused')).toHaveTextContent("You've read your 10,000 messages this month. Resets 5 Dec.");
-    expect(screen.getByTestId('topup-topup_50')).toHaveTextContent('+1,500 messages · AED 50.00');
-    expect(screen.getByTestId('topup-topup_100')).toHaveTextContent('+3,000 messages · AED 100.00');
-    expect(screen.getByTestId('topup-topup_150')).toHaveTextContent('+5,000 messages · AED 150.00');
+    expect(screen.getByTestId('topup-topup_50')).toHaveTextContent('+1,500 messages · $14.00');
+    expect(screen.getByTestId('topup-topup_100')).toHaveTextContent('+3,000 messages · $27.00');
+    expect(screen.getByTestId('topup-topup_150')).toHaveTextContent('+5,000 messages · $41.00');
     expect(screen.getByTestId('custom-pack')).toHaveTextContent('Choose your own amount');
     expect(screen.queryByTestId('subscribe-annual')).toBeNull();
   });
@@ -115,13 +117,17 @@ describe('[P83] the custom amount on the purchase screen', () => {
   it('the price updates live as the rep types, exact to 2 decimals', async () => {
     const { input } = await open();
     type(input, '1500');
-    expect(screen.getByTestId('custom-price')).toHaveTextContent('AED 49.50');
+    expect(screen.getByTestId('custom-price').textContent).toBe('$13.50');
     type(input, '2000');
-    expect(screen.getByTestId('custom-price')).toHaveTextContent('AED 66.00');
+    expect(screen.getByTestId('custom-price').textContent).toBe('$18.00');
+    type(input, '4500');
+    expect(screen.getByTestId('custom-price').textContent).toBe('$40.50');
     type(input, '5000');
-    expect(screen.getByTestId('custom-price')).toHaveTextContent('AED 150.00');
+    expect(screen.getByTestId('custom-price').textContent).toBe('$41.00');
+    type(input, '5500');
+    expect(screen.getByTestId('custom-price').textContent).toBe('$45.10');
     type(input, '50000');
-    expect(screen.getByTestId('custom-price')).toHaveTextContent('AED 1,500.00');
+    expect(screen.getByTestId('custom-price').textContent).toBe('$410.00');
   });
 
   it('NEGATIVE: out of range or off the step shows a clear error, no price, and Buy is disabled', async () => {

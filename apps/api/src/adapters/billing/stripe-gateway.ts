@@ -114,25 +114,28 @@ export class StripeGatewayImpl implements StripeGateway {
     return facts;
   }
 
-  /** The recurring interval of a price (null if not recurring). */
-  private async priceInterval(priceId: string): Promise<string | null> {
-    return (await this.priceFacts(priceId)).interval;
-  }
-
   /** [PAY-04] Refuse the checkout unless the price's interval matches the plan. A lookup failure fails
-   *  CLOSED (refuse) — never charge on a price we couldn't verify. */
+   *  CLOSED (refuse) — never charge on a price we couldn't verify.
+   *  [P92 · owner, Prompt 89] And unless it is the price the screens show: the plan's amount and currency
+   *  (services/billing/prices.ts), charged every ONE month or year. The page can never say one price while Stripe
+   *  charges another. */
   private async assertPlanPrice(priceId: string, plan: Plan): Promise<void> {
     const expected = this.planInterval(plan);
-    let interval: string | null;
+    let facts: StripePriceFacts;
     try {
-      interval = await this.priceInterval(priceId);
+      facts = await this.priceFacts(priceId);
     } catch (err) {
       console.error(`[billing][PAY-04] could not verify Stripe price ${priceId}; refusing ${plan} checkout`, err);
       throw new PriceIntervalMismatchError(priceId, expected, null);
     }
-    if (interval !== expected) {
-      console.error(`[billing][PAY-04] price ${priceId} interval is ${interval ?? 'none'}, expected ${expected} for the ${plan} plan — refusing checkout`);
-      throw new PriceIntervalMismatchError(priceId, expected, interval);
+    if (facts.interval !== expected || facts.intervalCount !== 1) {
+      console.error(`[billing][PAY-04] price ${priceId} bills every ${facts.intervalCount ?? '?'} ${facts.interval ?? 'none'}, expected every 1 ${expected} for the ${plan} plan: refusing checkout`);
+      throw new PriceIntervalMismatchError(priceId, expected, facts.interval);
+    }
+    const want = PLAN_PRICES[plan].cents;
+    if (facts.currency !== PRICE_CURRENCY || facts.unitAmount !== want) {
+      console.error(`[billing][P92] price ${priceId} is ${facts.currency ?? 'no currency'} ${facts.unitAmount ?? 'no fixed amount'}, expected ${PRICE_CURRENCY} ${want} for the ${plan} plan: refusing checkout`);
+      throw new PriceIntervalMismatchError(priceId, expected, facts.interval, `price is ${facts.currency ?? 'none'} ${facts.unitAmount ?? 'none'}, expected ${PRICE_CURRENCY} ${want}`);
     }
   }
 
@@ -186,7 +189,7 @@ export class StripeGatewayImpl implements StripeGateway {
   ): Promise<StripeCheckout> {
     const price = plan === 'annual' ? this.opts.annualPriceId ?? this.opts.priceId : this.opts.priceId;
     // [PAY-04] Verify the price bills at the right cadence BEFORE creating a customer or a session, so a
-    // misconfigured yearly SKU (a monthly interval) can never charge a rep AED 2,990 every month.
+    // misconfigured yearly SKU (a monthly interval) can never charge a rep the yearly amount every month.
     await this.assertPlanPrice(price, plan);
     // Create (or reuse) a customer that carries the name + the user-id metadata, so the generated
     // invoice has a name on it and traces back to the account — a bare customer_email has neither.
@@ -224,17 +227,19 @@ export class StripeGatewayImpl implements StripeGateway {
     userId: string,
     email: string,
     topUpOptionId: string,
-    amountAed: number,
+    amountCents: number,
     details: { existingCustomerId?: string; productName?: string } = {},
   ): Promise<StripeCheckout> {
+    if (!Number.isInteger(amountCents) || amountCents <= 0) throw new Error(`pack ${topUpOptionId}: the amount must be a whole number of cents, got ${amountCents}`);
     const newCustomer = async () => (await this.stripe.customers.create({ email: email || undefined, metadata: this.metadataFor(userId) })).id;
     const { result: session, customerId } = await this.withCustomer(details.existingCustomerId, newCustomer, (customerId) => this.stripe.checkout.sessions.create({
       mode: 'payment',
       line_items: [{
         quantity: 1,
         price_data: {
-          currency: 'aed',
-          unit_amount: Math.round(amountAed * 100), // fils
+          // [P92 · owner, Prompt 89] packs are charged in US dollars; the amount is the server's, in whole cents
+          currency: PRICE_CURRENCY,
+          unit_amount: amountCents,
           product_data: { name: details.productName ?? `Tovira extra usage (${topUpOptionId})` }, // [P37] e.g. "Tovira extra usage: +50%"
         },
       }],

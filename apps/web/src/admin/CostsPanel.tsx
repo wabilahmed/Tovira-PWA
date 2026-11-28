@@ -46,7 +46,7 @@ export function CostsPanel({ api, onSignedOut }: { api: Pick<AdminApi, 'costs' |
           <p data-testid="costs-note" className="ui-secondary" style={{ fontSize: 'var(--text-secondary-size)', maxWidth: 820 }}>
             Cost is Claude (recorded per call) plus voice notes. Voice-note cost is estimated from recorded audio seconds at the Groq rate
             {report?.voiceRecordedSince ? `, recorded from ${day(report.voiceRecordedSince)}.` : ' (none recorded yet).'}{' '}
-            Revenue is what Stripe says was paid: subscription plus top-ups. Embeddings and infrastructure (AWS, database, email) are not included.{' '}
+            Revenue is what Stripe says was paid: subscription plus top-ups. Charged is the amount in the currency Stripe charged; Revenue AED is its value in dirhams (a dollar at the fixed AED 3.6725), to set against the costs. Embeddings and infrastructure (AWS, database, email) are not included.{' '}
             {view === 'period' ? 'Rows are each rep’s billing period; the cap flag compares spend with the cap the app enforces for that period.' : 'Rows are calendar months (UTC), for matching the provider invoices; the cap applies per billing period, so it is shown in that view.'}
             {' '}Plan is the rep’s current plan.
           </p>
@@ -56,7 +56,7 @@ export function CostsPanel({ api, onSignedOut }: { api: Pick<AdminApi, 'costs' |
               <table style={{ borderCollapse: 'collapse', fontSize: 'var(--text-secondary-size)', fontVariantNumeric: 'tabular-nums', minWidth: 980 }}>
                 <thead>
                   <tr style={{ color: 'var(--text-secondary)' }}>
-                    {['Period', 'Email', 'Plan', 'Claude AED', 'Voice AED', 'Total cost', 'Calls', 'By type', 'Revenue AED', 'Margin AED', 'Margin %', ''].map((h, i) => <th key={i} style={i < 3 || i === 7 || i === 11 ? left : cell}>{h}</th>)}
+                    {['Period', 'Email', 'Plan', 'Claude AED', 'Voice AED', 'Total cost', 'Calls', 'By type', 'Charged', 'Revenue AED', 'Margin AED', 'Margin %', ''].map((h, i) => <th key={i} style={i < 3 || i === 7 || i === 12 ? left : cell}>{h}</th>)}
                   </tr>
                 </thead>
                 {report.totals.map((t) => (
@@ -71,6 +71,8 @@ export function CostsPanel({ api, onSignedOut }: { api: Pick<AdminApi, 'costs' |
                         <td style={{ ...cell, fontWeight: 600 }}>{aed(r.totalCostAed)}</td>
                         <td style={cell}>{r.calls}</td>
                         <td style={{ ...left, whiteSpace: 'normal' }}>{Object.entries(r.byClass).sort((a, b) => b[1] - a[1]).map(([k, v]) => `${k} ${aed(v)}`).join(' · ')}</td>
+                        {/* [P92 · owner, Prompt 89] what Stripe charged, in the currency it charged */}
+                        <td style={cell} data-testid={`cost-charged-${r.userId}-${r.key}`}>{r.revenueCharged || 'None'}{r.revenueUnconverted ? ' (not converted)' : ''}</td>
                         <td style={cell}>{aed(r.revenueAed)}</td>
                         <td style={{ ...cell, color: r.marginAed < 0 ? 'var(--claret)' : undefined }}>{aed(r.marginAed)}</td>
                         <td style={cell}>{pct(r.marginPct)}</td>
@@ -84,6 +86,7 @@ export function CostsPanel({ api, onSignedOut }: { api: Pick<AdminApi, 'costs' |
                       <td style={left} colSpan={5}>{t.label}</td>
                       <td style={cell}>{aed(t.costAed)}</td>
                       <td style={cell} colSpan={2} />
+                      <td style={cell}>{t.revenueCharged || 'None'}</td>
                       <td style={cell}>{aed(t.revenueAed)}</td>
                       <td style={{ ...cell, color: t.marginAed < 0 ? 'var(--claret)' : undefined }}>{aed(t.marginAed)}</td>
                       <td style={cell}>{pct(t.marginPct)}</td>

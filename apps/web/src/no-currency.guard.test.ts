@@ -12,14 +12,17 @@ import { fileURLToPath } from 'node:url';
  * purchase screen and at checkout": the only files allowed a price are the purchase screens (the packs and the custom
  * amount; the subscription checkout), plus the rep's OWN money (deal values, a client's stated price), which is not
  * Tovira usage. Each is listed with why, so a NEW occurrence anywhere else fails this test.
+ *
+ * [P92 · owner, Prompt 89, 28 Nov] Prices are in US dollars now. The same rule holds for the dollar: a price only on the purchase
+ * screens and at checkout. (No dirham price anywhere at all: no-dirham-price.guard.test.ts.)
  */
 const WEB = dirname(fileURLToPath(import.meta.url));
 const API = join(WEB, '..', '..', 'api', 'src');
 const PURCHASE_SCREENS: Record<string, string> = {
   'usage/PurchaseMessages.tsx': 'the purchase screen: the packs and the custom amount, at their prices',
-  'usage/purchaseCopy.ts': "the purchase screen's price formatting (\"AED 49.50\")",
-  'billing/plans.ts': 'the subscription checkout prices (AED 299 / month, AED 2,990 / year)',
-  'billing/Billing.tsx': 'the subscription checkout disclosure "Prices are in AED"',
+  'usage/purchaseCopy.ts': "the purchase screen's price formatting (\"$14.00\")",
+  'billing/plans.ts': 'the subscription checkout prices ($69 a month, $690 a year)',
+  'billing/Billing.tsx': 'the subscription checkout disclosure "Prices are in US dollars."',
 };
 const OWN_MONEY: Record<string, string> = {
   'ledger/Ledger.tsx': "the rep's own deal values (sales won, in AED): their money, not Tovira usage",
@@ -27,7 +30,7 @@ const OWN_MONEY: Record<string, string> = {
   'confirm/cardCopy.ts': "a client's price or budget as the rep stated it: their money, not Tovira usage",
 };
 const ALLOWED: Record<string, string> = { ...PURCHASE_SCREENS, ...OWN_MONEY };
-const BANNED = /\bAED\b|\$\s?\d|\bcosts?\b|\bspend(?:ing)?\b|\bspent\b/i;
+const BANNED = /\bAED\b|\bUSD\b|\bUS dollars?\b|\$\s?\d|\$\$\{|\bcosts?\b|\bspend(?:ing)?\b|\bspent\b/i;
 const walk = (d: string, out: string[] = []): string[] => {
   for (const n of readdirSync(d)) {
     const p = join(d, n);
@@ -64,6 +67,8 @@ describe('[P82-B] no currency or cost in anything a rep sees', () => {
   });
   it('NEGATIVE: the guard catches a currency line', () => {
     expect(visibleText(`const x = 'You have AED 12 left';`).some((t) => BANNED.test(t))).toBe(true);
+    expect(visibleText(`const x = 'You have $12 left';`).some((t) => BANNED.test(t))).toBe(true);
+    expect(visibleText(`const x = 'That is USD 12';`).some((t) => BANNED.test(t))).toBe(true);
     expect(visibleText(`<p>This import will cost about 3 dollars</p>`).some((t) => BANNED.test(t))).toBe(true);
     expect(visibleText(`// AED in a comment is fine\nconst y = 'This chat has 1,240 messages to read.';`).some((t) => BANNED.test(t))).toBe(false);
   });

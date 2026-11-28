@@ -210,8 +210,8 @@ export interface PlanPriceCheck {
 /** [PAY-04] Thrown when a checkout is attempted on a price whose recurring interval doesn't match the
  *  plan (e.g. a "yearly" SKU that Stripe actually bills monthly). We refuse rather than charge. */
 export class PriceIntervalMismatchError extends Error {
-  constructor(readonly priceId: string, readonly expected: PlanInterval, readonly actual: string | null) {
-    super(`Stripe price ${priceId} has interval ${actual ?? 'none'}, expected ${expected}`);
+  constructor(readonly priceId: string, readonly expected: PlanInterval, readonly actual: string | null, detail?: string) {
+    super(detail ? `Stripe price ${priceId}: ${detail}` : `Stripe price ${priceId} has interval ${actual ?? 'none'}, expected ${expected}`);
     this.name = 'PriceIntervalMismatchError';
   }
 }
@@ -227,14 +227,14 @@ export interface StripeGateway {
   ): Promise<StripeCheckout>;
   /** Sync a name/company change to an existing Stripe customer (Settings). */
   updateCustomer(customerId: string, details: CustomerDetails): Promise<void>;
-  /** [USAGE-ALLOWANCE · D6/D12] Open a ONE-TIME (mode:'payment') checkout for a top-up: `amountAed` is
-   *  what the rep pays; `topUpOptionId` is carried in metadata so the webhook can credit the right
-   *  allowance exactly once. Test mode only — the owner provisions live top-up products. */
+  /** [USAGE-ALLOWANCE · D6/D12] Open a ONE-TIME (mode:'payment') checkout for a pack: `amountCents` is
+   *  what the rep pays, in US cents ([P92] services/billing/prices.ts), charged inline (no Stripe price to create);
+   *  `topUpOptionId` is carried in metadata so the webhook can credit the right messages exactly once. */
   createTopUpCheckout(
     userId: string,
     email: string,
     topUpOptionId: string,
-    amountAed: number,
+    amountCents: number,
     details?: { existingCustomerId?: string; productName?: string },
   ): Promise<StripeCheckout>;
   /** [TASK 3] Open a Stripe Customer Portal session for an existing customer — the rep manages their

@@ -24,7 +24,7 @@ export interface RevenueEvent {
   stripeId: string;
   userId: string | null;
   kind: RevenueKind;
-  /** Stripe's smallest unit (fils for AED). */
+  /** Stripe's smallest unit of the charged currency (cents for USD; fils for an older AED payment). */
   amountFils: number;
   currency: string;
   paidAt: number;
@@ -37,7 +37,8 @@ export type CostView = 'period' | 'month';
 
 export interface ClaudeCostRow { userId: string; key: string; spendClass: string; aed: number; calls: number }
 export interface VoiceRow { userId: string; key: string; model: string; audioSeconds: number; estimated: boolean }
-export interface RevenueRow { userId: string; key: string; kind: RevenueKind; fils: number }
+/** `fils` is the amount in the charged currency's smallest unit; [P92] `currency` is that currency (absent = aed). */
+export interface RevenueRow { userId: string; key: string; kind: RevenueKind; fils: number; currency?: string }
 /** A paid subscription invoice recorded before revenue_events existed (from invoice_tax): no period of its own. */
 export interface LegacyInvoiceRow { userId: string; issuedAt: number; fils: number }
 export interface CapSpendRow { userId: string; periodKey: string; aed: number }

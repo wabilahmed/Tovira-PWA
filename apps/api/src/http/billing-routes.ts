@@ -2,7 +2,8 @@ import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AuthService } from '../services/auth/auth-service.js';
 import type { BillingService } from '../services/billing/billing-service.js';
 import { extractToken, readJsonBody, readRawBody, sendJson } from './helpers.js';
-import { TOP_UP_OPTIONS, purchasableTopUp, customPackCheck, customPackPriceFils, customPackId, groupNumber } from '../config.js';
+import { purchasableTopUp, customPackCheck, customPackId, groupNumber } from '../config.js';
+import { customPackPriceCents, packOptions, packPriceCents } from '../services/billing/prices.js';
 import { PriceIntervalMismatchError } from '../ports/billing.js';
 
 export interface BillingRouteDeps {
@@ -90,16 +91,17 @@ export async function handleBillingRoute(
         sendJson(res, 400, { error: 'validation', message: check.message });
         return true;
       }
-      const priceAed = customPackPriceFils(n) / 100;
-      sendJson(res, 200, await deps.billing.topUpCheckout(userId, user?.email ?? '', customPackId(n), priceAed, `Tovira: +${groupNumber(n)} messages`));
+      // [P92 · owner, Prompt 89] US dollars, exact to the cent (services/billing/prices.ts)
+      sendJson(res, 200, await deps.billing.topUpCheckout(userId, user?.email ?? '', customPackId(n), customPackPriceCents(n), `Tovira: +${groupNumber(n)} messages`));
       return true;
     }
     const option = typeof body.optionId === 'string' ? purchasableTopUp(body.optionId) : undefined; // [P37] retired packs refused
-    if (!option) {
-      sendJson(res, 400, { error: 'validation', message: 'Choose a pack.', options: TOP_UP_OPTIONS });
+    const cents = option ? packPriceCents(option.id) : null;
+    if (!option || cents === null) {
+      sendJson(res, 400, { error: 'validation', message: 'Choose a pack.', options: packOptions() });
       return true;
     }
-    sendJson(res, 200, await deps.billing.topUpCheckout(userId, user?.email ?? '', option.id, option.priceAed, `Tovira: ${option.label}`));
+    sendJson(res, 200, await deps.billing.topUpCheckout(userId, user?.email ?? '', option.id, cents, `Tovira: ${option.label}`));
     return true;
   }
 

@@ -51,8 +51,10 @@ describe('[SITE2] the funnel is present, in order', () => {
 
   it('plans: one price, no urgency or discount patterns', () => {
     const plans = d.querySelector('#pricing')!;
-    expect(plans.textContent).toContain('AED 299');
-    expect(html).not.toMatch(/most popular|only today|countdown|was AED|<s>|strike|limited time/i);
+    // [P92 · owner, Prompt 89, 28 Nov] moved: the dollar prices (was AED 299)
+    expect(plans.textContent).toContain('$69');
+    expect(plans.textContent).toContain('$690 a year');
+    expect(html).not.toMatch(/most popular|only today|countdown|was AED|was \$|<s>|strike|limited time/i);
   });
 
   it('the FAQ: the owner\'s two questions, as native disclosures', () => {

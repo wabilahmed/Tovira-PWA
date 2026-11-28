@@ -54,7 +54,8 @@ describe('[P44-2] margin maths', () => {
       revenue: [{ userId: U1, key: P_OCT, kind: 'subscription', fils: fils(299) }, { userId: U2, key: `p:${OCT + 5 * 86_400_000}`, kind: 'subscription', fils: fils(299) }],
       voiceSince: null,
     }));
-    expect(r.totals).toEqual([{ group: '2026-10', label: 'Periods starting Oct 2026', costAed: 40, revenueAed: 598, marginAed: 558, marginPct: (558 / 598) * 100 }]);
+    // [P92 · owner, Prompt 89, 28 Nov] moved: the totals row also says what was charged, in its currency
+    expect(r.totals).toEqual([{ group: '2026-10', label: 'Periods starting Oct 2026', costAed: 40, revenueAed: 598, revenueCharged: 'AED 598.00', marginAed: 558, marginPct: (558 / 598) * 100 }]);
   });
 });
 
@@ -115,12 +116,65 @@ describe('[P44-2] billing period (default) vs calendar month', () => {
   });
 });
 
+// [P92 · owner, Prompt 89, 28 Nov] "Fix what reports revenue so it reads the real charged amount and currency."
+// Plans and packs are now charged in US dollars. A payment is reported in the currency Stripe charged, and converted to
+// dirhams (the report's cost currency) at the fixed peg, AED 3.6725 to the dollar, for the margin.
+describe('[P92] revenue in the currency that was charged', () => {
+  it('USD 69.00 is USD 69.00, worth AED 253.40 against the costs (never read as AED 69)', () => {
+    const r = buildCostReport(base({
+      claude: [{ userId: U1, key: P_OCT, spendClass: 'extraction', aed: 25, calls: 50 }],
+      revenue: [{ userId: U1, key: P_OCT, kind: 'subscription', fils: 6900, currency: 'usd' }],
+    }));
+    const row = r.rows[0]!;
+    expect(row.revenueCharged).toBe('USD 69.00');
+    expect(row.revenueAed).toBeCloseTo(69 * 3.6725, 9); // 253.4025
+    expect(row.marginAed).toBeCloseTo(69 * 3.6725 - 25, 9);
+    expect(row.marginPct).toBeCloseTo(((69 * 3.6725 - 25) / (69 * 3.6725)) * 100, 9);
+    expect(r.totals[0]!.revenueCharged).toBe('USD 69.00');
+    expect(r.totals[0]!.revenueAed).toBeCloseTo(253.4025, 9);
+  });
+  it('a plan in dollars and a pack in dollars add up; an older dirham payment is listed beside them', () => {
+    const r = buildCostReport(base({
+      revenue: [
+        { userId: U1, key: P_OCT, kind: 'subscription', fils: 6900, currency: 'usd' },
+        { userId: U1, key: P_OCT, kind: 'topup', fils: 1400, currency: 'USD' },
+        { userId: U1, key: P_OCT, kind: 'topup', fils: fils(50), currency: 'aed' },
+      ],
+    }));
+    expect(r.rows[0]!.revenueCharged).toBe('AED 50.00 + USD 83.00');
+    expect(r.rows[0]!.revenueAed).toBeCloseTo(50 + 83 * 3.6725, 9);
+  });
+  it('a row with no currency (recorded before this change) is dirhams, as it was', () => {
+    const r = buildCostReport(base({ revenue: [{ userId: U1, key: P_OCT, kind: 'subscription', fils: fils(299) }] }));
+    expect(r.rows[0]).toMatchObject({ revenueAed: 299, revenueCharged: 'AED 299.00' });
+  });
+  it('NEGATIVE: a currency the report cannot convert is shown as charged and left out of the margin, flagged', () => {
+    const r = buildCostReport(base({
+      claude: [{ userId: U1, key: P_OCT, spendClass: 'extraction', aed: 10, calls: 1 }],
+      revenue: [{ userId: U1, key: P_OCT, kind: 'subscription', fils: 5000, currency: 'eur' }],
+    }));
+    expect(r.rows[0]).toMatchObject({ revenueCharged: 'EUR 50.00', revenueAed: 0, marginAed: -10, revenueUnconverted: true });
+  });
+  it('no revenue: nothing charged', () => {
+    const r = buildCostReport(base({ claude: [{ userId: U1, key: P_OCT, spendClass: 'extraction', aed: 12, calls: 3 }] }));
+    expect(r.rows[0]).toMatchObject({ revenueCharged: '', revenueAed: 0, revenueUnconverted: false });
+  });
+  it('CSV: the charged amount and currency in a last column', () => {
+    const r = buildCostReport(base({ claude: [{ userId: U1, key: P_OCT, spendClass: 'extraction', aed: 70, calls: 2 }], revenue: [{ userId: U1, key: P_OCT, kind: 'subscription', fils: 6900, currency: 'usd' }] }));
+    const lines = costReportCsv(r).trim().split('\n');
+    expect(lines[0]!.endsWith(',over_67,cap_aed,at_cap,revenue_charged')).toBe(true);
+    expect(lines[1]!.endsWith(',253.40,183.40,72.4,yes,45,yes,"USD 69.00"')).toBe(true);
+    expect(lines[2]!.endsWith(',253.40,183.40,72.4,,,,"USD 69.00"')).toBe(true);
+  });
+});
+
 describe('[P44-2] CSV', () => {
   it('one line per row plus the totals, with a header; text is quoted', () => {
     const r = buildCostReport(base({ claude: [{ userId: U1, key: P_OCT, spendClass: 'extraction', aed: 70, calls: 2 }], revenue: [{ userId: U1, key: P_OCT, kind: 'subscription', fils: fils(299) }] }));
     const lines = costReportCsv(r).trim().split('\n');
-    expect(lines[0]).toBe('period,email,plan,claude_aed,voice_aed,voice_seconds,total_cost_aed,calls,by_type,revenue_aed,margin_aed,margin_pct,over_67,cap_aed,at_cap');
-    expect(lines[1]).toBe('"from 1 Oct 2026","layla@x.io","—",70.00,0.00,0,70.00,2,"extraction:70.00",299.00,229.00,76.6,yes,45,yes');
-    expect(lines[2]).toBe('"TOTAL Periods starting Oct 2026","","",,,,70.00,,"",299.00,229.00,76.6,,,');
+    // [P92 · owner, Prompt 89] moved: one more column at the end, the amount and currency actually charged
+    expect(lines[0]).toBe('period,email,plan,claude_aed,voice_aed,voice_seconds,total_cost_aed,calls,by_type,revenue_aed,margin_aed,margin_pct,over_67,cap_aed,at_cap,revenue_charged');
+    expect(lines[1]).toBe('"from 1 Oct 2026","layla@x.io","—",70.00,0.00,0,70.00,2,"extraction:70.00",299.00,229.00,76.6,yes,45,yes,"AED 299.00"');
+    expect(lines[2]).toBe('"TOTAL Periods starting Oct 2026","","",,,,70.00,,"",299.00,229.00,76.6,,,,"AED 299.00"');
   });
 });

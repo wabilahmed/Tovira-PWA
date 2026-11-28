@@ -12,6 +12,10 @@ import {
  */
 const perThousand = (aed: number, messages: number) => (aed / messages) * 1000;
 
+// [P92 · owner, Prompt 89, 28 Nov] Prices are now in US dollars and live in services/billing/prices.ts (USD 69 a month;
+// packs USD 14 / 27 / 41; the rule "no pack is cheaper per message than the plan", now USD 6.90 per 1,000, is tested in
+// prices.test.ts). The dirham numbers below are still in config.ts, unused for charging: config.ts is a gated file, so
+// removing them is held (BLOCKERS [P92]). These pins stay so they are not changed by accident meanwhile.
 describe('[P83] the plan and the fixed packs', () => {
   it('AED 299 = 10,000 messages a month', () => {
     expect(MONTHLY_MESSAGES).toBe(10_000);

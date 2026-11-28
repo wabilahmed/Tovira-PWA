@@ -6,10 +6,14 @@ import { buildInMemoryDeps, type TestDeps } from './test-deps.js';
 import { listenForTest } from '../test-support/listen.js';
 
 /**
- * [P83 · owner, 21 Nov] Packs and the custom pack. The rep types how many messages; the SERVER prices it (AED 33 per
- * 1,000 up to 4,999, AED 30 per 1,000 from 5,000, exact) and opens a one-off Stripe payment at that price. Anything the
- * browser says about the price is ignored. The messages are added only when Stripe confirms the payment (the webhook),
- * exactly like the fixed packs.
+ * [P83 · owner, 21 Nov] Packs and the custom pack. The rep types how many messages; the SERVER prices it and opens a
+ * one-off Stripe payment at that price. Anything the browser says about the price is ignored. The messages are added
+ * only when Stripe confirms the payment (the webhook), exactly like the fixed packs.
+ *
+ * [P92 · owner, Prompt 89, 28 Nov] moved: "Message packs move to US dollars. These are my prices; do not round or
+ * adjust them." +1,500 for USD 14, +3,000 for USD 27, +5,000 for USD 41; custom USD 9.00 per 1,000 below 5,000 messages
+ * and USD 8.20 per 1,000 from 5,000, exact to the cent. Every dirham pin below moved to the dollar price (was AED 33 /
+ * AED 30 per 1,000, and AED 50 / 100 / 150). What is tested is unchanged: the server sets the price, the webhook credits.
  */
 let server: Server;
 let base: string;
@@ -29,34 +33,36 @@ async function subscriber(email: string): Promise<{ token: string; userId: strin
   return { token: b.token, userId: b.user.id };
 }
 const buy = (token: string, body: unknown) => fetch(`${base}/billing/top-up`, { method: 'POST', headers: H(token), body: JSON.stringify(body) });
-const paid = (id: string, userId: string, optionId: string, amountTotalFils: number) => fetch(`${base}/billing/webhook`, {
+const paid = (id: string, userId: string, optionId: string, amountTotalFils: number, checkoutCurrency: string | undefined = 'usd') => fetch(`${base}/billing/webhook`, {
   method: 'POST', headers: { 'stripe-signature': 'whsec_test', 'content-type': 'application/json' },
-  body: JSON.stringify({ id, type: 'checkout.session.completed', mode: 'payment', userId, topUpOptionId: optionId, amountTotalFils }),
+  body: JSON.stringify({ id, type: 'checkout.session.completed', mode: 'payment', userId, topUpOptionId: optionId, amountTotalFils, ...(checkoutCurrency ? { checkoutCurrency } : {}) }),
 });
 const lastCheckout = () => deps.stripeStub.topUps[deps.stripeStub.topUps.length - 1]!;
 const status = async (token: string) => (await (await fetch(`${base}/allowance/status`, { headers: H(token) })).json()) as Record<string, unknown>;
 
 describe('[P83] the custom pack checkout', () => {
-  it('the server prices it at the boundaries: 1,000 = AED 33.00, 5,000 = AED 150.00, 50,000 = AED 1,500.00', async () => {
+  it('the server prices it at the boundaries: 1,000 = USD 9.00, 4,500 = USD 40.50, 5,000 = USD 41.00, 50,000 = USD 410.00', async () => {
     const { token } = await subscriber('custom-bounds@example.com');
-    for (const [messages, aed] of [[1000, 33], [4500, 148.5], [5000, 150], [50_000, 1500]] as const) {
+    for (const [messages, cents] of [[1000, 900], [4500, 4050], [5000, 4100], [50_000, 41_000]] as const) {
       expect((await buy(token, { messages })).status).toBe(200);
-      expect(lastCheckout()).toMatchObject({ topUpOptionId: `custom_${messages}`, amountAed: aed });
+      expect(lastCheckout()).toEqual({ userId: expect.any(String), topUpOptionId: `custom_${messages}`, amountCents: cents, currency: 'usd' });
     }
   });
 
-  it('exact to 2 decimals: 1,500 = AED 49.50, 2,000 = AED 66.00', async () => {
+  it('exact to the cent: 1,500 = USD 13.50, 2,000 = USD 18.00, 5,500 = USD 45.10', async () => {
     const { token } = await subscriber('custom-exact@example.com');
     await buy(token, { messages: 1500 });
-    expect(lastCheckout().amountAed.toFixed(2)).toBe('49.50');
+    expect(lastCheckout().amountCents).toBe(1350);
     await buy(token, { messages: 2000 });
-    expect(lastCheckout().amountAed.toFixed(2)).toBe('66.00');
+    expect(lastCheckout().amountCents).toBe(1800);
+    await buy(token, { messages: 5500 });
+    expect(lastCheckout().amountCents).toBe(4510);
   });
 
   it('NEGATIVE: a price sent by the browser is ignored; the server recalculates from the message count', async () => {
     const { token } = await subscriber('custom-tamper@example.com');
-    expect((await buy(token, { messages: 2000, priceAed: 1, amountAed: 1, price: 1, amountFils: 100 })).status).toBe(200);
-    expect(lastCheckout().amountAed).toBe(66);
+    expect((await buy(token, { messages: 2000, priceAed: 1, amountAed: 1, price: 1, amountFils: 100, priceCents: 1, amountCents: 1, currency: 'aed' })).status).toBe(200);
+    expect(lastCheckout()).toMatchObject({ amountCents: 1800, currency: 'usd' });
   });
 
   it('NEGATIVE: out of range or off the step is refused with a clear message, and no checkout is opened', async () => {
@@ -85,10 +91,10 @@ describe('[P83] the custom pack checkout', () => {
     const before = await status(token);
     await buy(token, { messages: 2500 });
     expect(await status(token)).toMatchObject({ messagesTotal: before.messagesTotal, lastTopupMessages: null }); // checkout alone adds nothing
-    expect((await paid('evt_custom_2500', userId, 'custom_2500', 8250)).status).toBe(200);
+    expect((await paid('evt_custom_2500', userId, 'custom_2500', 2250)).status).toBe(200); // USD 22.50
     const after = await status(token);
     expect(after).toMatchObject({ messagesTotal: 12_500, packMessagesLeft: 2500, lastTopupMessages: 2500 });
-    expect((await paid('evt_custom_2500', userId, 'custom_2500', 8250)).status).toBe(200); // a replay adds nothing
+    expect((await paid('evt_custom_2500', userId, 'custom_2500', 2250)).status).toBe(200); // a replay adds nothing
     expect((await status(token)).messagesTotal).toBe(12_500);
   });
 
@@ -98,11 +104,27 @@ describe('[P83] the custom pack checkout', () => {
     expect((await status(token)).messagesTotal).toBe(10_000);
   });
 
-  it('a fixed pack adds its messages after the webhook (+1,500 for AED 50)', async () => {
+  it('NEGATIVE: the right number in the wrong currency is never credited (4,100 fils is not USD 41.00)', async () => {
+    const { token, userId } = await subscriber('custom-currency@example.com');
+    await paid('evt_custom_aed', userId, 'custom_5000', 4100, 'aed');
+    expect((await status(token)).messagesTotal).toBe(10_000);
+    await paid('evt_custom_nocur', userId, 'custom_5000', 4100, '');
+    expect((await status(token)).messagesTotal).toBe(10_000);
+  });
+
+  it('a custom checkout opened before the change and paid in dirhams afterwards is still credited (AED 150.00 for 5,000)', async () => {
+    const { token, userId } = await subscriber('custom-legacy@example.com');
+    await paid('evt_custom_legacy', userId, 'custom_5000', 15_000, 'aed');
+    expect(await status(token)).toMatchObject({ messagesTotal: 15_000, lastTopupMessages: 5000 });
+  });
+
+  it('a fixed pack adds its messages after the webhook (+1,500 for USD 14, +3,000 for USD 27, +5,000 for USD 41)', async () => {
     const { token, userId } = await subscriber('fixed-pack@example.com');
-    expect((await buy(token, { optionId: 'topup_50', priceAed: 1 })).status).toBe(200);
-    expect(lastCheckout()).toMatchObject({ topUpOptionId: 'topup_50', amountAed: 50 });
-    await paid('evt_fixed_50', userId, 'topup_50', 5000);
+    for (const [id, cents] of [['topup_50', 1400], ['topup_100', 2700], ['topup_150', 4100]] as const) {
+      expect((await buy(token, { optionId: id, priceAed: 1, priceCents: 1 })).status).toBe(200);
+      expect(lastCheckout()).toMatchObject({ topUpOptionId: id, amountCents: cents, currency: 'usd' });
+    }
+    await paid('evt_fixed_50', userId, 'topup_50', 1400);
     expect(await status(token)).toMatchObject({ messagesTotal: 11_500, lastTopupMessages: 1500 });
   });
 
@@ -112,15 +134,33 @@ describe('[P83] the custom pack checkout', () => {
     expect(r).toMatchObject({ paid: true, messagesAdded: 3500 });
   });
 
+  // [P92 · owner, Prompt 89] "Add a test that the plan and pack prices shown match what Stripe will charge."
+  it('[P92] what the purchase screen is sent is what the checkout charges: every fixed pack, and every custom amount on sale', async () => {
+    const { token } = await subscriber('shown-is-charged@example.com');
+    const s = (await status(token)) as { currency: string; options: Array<{ id: string; priceCents: number }>; custom: { min: number; max: number; step: number; bands: Array<{ from: number; centsPer1000: number }> } };
+    for (const o of s.options) {
+      expect((await buy(token, { optionId: o.id })).status).toBe(200);
+      expect(lastCheckout()).toMatchObject({ topUpOptionId: o.id, amountCents: o.priceCents, currency: s.currency });
+    }
+    // the screen prices a custom amount from the bands it was sent: the same sum the server charges
+    const shown = (n: number): number => { let r = s.custom.bands[0]!.centsPer1000; for (const b of s.custom.bands) if (n >= b.from) r = b.centsPer1000; return (n * r) / 1000; };
+    for (let n = s.custom.min; n <= s.custom.max; n += s.custom.step) {
+      expect((await buy(token, { messages: n })).status).toBe(200);
+      expect(lastCheckout()).toMatchObject({ topUpOptionId: `custom_${n}`, amountCents: shown(n), currency: s.currency });
+    }
+  });
+
   it('the status carries the packs and the custom range (no percentages)', async () => {
     const { token } = await subscriber('custom-status@example.com');
     const s = await status(token);
+    expect(s.currency).toBe('usd');
     expect(s.options).toEqual([
-      { id: 'topup_50', label: '+1,500 messages', messages: 1500, priceAed: 50 },
-      { id: 'topup_100', label: '+3,000 messages', messages: 3000, priceAed: 100 },
-      { id: 'topup_150', label: '+5,000 messages', messages: 5000, priceAed: 150 },
+      { id: 'topup_50', label: '+1,500 messages', messages: 1500, priceCents: 1400 },
+      { id: 'topup_100', label: '+3,000 messages', messages: 3000, priceCents: 2700 },
+      { id: 'topup_150', label: '+5,000 messages', messages: 5000, priceCents: 4100 },
     ]);
-    expect(s.custom).toEqual({ min: 1000, max: 50_000, step: 500, bands: [{ from: 1000, filsPer1000: 3300 }, { from: 5000, filsPer1000: 3000 }] });
+    expect(s.custom).toEqual({ min: 1000, max: 50_000, step: 500, bands: [{ from: 1000, centsPer1000: 900 }, { from: 5000, centsPer1000: 820 }] });
+    expect(JSON.stringify(s)).not.toMatch(/priceAed|filsPer1000|aed/i);
     for (const k of ['percentUsed', 'rawPercentUsed', 'extraPercentLeft']) expect(s).not.toHaveProperty(k);
   });
 });

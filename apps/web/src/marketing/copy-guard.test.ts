@@ -10,7 +10,8 @@ import { LINES } from './scene.js';
  * [P89 · owner, Prompt 86] The copy rules, which fail the build if broken (plan/brand.md "Words"):
  *  - no country, city or district names and no people's names in public copy;
  *  - usage in messages, never in currency: currency only in the pricing section;
- *  - the price stays AED 299 a month, 10,000 messages a month, 14 days free (5,000 messages), no card;
+ *  - the price is $69 a month or $690 a year ([P92 · owner, Prompt 89, 28 Nov]; it was AED 299 a month), 10,000 messages a month,
+ *    14 days free (5,000 messages), no card; no dirham price anywhere in public copy;
  *  - WhatsApp wording is accurate: reps send chats to Tovira; Tovira never logs in, never sends as them, never messages
  *    their clients; never "no connection to WhatsApp"; and no copy tells visitors to send chats to a WhatsApp number
  *    while that number is limited to the owner's account (owner, 27 Nov: "Export a chat" and "upload" are fine);
@@ -59,19 +60,28 @@ describe('[P89] copy rules: messages, never money (currency only in the pricing 
     outside.querySelector('[data-pricing]')!.remove();
     expect(norm(outside.textContent).match(CURRENCY)?.[0] ?? null).toBeNull();
     expect(metas(landing).match(CURRENCY)?.[0] ?? null).toBeNull();
-    expect(norm(landing.querySelector('[data-pricing]')!.textContent).match(/AED [\d,]+/g)).toEqual(['AED 299']);
+    // [P92 · owner, Prompt 89, 28 Nov] moved: the two dollar prices, and nothing else that names money (was the one price, AED 299)
+    expect(norm(landing.querySelector('[data-pricing]')!.textContent).match(/\$[\d,.]+/g)).toEqual(['$69', '$690']);
+    expect(norm(landing.querySelector('[data-pricing]')!.textContent).replace(/\$[\d,.]+/g, '').match(CURRENCY)?.[0] ?? null).toBeNull();
   });
   it('NEGATIVE: the game pages and the game name no currency', () => {
     expect(GAME_PAGE_TEXT.match(CURRENCY)?.[0] ?? null).toBeNull();
     expect(GAME_CONTENT.match(CURRENCY)?.[0] ?? null).toBeNull();
   });
-  it('the price: AED 299 a month, 10,000 messages a month, 14 days free with 5,000 messages, no card', () => {
+  // [P92 · owner, Prompt 89, 28 Nov] moved: "$69 a month" and "$690 a year", the annual line added back (was AED 299 a month)
+  it('the price: $69 a month or $690 a year, 10,000 messages a month, 14 days free with 5,000 messages, no card', () => {
     const plan = norm(landing.querySelector('[data-pricing]')!.textContent);
-    for (const s of ['AED 299', 'a month', '10,000 messages a month', '14 days free with 5,000 messages. No card.', 'Cancel any time']) expect(plan).toContain(s);
+    for (const s of ['$69 a month · or $690 a year', '10,000 messages a month', '14 days free with 5,000 messages. No card.', 'Cancel any time']) expect(plan).toContain(s);
     expect(LANDING_TEXT).toContain('14 days free · No card needed');
   });
-  it('NEGATIVE: no annual price until annual checkout is proven (Stripe test mode has no yearly price: BLOCKERS [P89-annual])', () => {
-    expect(PUBLIC).not.toMatch(/2,990|a year|per year|annual|yearly/i);
+  // [P92 · owner, Prompt 89, 28 Nov] moved: the yearly price is verified in production and back on the page, in the pricing card only
+  // (this was "no annual price until annual checkout is proven").
+  it('NEGATIVE: the yearly price appears once, in the pricing card; no dirham price anywhere in public copy', () => {
+    const outside = landing.body.cloneNode(true) as HTMLElement;
+    outside.querySelector('[data-pricing]')!.remove();
+    expect(`${norm(outside.textContent)} \n ${metas(landing)} \n ${GAME_PAGE_TEXT}`).not.toMatch(/2,990|690|a year|per year|annual|yearly/i);
+    expect(norm(landing.querySelector('[data-pricing]')!.textContent).match(/a year/g)).toEqual(['a year']);
+    expect(`${PUBLIC} \n ${metas(landing)}`).not.toMatch(/\bAED\b|dirham|\b299\b|2,990/i);
   });
 });
 

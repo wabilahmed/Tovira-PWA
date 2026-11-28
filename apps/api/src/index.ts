@@ -365,7 +365,7 @@ async function main(): Promise<void> {
     allowance: aiAllowance, monthlyAllowanceAed: config.monthlyAiAllowanceAed, monthlyMessages: config.monthlyMessages,
     windowFor: async (userId) => { const w = allowanceWindow(await aiBillingWindowFor(userId), Date.now()); return { key: w.key, startMs: w.startMs }; },
   });
-  billing.setTopUpHandler(async (eventId, userId, optionId, amountPaidFils) => { await creditPack(eventId, userId, optionId, amountPaidFils); });
+  billing.setTopUpHandler(async (eventId, userId, optionId, amountPaid, currency) => { await creditPack(eventId, userId, optionId, amountPaid, currency); });
   // CAP-ENFORCE: recall keeps working at the cap but is limited to N/day WHILE capped (Wabil's ruling).
   const modelRouter = createExtractionModelRouter(config, (uid, now) => billing.entitlement(uid, now).then((e) => e.status));
   // [TRIAL-FARM] Durable, monotonic extraction counter (not prunable log rows) backs the ceilings.

@@ -43,9 +43,11 @@ describe('[P51] no "UAE" on the landing page', () => {
     expect(data.slice(data.indexOf('export const'))).not.toMatch(/\bUAE\b|united arab emirates|Dubai|Abu Dhabi|\bSZR\b|Sheikh Zayed/i);
   });
 
-  // [P89 · owner, Prompt 86] the Marker page has no language line (the owner's page does not carry one); AED stays
-  it('NEGATIVE: no other country is named instead, and AED prices stay', () => {
+  // [P89 · owner, Prompt 86] the Marker page has no language line (the owner's page does not carry one)
+  // [P92 · owner, Prompt 89, 28 Nov] moved: prices are in US dollars, so no dirham price stays (this pinned "AED prices stay")
+  it('NEGATIVE: no other country is named instead, and the price is in dollars', () => {
     expect(html).not.toMatch(/\b(Saudi|KSA|Qatar|Oman|Bahrain|Kuwait|India|Pakistan|GCC|Middle East)\b/);
-    expect(html).toMatch(/AED 299/);
+    expect(html).toContain('>$69<');
+    expect(html).not.toMatch(/\bAED\b/);
   });
 });

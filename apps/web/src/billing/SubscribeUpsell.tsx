@@ -10,15 +10,15 @@
  */
 import { ANNUAL_AVAILABLE, PLANS, type Plan } from './plans.js';
 
-/** The reassurance line: subscribing resets a trial's used allowance to a full month. No AED figure — the
- *  allowance's dirham value is never shown to reps (guarded by no-ai-cost-figures.guard.test.ts). */
-export const ALLOWANCE_RESET_LINE = 'Subscribing gives you 10,000 messages a month.'; // [P37 · owner] no AED-of-AI figure; [P83] in messages
+/** The reassurance line: subscribing resets a trial's used allowance to a full month. No money figure: what the
+ *  allowance costs to run is never shown to reps (guarded by no-ai-cost-figures.guard.test.ts). */
+export const ALLOWANCE_RESET_LINE = 'Subscribing gives you 10,000 messages a month.'; // [P37 · owner] no cost-of-AI figure; [P83] in messages
 
 export function SubscribeNow({ onSubscribe }: { onSubscribe?: (plan: Plan) => void }): JSX.Element {
   return (
     <div data-testid="subscribe-upsell" style={{ display: 'grid', gap: 'var(--space-2)', justifyItems: 'start' }}>
-      {/* Yearly is the primary action (the better deal); monthly is the secondary. [P90-3] Yearly only once its
-          checkout is proven; until then monthly is the one action. */}
+      {/* Yearly is the primary action (the better deal); monthly is the secondary. [P90-3] One switch
+          (ANNUAL_AVAILABLE) takes the yearly plan away everywhere; without it monthly is the one action. */}
       {ANNUAL_AVAILABLE && (
         <button
           type="button"
