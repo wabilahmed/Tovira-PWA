@@ -1,11 +1,11 @@
 import type { ReactNode } from 'react';
 import { SIDEBAR, type View } from './nav.js';
-import { Wordmark } from '../components/Wordmark.js';
+import { Logo } from '../components/Logo.js';
 import { NavBadge } from './NavBadge.js';
 
 /**
- * The desktop nav (≥1180px): the Fraunces wordmark over the full section list,
- * active row marked by a 2px brass inline-start rule. No bottom tab bar here.
+ * The desktop nav (≥1180px): the Marker logo over the full section list,
+ * active row marked by a 2px ink inline-start rule. No bottom tab bar here.
  */
 export function Sidebar({
   view,
@@ -22,7 +22,7 @@ export function Sidebar({
 }): JSX.Element {
   return (
     <aside className="tov-sidebar" aria-label="Sections">
-      <div className="tov-sidebar__brand"><Wordmark /></div>
+      <div className="tov-sidebar__brand"><Logo /></div>
       <nav className="tov-sidebar__nav">
         {needsSeeding && (
           <button

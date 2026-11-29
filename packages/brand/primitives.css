@@ -1,14 +1,16 @@
 /*
- * Tovira — The Private Vault: brand BASE + PRIMITIVES (single source of truth).
- * Imported by BOTH apps/web (theme.css) and apps/site. The Receipt-chit
- * (.tov-receipt/.tov-stamp), the mono ledger numerals, the one brass action
- * (.tov-primary), the quiet link, the action dots and chip — reused verbatim by
- * the marketing site, never re-approximated. Tokens live in tokens.css.
+ * Tovira: brand BASE + PRIMITIVES (single source of truth), in the Marker look (plan/brand.md).
+ * Imported by apps/web (theme.css). The receipt (.tov-receipt/.tov-stamp), the primary action (.tov-primary: the black
+ * pill), the underlined ink link, the action dots and the tag. Tokens live in tokens.css.
+ * [P93 · owner, Prompt 90] Recoloured to Marker: buttons are pills (white with a noticed edge; ink when primary),
+ * fields have a 5:1 edge, links are underlined ink, labels are Geist 12px 600 uppercase in muted. No vignette.
  */
 @import './tokens.css';
 
 /* ---- Base ----------------------------------------------------------------- */
 * { box-sizing: border-box; }
+
+html { background: var(--surface-base); font-family: var(--font-sans); }
 
 body {
   margin: 0;
@@ -23,29 +25,17 @@ body {
   font-variant-numeric: tabular-nums;
 }
 
-/* A single, barely-there vault vignette (≤4% luminance shift) — nothing more. */
-body::before {
-  content: '';
-  position: fixed;
-  inset: 0;
-  pointer-events: none;
-  z-index: 0;
-  background: radial-gradient(120% 80% at 50% -10%, rgb(255 255 255 / 0.03), transparent 60%);
-}
-body > * { position: relative; z-index: 1; }
-
 h1, h2, h3 {
   font-family: var(--font-display);
   font-weight: 600;
-  font-variation-settings: 'SOFT' 0, 'WONK' 0, 'opsz' 40;
   line-height: 1.2;
-  letter-spacing: -0.01em;
+  letter-spacing: -0.02em;
 }
 
 /* Numbers that mean money, dates, or counts — the ledger register. */
 .tov-mono { font-family: var(--font-mono); font-variant-numeric: tabular-nums; }
 
-a { color: var(--brass); text-decoration-thickness: 1px; text-underline-offset: 2px; }
+a { color: var(--text-primary); text-decoration-thickness: 1px; text-underline-offset: 2px; }
 
 /* Controls inherit the vault by default; inline styles still win where set. */
 button, input, textarea, select {
@@ -57,8 +47,8 @@ button, input, textarea, select {
 button {
   min-height: 44px;
   padding: 0 16px;
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
+  border: 1px solid var(--line-strong);
+  border-radius: 999px;
   background: var(--surface-raised);
   color: var(--text-primary);
   cursor: pointer;
@@ -85,9 +75,9 @@ button[type='submit']:hover:not(:disabled) { background: var(--brass-strong); bo
 input, textarea, select {
   min-height: 44px;
   padding: 8px 12px;
-  border: 1px solid var(--hairline);
+  border: 1px solid var(--hairline-control);
   border-radius: var(--radius-card);
-  background: var(--surface-base);
+  background: var(--surface-raised);
   color: var(--text-primary);
 }
 textarea { min-height: 72px; padding: 12px; line-height: 1.5; }
@@ -103,8 +93,8 @@ ul, ol { padding-inline-start: 1.25rem; }
 .tov-card {
   background: var(--surface-raised);
   border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
-  padding: 16px;
+  border-radius: var(--radius-lg);
+  padding: 20px;
 }
 
 /* The Receipt-chit (§5): a perforated slip; brass tick the only brass on it. */
@@ -113,7 +103,7 @@ ul, ol { padding-inline-start: 1.25rem; }
   background: var(--surface-raised);
   border: 1px solid var(--hairline);
   border-inline-start: 2px solid var(--brass);
-  border-radius: var(--radius-card);
+  border-radius: var(--radius-sm);
   padding: 12px;
   margin: 8px 0;
 }
@@ -136,10 +126,11 @@ ul, ol { padding-inline-start: 1.25rem; }
 }
 .tov-stamp {
   font-family: var(--font-mono);
-  font-size: 0.72rem;
+  font-size: 0.75rem;
+  font-weight: 600;
   letter-spacing: 0.08em;
   text-transform: uppercase;
-  color: var(--text-secondary);
+  color: var(--text-tertiary);
 }
 
 /* Statement of Holdings (§5): the corpus line, set like a bank statement. */
@@ -157,10 +148,11 @@ ul, ol { padding-inline-start: 1.25rem; }
 .tov-chip {
   display: inline-block;
   font-family: var(--font-mono);
-  font-size: 0.7rem;
-  letter-spacing: 0.04em;
+  font-size: 0.75rem;
+  font-weight: 600;
+  letter-spacing: 0.02em;
   padding: 2px 8px;
-  border-radius: var(--radius-chip);
+  border-radius: 999px;
   background: var(--brass-surface);
   color: var(--brass);
 }
@@ -192,10 +184,12 @@ ul, ol { padding-inline-start: 1.25rem; }
   border: none;
   border-radius: 0;
   padding: 0;
-  color: var(--brass);
+  color: var(--text-primary);
   cursor: pointer;
   font: inherit;
+  text-decoration: underline;
+  text-underline-offset: 2px;
 }
-.tov-link:hover:not(:disabled) { border: none; text-decoration: underline; }
+.tov-link:hover:not(:disabled) { border: none; color: var(--text-secondary); }
 .tov-link:active:not(:disabled) { transform: none; opacity: 0.6; }
 

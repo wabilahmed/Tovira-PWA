@@ -137,7 +137,7 @@ export function UsageMeter({
         data-testid="usage-bar"
         style={{ background: 'var(--surface-elevated)', borderRadius: 999, height: 10, overflow: 'hidden' }}
       >
-        <div style={{ width: `${updating ? 0 : Math.round(read * 1000) / 10}%`, height: '100%', background: s.exhausted && !updating ? 'var(--claret)' : 'var(--green)' }} />
+        <div style={{ width: `${updating ? 0 : Math.round(read * 1000) / 10}%`, height: '100%', background: s.exhausted && !updating ? 'var(--claret)' : 'var(--brass)' }} />
       </div>
       {updating
         ? <p data-testid="usage-updating" role="status">Updating your balance…</p>

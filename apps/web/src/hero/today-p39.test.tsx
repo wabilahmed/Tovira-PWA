@@ -28,7 +28,9 @@ describe('[P39-5] the Today header', () => {
     const header = await screen.findByTestId('page-header');
     expect(within(header).getByRole('heading', { level: 1, name: 'Today' })).toBeInTheDocument();
     expect(header).toHaveTextContent('Wednesday 21 Oct');
-    const refresh = within(header).getByRole('button', { name: 'Refresh' });
+    // [P93] Refresh is drawn once Today's list has loaded, a moment after the header: wait for it (the test raced it on a
+    // busy machine). The assertion is unchanged.
+    const refresh = await within(header).findByRole('button', { name: 'Refresh' });
     expect(refresh).toHaveClass('ui-iconbtn');
     expect(container.textContent).not.toMatch(/\bentr(y|ies)\b/i);
     expect(container.textContent).not.toMatch(/\b01\b/);

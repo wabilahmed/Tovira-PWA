@@ -28,7 +28,9 @@ describe('[P58-2] the invite email', () => {
     ].join('\n\n'));
   });
   it('the HTML: the shared layout, one button to the link, the signature, no tracking pixel', () => {
-    expect(e.html).toContain('<span style="color:#d14821;">T</span>o<span style="color:#d14821;">v</span>ira'); // the header wordmark
+    // [P93 · owner, Prompt 90] "Emails ... get the new logo": the pin moves from the old two-colour wordmark to the Marker logo.
+    expect(e.html).toContain('data-logo="tovira"'); // the standard template's header
+    expect(e.html).toMatch(/>Tovira<\/td>/);
     expect(e.html).toContain('Tovira · tovira.io'); // the standard footer ([P61-5 · owner] was "Your deal, our memory, instant success.")
     expect(e.html).toContain(`href="${URL_}"`);
     expect(e.html).toContain('>Join the Tovira beta</a>');
@@ -56,7 +58,9 @@ describe('[P58-2] the shared template: existing emails are unchanged', () => {
   it('a heading and the "Tovira" sign-off by default, as before', () => {
     const html = renderEmail({ heading: 'Set up your Tovira account', intro: ['x'], button: { label: 'Set up my account', url: 'https://tovira.io/invite?token=t' } });
     expect(html).toContain('<h1 style=');
-    expect(html).toContain('<p style="margin:22px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:15px;color:#6b645d;">Tovira</p>');
+    // [P93 · owner, Prompt 90] "Emails ... get the new ... colours and font": the same sign-off paragraph, now in the Marker
+    // font list and the muted token (was Helvetica 15px in #6b645d). The word and its place are unchanged.
+    expect(html).toContain(`<p style="margin:22px 0 0;font-family:Geist,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;font-size:16px;line-height:26px;color:#6B6B70;">Tovira</p>`);
   });
 });
 

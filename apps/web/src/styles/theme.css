@@ -1,15 +1,15 @@
 /*
- * Tovira — The Private Vault. Design tokens + base + brand primitives.
- * Implements docs/tovira-brand.md (v1.0). Two materials, one palette:
- *   Vault  (dark)  = default, the app's identity.
- *   Ledger (light) = daylight legibility; auto by system pref, override in Settings.
- * Colours are exposed as semantic tokens so components never hardcode hex.
+ * Tovira: the signed-in app's styles, in the Marker look (plan/brand.md, plan/brand-tokens.json).
+ * [P93 · owner, Prompt 90] One theme. A recolour only: the same layout, in the brand's colours, typeface (Geist),
+ * radii and spacing. Colours are semantic tokens, so components never hardcode hex. The marker yellow lives in
+ * marker.css and nowhere else.
  */
 
 @import '../../../../packages/brand/tokens.css';
 @import '../../../../packages/brand/primitives.css';
 @import './system.css';
 @import './components.css';
+@import './marker.css';
 
 /* ---- Shell: mobile bottom tabs + desktop sidebar --------------------------- */
 
@@ -71,7 +71,7 @@
 .tov-tab:hover:not(:disabled) { border-color: transparent; color: var(--text-secondary); }
 /* Active tab: brass text; the 2px brass rule is a single marker that SLIDES
    between tabs (spring-driven in TabBar.tsx) rather than snapping per-tab. */
-.tov-tab[data-active] { color: var(--brass); }
+.tov-tab[data-active] { color: var(--brass); font-weight: 600; }
 .tov-tab__marker {
   position: absolute;
   top: -1px; /* over the bar's top hairline */
@@ -93,9 +93,10 @@
   padding: 0 var(--space-1);
   border-radius: 999px;
   background: var(--brass);
-  color: var(--surface-base);
+  color: var(--brass-ink);
   font-family: var(--font-mono);
   font-size: var(--text-label-size);
+  font-weight: 600;
   line-height: 1.5;
   text-align: center;
   vertical-align: middle;
@@ -127,7 +128,7 @@
   padding: var(--space-2) var(--space-3) calc(var(--space-3) + env(safe-area-inset-bottom));
   background: var(--surface-raised);
   border-top: 1px solid var(--hairline);
-  border-radius: 18px 18px 0 0;
+  border-radius: var(--radius-3) var(--radius-3) 0 0;
   box-shadow: var(--elev-sheet); /* bigger surface reads thicker */
   will-change: transform;
   touch-action: none; /* the sheet owns the vertical drag */
@@ -149,7 +150,7 @@
   color: var(--text-primary);
 }
 .tov-sheet__item:hover:not(:disabled) { border-color: transparent; background: var(--brass-surface); }
-.tov-sheet__item[aria-current='page'] { color: var(--brass); }
+.tov-sheet__item[aria-current='page'] { color: var(--brass); font-weight: 600; }
 
 /* Desktop: sidebar + content pane. */
 .tov-shell { display: grid; grid-template-columns: 248px 1fr; min-height: 100vh; }
@@ -167,14 +168,12 @@
   font-family: var(--font-display);
   font-weight: 600;
   font-size: var(--text-section-size);
-  letter-spacing: -0.02em;
+  letter-spacing: -0.03em;
   padding-inline: var(--space-3);
 }
-/* Wordmark: the T and v carry the brass accent (matches the marketing header). */
-.tov-wordmark__accent { color: var(--brass); }
 .tov-sidebar__nav { display: flex; flex-direction: column; gap: var(--space-1); }
 .tov-sidebar__item {
-  min-height: 40px;
+  min-height: var(--touch);
   padding: 0 var(--space-3);
   text-align: start;
   border: none;
@@ -234,17 +233,18 @@
   gap: var(--space-2);
   min-height: 44px;
   padding: 0 var(--space-4);
-  border: 1px solid var(--hairline);
-  border-radius: var(--radius-card);
+  border: 1px solid var(--line-strong);
+  border-radius: var(--radius-pill);
   background: var(--surface-raised);
-  color: var(--text-secondary);
+  color: var(--text-primary);
+  font-weight: 600;
   cursor: pointer;
   font-size: var(--text-secondary-size);
   transition: border-color 150ms ease-out, color 150ms ease-out, background 150ms ease-out, transform 80ms ease-out;
   user-select: none;
   -webkit-tap-highlight-color: transparent;
 }
-.tov-filebtn:hover { border-color: var(--brass); color: var(--brass); }
+.tov-filebtn:hover { border-color: var(--brass); }
 .tov-filebtn:active { transform: scale(0.97); }
 /* Visually hide the native file input; the label is the button. */
 .tov-filebtn input[type="file"] {
@@ -279,7 +279,7 @@
 .tov-confirm-chit {
   border: 1px solid var(--amber-line);
   background: var(--amber-surface);
-  border-radius: 8px;
+  border-radius: var(--radius-1);
   padding: var(--space-3) var(--space-3);
   margin: var(--space-2) 0;
 }
@@ -328,9 +328,10 @@
   background: transparent;
   border: 1px solid var(--brass);
   color: var(--brass);
-  border-radius: 6px;
+  border-radius: var(--radius-pill);
   padding: var(--space-1) var(--space-3);
   font-size: var(--text-secondary-size);
+  font-weight: 600;
   cursor: pointer;
 }
 .tov-chit-action:hover {
@@ -362,7 +363,7 @@
   padding: var(--space-2) var(--space-3);
   margin: 0 0 var(--space-3);
   border: 1px solid var(--rule, var(--amber-line));
-  border-radius: 6px;
+  border-radius: var(--radius-2);
   background: var(--surface-raised);
   color: var(--text-secondary);
   font-size: var(--text-secondary-size);
@@ -378,8 +379,8 @@
   padding: var(--space-2) var(--space-3);
   margin: 0 0 var(--space-3);
   border: 1px solid var(--brass);
-  border-radius: 6px;
-  background: var(--brass-surface);
+  border-radius: var(--radius-2);
+  background: var(--surface-raised);
   color: var(--text-primary);
 }
 .tov-install__copy { margin: 0; font-size: var(--text-secondary-size); flex: 1 1 16rem; }
@@ -393,8 +394,8 @@
 .tov-inv-add { display: flex; flex-direction: column; gap: var(--space-2); margin: 0 0 var(--space-5); }
 .tov-inv-add input, .tov-inv-add textarea,
 .tov-inv-item__edit input, .tov-inv-item__edit textarea {
-  width: 100%; padding: var(--space-2) var(--space-2); border: 1px solid var(--hairline);
-  border-radius: var(--radius-input, 8px); background: var(--surface-base); color: var(--text-primary);
+  width: 100%; padding: var(--space-2) var(--space-3); border: 1px solid var(--hairline-control);
+  border-radius: var(--radius-2); background: var(--surface-raised); color: var(--text-primary);
   font: inherit;
 }
 .tov-inv-add__row { display: flex; align-items: center; gap: var(--space-2); flex-wrap: wrap; }
@@ -433,17 +434,17 @@
   flex: 0 0 auto; display: inline-flex; align-items: center; gap: var(--space-1);
   padding: var(--space-1) var(--space-3); border: 1px solid var(--tone-line); border-radius: 999px;
   background: var(--surface-raised); color: var(--text-secondary);
-  font: inherit; font-size: var(--text-secondary-size); cursor: pointer; min-height: 32px;
+  font: inherit; font-size: var(--text-secondary-size); cursor: pointer; min-height: var(--touch);
   transition: background 120ms ease, color 120ms ease, border-color 120ms ease;
 }
 .lead-chip:hover:not([aria-pressed='true']) { border-color: var(--tone); color: var(--text-primary); }
 /* Active chip: filled with its own tone surface + a tone border, label in primary text. */
-.lead-chip[aria-pressed='true'] { background: var(--tone-surface); border-color: var(--tone); color: var(--text-primary); font-weight: 600; }
+.lead-chip[aria-pressed='true'] { background: var(--brass); border-color: var(--brass); color: var(--brass-ink); font-weight: 600; }
 .lead-chip__count {
-  font-family: var(--font-mono); font-size: var(--text-label-size); color: var(--text-tertiary);
+  font-family: var(--font-mono); font-size: var(--text-label-size); color: var(--text-secondary);
   background: var(--surface-elevated); border-radius: 999px; padding: 0 var(--space-2); min-width: 1.1rem; text-align: center;
 }
-.lead-chip[aria-pressed='true'] .lead-chip__count { color: var(--tone); background: var(--surface-raised); }
+.lead-chip[aria-pressed='true'] .lead-chip__count { color: var(--text-primary); background: var(--surface-raised); }
 
 /* Row / book pill. */
 .lead-pill {
@@ -483,7 +484,7 @@
   margin: 0 0 var(--space-4); padding: var(--space-2) var(--space-3); border: 1px solid var(--hairline);
   border-radius: var(--radius-card); background: var(--surface-elevated); color: var(--text-primary); font-size: var(--text-secondary-size);
 }
-.lead-toast button { background: none; border: none; color: var(--brass); font: inherit; font-weight: 600; cursor: pointer; padding: var(--space-1) var(--space-1); }
+.lead-toast button { background: none; border: none; color: var(--brass); font: inherit; font-weight: 600; text-decoration: underline; cursor: pointer; padding: var(--space-1) var(--space-1); }
 
 /* [CLIENT-SEARCH] the search box + clear affordance, and the matched-text highlight. */
 .clients-search-wrap { position: relative; display: block; }
@@ -495,7 +496,7 @@
 }
 .clients-search__clear:hover { color: var(--text-primary); background: var(--surface-elevated); }
 /* The matched slice — a quiet brass wash, legible in both themes (never a flat yellow). */
-.lead-mark { background: var(--brass-surface); color: var(--highlight-text, inherit); /* [P71-D] dark only; light keeps inherit */ border-radius: 2px; padding: 0 0; }
+.lead-mark { background: var(--hairline); color: var(--highlight-text, inherit); border-radius: var(--radius-1); padding: 0 0; }
 
 /* [UI-01] Client-picker <select>s must never grow to the longest client name and push siblings
    off-screen at 390px. max-width caps them at the container; min-width:0 lets them shrink inside a
@@ -522,22 +523,25 @@
   background: var(--surface-elevated); color: var(--text-secondary); font-size: var(--text-caption-size);
 }
 .tov-bubble {
-  position: relative; max-width: 82%; padding: var(--space-1) var(--space-2); border-radius: var(--radius-2);
+  position: relative; max-width: 82%; padding: var(--space-2) var(--space-3); border-radius: var(--space-4);
   color: var(--text-primary); font-size: var(--text-secondary-size); line-height: 1.35; overflow-wrap: anywhere;
 }
 .tov-bubble--right { justify-self: end; }
 .tov-bubble--left { justify-self: start; }
 .tov-bubble--rep { background: var(--brass-surface); }
 .tov-bubble--other { background: var(--surface-raised); border: 1px solid var(--hairline); }
-.tov-bubble--tail.tov-bubble--right { border-top-right-radius: 2px; }
-.tov-bubble--tail.tov-bubble--left { border-top-left-radius: 2px; }
-.tov-bubble--source { outline: 2px solid var(--brass); outline-offset: 1px; }
-.tov-bubble--context { opacity: 0.72; }
-.tov-bubble__name { font-size: var(--text-caption-size); font-weight: 600; color: var(--brass-strong); margin-bottom: 0; }
+.tov-bubble--tail.tov-bubble--right { border-top-right-radius: var(--space-1); }
+.tov-bubble--tail.tov-bubble--left { border-top-left-radius: var(--space-1); }
+/* The message a fact came from. The rep's own message or note keeps an ink outline; a CLIENT's message is the detail
+   Tovira caught, and is marked (the Marker, styles/marker.css). */
+.tov-bubble--source:not(.tov-marker--message) { outline: 1px solid var(--brass); outline-offset: 1px; }
+/* A message shown only for context steps back by colour, never by opacity (see-through text drops under 4.5:1). */
+.tov-bubble--context, .tov-bubble--context .tov-bubble__name { color: var(--text-secondary); }
+.tov-bubble__name { font-size: var(--text-caption-size); font-weight: 600; color: var(--text-primary); margin-bottom: 0; }
 .tov-bubble__voice { display: flex; align-items: center; gap: var(--space-1); font-size: var(--text-caption-size); color: var(--text-secondary); margin-bottom: var(--space-1); }
 .tov-bubble__text { white-space: pre-wrap; }
 .tov-bubble__text--clamped { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
-.tov-bubble__readmore { all: unset; cursor: pointer; color: var(--brass-strong); font-size: var(--text-caption-size); }
+.tov-bubble__readmore { all: unset; cursor: pointer; color: var(--text-primary); font-size: var(--text-caption-size); font-weight: 600; text-decoration: underline; text-underline-offset: 2px; }
 .tov-bubble__time { display: block; text-align: end; margin-top: var(--space-1); font-size: var(--text-label-size); color: var(--text-secondary); font-family: var(--font-mono); } /* [P39-8] in the flow: never over the text */
 
 /* [P36-5] The client page: a fixed header + accordion sections. Token-only colours (both themes), works at 390px. */
@@ -548,7 +552,7 @@
 .tov-clienthead__line { margin: 0; color: var(--text-secondary); font-size: var(--text-secondary-size); }
 .tov-clienthead__contact { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
 .tov-clienthead__add { justify-self: start; }
-.tov-chip-link { display: inline-flex; align-items: center; padding: var(--space-1) var(--space-3); border: 1px solid var(--hairline); border-radius: 999px; color: var(--brass); text-decoration: none; font-size: var(--text-secondary-size); }
+.tov-chip-link { display: inline-flex; align-items: center; padding: var(--space-1) var(--space-3); border: 1px solid var(--line-strong); border-radius: 999px; color: var(--brass); text-decoration: none; font-size: var(--text-secondary-size); font-weight: 600; }
 .tov-chip-link:focus-visible { outline: 2px solid var(--brass); outline-offset: 2px; }
 .lead-pill--unset { color: var(--text-secondary); border-style: dashed; }
 .tov-addmenu { display: grid; gap: var(--space-2); }
@@ -595,13 +599,13 @@
    element stays visible through a ring whose shadow dims everything else. No motion unless the rep allows it. */
 .tov-tour { position: fixed; inset: 0; z-index: 2000; }
 .tov-tour__block { position: fixed; inset: 0; background: color-mix(in srgb, var(--surface-base) 20%, var(--color-scrim-strong)); }
-.tov-tour__spot { position: fixed; border-radius: var(--radius-card); outline: 2px solid var(--brass); box-shadow: 0 0 0 9999px var(--color-scrim-strong); pointer-events: none; }
+.tov-tour__spot { position: fixed; border-radius: var(--radius-card); outline: 2px solid var(--brass-ink); box-shadow: 0 0 0 9999px var(--color-scrim-strong); pointer-events: none; }
 .tov-tour:has(.tov-tour__spot) .tov-tour__block { background: transparent; }
 .tov-tour__card {
   position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%);
   width: min(560px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow-y: auto;
   background: var(--surface-raised); color: var(--text-primary); border: 1px solid var(--hairline);
-  border-radius: var(--radius-card); padding: var(--space-4) var(--space-4); box-shadow: var(--elev-3);
+  border-radius: var(--radius-3); padding: var(--space-5) var(--space-5); box-shadow: var(--elev-3);
   display: grid; gap: var(--space-2);
 }
 /* The spotlit element is low on the screen (a tab) → the card moves to the top so it never covers it. */
@@ -614,19 +618,27 @@
 .tov-tour__body p { margin: 0 0 var(--space-2); }
 .tov-tour__nav { display: flex; justify-content: space-between; gap: var(--space-3); margin-top: var(--space-1); }
 .tov-tour__example { margin: var(--space-1) 0 var(--space-2); padding: var(--space-2) var(--space-3); border: 1px dashed var(--hairline); border-radius: var(--radius-card); background: var(--surface-base); }
-.tov-tour__example-tag { font-size: var(--text-label-size); text-transform: uppercase; letter-spacing: 0.06em; color: var(--text-tertiary); margin-bottom: var(--space-1); }
+.tov-tour__example-tag { font-size: var(--text-label-size); font-weight: 600; text-transform: uppercase; letter-spacing: 0.08em; color: var(--text-tertiary); margin-bottom: var(--space-1); }
 .tov-tour__mock { display: grid; gap: var(--space-1); }
 .tov-tour__mock-head { display: flex; gap: var(--space-2); align-items: center; flex-wrap: wrap; }
-.tov-tour__mock-add { margin-left: auto; color: var(--brass); font-weight: 600; }
+.tov-tour__mock-add { margin-left: auto; color: var(--brass); font-weight: 600; text-decoration: underline; }
 .tov-tour__mock-row { display: grid; border-top: 1px solid var(--hairline); padding-top: var(--space-1); }
 .tov-tour__mock-row small { color: var(--text-secondary); }
-.tov-tour__fake-btn { color: var(--brass); font-size: var(--text-secondary-size); }
+.tov-tour__fake-btn { color: var(--brass); font-size: var(--text-secondary-size); font-weight: 600; text-decoration: underline; }
 .tov-tour__questions { margin: 0; padding-left: var(--space-4); }
 .tov-tour__usage-bar { background: var(--surface-elevated); border-radius: 999px; height: 8px; overflow: hidden; margin-bottom: var(--space-1); }
-.tov-tour__usage-bar > div { height: 100%; background: var(--green); }
+.tov-tour__usage-bar > div { height: 100%; background: var(--brass); }
 .tov-tour__setup { border-top: 1px solid var(--hairline); padding-top: var(--space-2); margin-bottom: var(--space-2); }
 .tov-tour__setup p, .tov-tour__setup ul { margin: var(--space-1) 0; }
 @media (prefers-reduced-motion: no-preference) {
   .tov-tour__card { transition: opacity 160ms ease; }
   .tov-tour__spot { transition: top 200ms ease, left 200ms ease, width 200ms ease, height 200ms ease; }
+}
+
+/* [P93 · owner, Prompt 90] Touch targets are at least 44px tall (plan/brand.md). A control that is drawn smaller (a
+   status pill on a row, a text link, the search box's clear button) keeps its look and gets an invisible 44px-tall tap
+   area centred on it, so nothing moves. */
+.lead-pill, .tov-link, .tov-chip-link, .tov-bubble__readmore, .tov-chit-action, .lead-toast button, summary { position: relative; }
+.lead-pill::after, .tov-link::after, .tov-chip-link::after, .clients-search__clear::after, .tov-bubble__readmore::after, .tov-chit-action::after, .lead-toast button::after, summary::after {
+  content: ''; position: absolute; left: 0; right: 0; top: 50%; height: var(--touch); transform: translateY(-50%);
 }

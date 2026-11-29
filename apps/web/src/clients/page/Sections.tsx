@@ -84,7 +84,7 @@ export function PromisesSection({ overview, clientName, clientId }: { overview: 
             {showDone ? 'Hide done' : `Show ${done.length} done`}
           </button>
           {showDone && (
-            <ul style={{ listStyle: 'none', padding: 0, margin: 'var(--space-2) 0 0', display: 'grid', gap: 'var(--space-3)', opacity: 0.8 }}>
+            <ul style={{ listStyle: 'none', padding: 0, margin: 'var(--space-2) 0 0', display: 'grid', gap: 'var(--space-3)' }}>
               {done.map((p) => <PromiseItem key={p.id} p={p} clientName={clientName} clientId={clientId} />)}
             </ul>
           )}

@@ -1,9 +1,11 @@
 /**
- * Branded HTML wrapper for transactional email — the Ledger look from
- * docs/tovira-brand.md (warm paper, terracotta accent, a serif display face),
- * built email-client-safe: a table layout with inline styles only, and web-safe
- * fonts (Fraunces isn't available in mail clients, so Georgia stands in for the
- * display face). Plain text stays the source of truth; this is the pretty layer.
+ * Branded HTML wrapper for transactional email, in the Marker look (plan/brand.md, plan/brand-tokens.json).
+ * [P93 · owner, Prompt 90] "Emails ... get the new logo, colours and font. Keep every link, every word and the legal
+ * footer." A white page, a white card with a line border, an ink heading, a black pill button, and the disc logo with
+ * its yellow bar (the only yellow in an email). Built email-client-safe: a table layout with inline styles only. The
+ * logo is drawn with table cells, so there is no image to block and no address added to the email. Mail clients cannot
+ * be given a web font reliably, so the font list starts with Geist (used where it is installed) and falls back to the
+ * reader's own system sans. Plain text stays the source of truth; this is the pretty layer.
  */
 
 export interface EmailButton {
@@ -34,9 +36,26 @@ export const LEGAL_LINE = 'Prospera Technologies FZ-LLC, licensed by RAKEZ, Unit
 const escapeHtml = (s: string): string => s.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
 const escapeAttr = (s: string): string => s.replace(/&/g, '&amp;').replace(/"/g, '&quot;');
 
+/** One family everywhere (the brand has one typeface). */
+const FONT = "font-family:Geist,-apple-system,BlinkMacSystemFont,'Segoe UI',Helvetica,Arial,sans-serif;";
+const C = { ground: '#FAFAFA', surface: '#FFFFFF', line: '#E6E6E6', lineStrong: '#CFCFCF', ink: '#0A0A0A', inkSoft: '#5A5A5F', muted: '#6B6B70', highlight: '#FFE45C' } as const;
+const blank = 'font-size:0;line-height:0;';
+
+/** The Marker logo: a black disc holding a T (a white stem under a level yellow bar), then the name. Decoration only. */
+const LOGO = `<table role="presentation" data-logo="tovira" cellpadding="0" cellspacing="0"><tr>
+          <td width="30" height="30" align="center" valign="middle" style="width:30px;height:30px;border-radius:15px;background:${C.ink};">
+            <table role="presentation" cellpadding="0" cellspacing="0" align="center">
+              <tr><td width="18" height="6" style="width:18px;height:6px;border-radius:2px;background:${C.highlight};${blank}">&nbsp;</td></tr>
+              <tr><td height="2" style="height:2px;${blank}">&nbsp;</td></tr>
+              <tr><td align="center"><table role="presentation" cellpadding="0" cellspacing="0" align="center"><tr><td width="6" height="9" style="width:6px;height:9px;border-radius:2px;background:${C.surface};${blank}">&nbsp;</td></tr></table></td></tr>
+            </table>
+          </td>
+          <td style="padding:0 0 0 8px;${FONT}font-size:22px;font-weight:600;letter-spacing:-0.03em;color:${C.ink};">Tovira</td>
+        </tr></table>`;
+
 const paras = (arr: string[] | undefined): string =>
   (arr ?? [])
-    .map((p) => `<p style="margin:0 0 16px;font-family:Helvetica,Arial,sans-serif;font-size:15px;line-height:1.6;color:#3a352f;">${escapeHtml(p)}</p>`)
+    .map((p) => `<p style="margin:0 0 16px;${FONT}font-size:16px;line-height:26px;color:${C.inkSoft};">${escapeHtml(p)}</p>`)
     .join('');
 
 /** The plain-text body for a piece of content (source of truth), sign-off added by the caller. */
@@ -50,37 +69,38 @@ export function renderText(c: EmailContent): string {
 
 /** The branded HTML body. */
 export function renderEmail(c: EmailContent): string {
+  // The primary action: the black pill (at least 44px tall: 13 + 22 + 13).
   const button = c.button
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 22px;"><tr><td style="border-radius:8px;background:#d14821;">
-             <a href="${escapeAttr(c.button.url)}" style="display:inline-block;padding:12px 26px;font-family:Helvetica,Arial,sans-serif;font-size:15px;font-weight:600;color:#ffffff;text-decoration:none;border-radius:8px;">${escapeHtml(c.button.label)}</a>
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:6px 0 22px;"><tr><td style="border-radius:999px;background:${C.ink};">
+             <a href="${escapeAttr(c.button.url)}" style="display:inline-block;padding:13px 28px;${FONT}font-size:16px;line-height:22px;font-weight:600;color:${C.surface};text-decoration:none;border-radius:999px;">${escapeHtml(c.button.label)}</a>
            </td></tr></table>`
     : '';
-  // [P22-4] the secondary action — an outlined button, so the primary stays the obvious one.
+  // [P22-4] the secondary action: the white pill with a noticed edge, so the primary stays the obvious one.
   const secondary = c.secondary
-    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:-10px 0 22px;"><tr><td style="border-radius:8px;border:1px solid #d14821;">
-             <a href="${escapeAttr(c.secondary.url)}" style="display:inline-block;padding:11px 25px;font-family:Helvetica,Arial,sans-serif;font-size:15px;font-weight:600;color:#d14821;text-decoration:none;border-radius:8px;">${escapeHtml(c.secondary.label)}</a>
+    ? `<table role="presentation" cellpadding="0" cellspacing="0" style="margin:-10px 0 22px;"><tr><td style="border-radius:999px;border:1px solid ${C.lineStrong};background:${C.surface};">
+             <a href="${escapeAttr(c.secondary.url)}" style="display:inline-block;padding:12px 27px;${FONT}font-size:16px;line-height:22px;font-weight:600;color:${C.ink};text-decoration:none;border-radius:999px;">${escapeHtml(c.secondary.label)}</a>
            </td></tr></table>`
     : '';
 
   return `<!doctype html>
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="color-scheme" content="light"><meta name="supported-color-schemes" content="light"></head>
-<body style="margin:0;padding:0;background:#f4f1ea;">
-  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:#f4f1ea;">
+<body style="margin:0;padding:0;background:${C.ground};">
+  <table role="presentation" width="100%" cellpadding="0" cellspacing="0" style="background:${C.ground};">
     <tr><td align="center" style="padding:32px 16px;">
       <table role="presentation" width="480" cellpadding="0" cellspacing="0" style="max-width:480px;width:100%;">
-        <tr><td style="padding:0 4px 18px;font-family:Georgia,'Times New Roman',serif;font-size:22px;font-weight:600;letter-spacing:-0.01em;color:#1c1917;">
-          <span style="color:#d14821;">T</span>o<span style="color:#d14821;">v</span>ira
+        <tr><td style="padding:0 4px 18px;">
+        ${LOGO}
         </td></tr>
-        <tr><td style="background:#faf7ef;border:1px solid #d6cfbd;border-radius:12px;padding:28px 28px 22px;">
-          ${c.heading !== undefined ? `<h1 style="margin:0 0 16px;font-family:Georgia,'Times New Roman',serif;font-size:21px;font-weight:600;line-height:1.28;color:#1c1917;">${escapeHtml(c.heading)}</h1>` : ''}
+        <tr><td style="background:${C.surface};border:1px solid ${C.line};border-radius:20px;padding:28px 28px 22px;">
+          ${c.heading !== undefined ? `<h1 style="margin:0 0 16px;${FONT}font-size:26px;font-weight:600;line-height:31px;letter-spacing:-0.03em;color:${C.ink};">${escapeHtml(c.heading)}</h1>` : ''}
           ${paras(c.intro)}
           ${button}
           ${secondary}
           ${paras(c.outro)}
-          <p style="margin:22px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:15px;color:#6b645d;">${(c.signoff ?? ['Tovira']).map(escapeHtml).join('<br>')}</p>
-          ${(c.postscript ?? []).map((p) => `<p style="margin:18px 0 0;font-family:Helvetica,Arial,sans-serif;font-size:13px;line-height:1.5;color:#8b847a;">${escapeHtml(p)}</p>`).join('')}
+          <p style="margin:22px 0 0;${FONT}font-size:16px;line-height:26px;color:${C.muted};">${(c.signoff ?? ['Tovira']).map(escapeHtml).join('<br>')}</p>
+          ${(c.postscript ?? []).map((p) => `<p style="margin:18px 0 0;${FONT}font-size:14px;line-height:21px;color:${C.muted};">${escapeHtml(p)}</p>`).join('')}
         </td></tr>
-        <tr><td style="padding:16px 8px 0;font-family:Helvetica,Arial,sans-serif;font-size:12px;line-height:1.5;color:#8b847a;">
+        <tr><td style="padding:16px 8px 0;${FONT}font-size:12px;line-height:18px;color:${C.muted};">
           Tovira · tovira.io<br>
           ${LEGAL_LINE}
         </td></tr>

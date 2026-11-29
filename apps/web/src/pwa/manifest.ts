@@ -10,10 +10,9 @@ export const manifest = {
   scope: '/',
   display: 'standalone',
   orientation: 'portrait',
-  // [P71-D · owner] Dark is the default theme, so the install splash and OS chrome start on the dark page colour.
-  // Once the app is open, the <meta> theme-color follows the theme in use (theme.ts), so Light users get #f4f1ea.
-  background_color: '#171412',
-  theme_color: '#171412',
+  // [P93 · owner, Prompt 90] One theme, Marker: the install splash and the OS chrome are the white page (ground).
+  background_color: '#FAFAFA',
+  theme_color: '#FAFAFA',
   icons: [
     { src: '/icons/icon-192.png', sizes: '192x192', type: 'image/png', purpose: 'any' },
     { src: '/icons/icon-512.png', sizes: '512x512', type: 'image/png', purpose: 'any' },

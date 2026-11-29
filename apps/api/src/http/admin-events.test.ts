@@ -59,7 +59,9 @@ describe('[P60] emails to ADMIN_EMAILS', () => {
     expect(joined).toBeTruthy();
     expect(joined.text).toContain('sara@emaar.example');
     expect(joined.text).toContain('approved automatically');
-    expect(joined.html).toContain('<span style="color:#d14821;">T</span>o<span style="color:#d14821;">v</span>ira'); // the standard template
+    // [P93 · owner, Prompt 90] "Emails ... get the new logo": the pin moves from the old two-colour wordmark to the Marker logo.
+    expect(joined.html).toContain('data-logo="tovira"'); // the standard template's header
+    expect(joined.html).toMatch(/>Tovira<\/td>/);
     expect(subjects(deps).some((s) => s.startsWith('Beta access request'))).toBe(false);
   });
 

@@ -22,9 +22,11 @@ const CSS = ['apps/web/src/marketing/site.css', 'apps/web/src/styles/geist.css',
 const OLD_COLOURS = /#171412|#E8643A/i;
 const OLD_FONTS = /Fraunces|\bInter\b|JetBrains Mono/;
 
-/** The Marker token block in packages/brand/tokens.css (the public screens' theme). */
-const tokens = read('packages/brand/tokens.css');
-const markerBlock = tokens.slice(tokens.indexOf(":root[data-theme='marker'] {"));
+/** The Marker token block in packages/brand/tokens.css (the public screens' theme).
+ *  [P93 · owner, Prompt 90] "Marker light is the only theme": the block is now the file's one `:root`, no longer a
+ *  `[data-theme='marker']` override beside the old palettes. Same assertions, on the same tokens. */
+const tokens = read('packages/brand/tokens.css').replace(/\/\*[\s\S]*?\*\//g, '');
+const markerBlock = tokens.slice(tokens.indexOf(':root {'));
 const markerVars = Object.fromEntries([...markerBlock.slice(0, markerBlock.indexOf('}')).matchAll(/(--[\w-]+):\s*([^;]+);/g)].map((m) => [m[1]!, m[2]!.trim()]));
 
 /** Every page's CSS and markup, without comments (a comment may name an old colour to say it is gone). */

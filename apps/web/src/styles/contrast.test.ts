@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest';
 import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
-// [TOKENS §2] Body text meets AA on BOTH materials; every brass/claret accent
+// [TOKENS §2] Body text meets AA; every accent and status
 // pairing is verified. We parse the SHARED tokens file (the single source of
 // truth imported by both apps/web and apps/site) so the test can never drift
 // from the shipped tokens — and so it covers the marketing site's palette too.
@@ -35,16 +35,13 @@ function contrast(a: string, b: string): number {
   return (hi + 0.05) / (lo + 0.05);
 }
 
-// brand v1.2: Ledger (light) is the default — the bare `:root {` block. Vault
-// (dark) lives under the manual-override selector. We test BOTH full token sets;
-// the light theme is the drift risk (warm gray-on-cream), so it is held to the
-// same floors as dark.
-const ledger = block(':root {');
-const vault = block(":root[data-theme='vault']");
+// [P93 · owner, Prompt 90] "Marker light is the only theme. Remove ... the old dark and light palettes." This file
+// held Ledger (light) and Vault (dark) to the same floors; both are gone, so the same floors now hold for the one
+// palette that is left, the file's single `:root` block. No floor is lowered.
+const marker = block(':root {');
 
 describe.each([
-  ['Ledger (light, default)', ledger],
-  ['Vault (dark)', vault],
+  ['Marker (the only theme)', marker],
 ])('%s token contrast', (_name, t) => {
   // Body text: AA is the floor, AAA (7.0) is the target for the PRIMARY reading
   // colour — both themes must actually hit it.

@@ -5,7 +5,7 @@ import { CostsPanel } from './CostsPanel.js';
 import { LeadsPanel } from './LeadsPanel.js';
 import { FunnelPanel } from './FunnelPanel.js';
 import { FreeAccessPanel } from './FreeAccessPanel.js';
-import { Wordmark } from '../components/Wordmark.js';
+import { Logo } from '../components/Logo.js';
 import { Banner, Button, EmptyState, Page, PageHeader, TextInput } from '../ui/index.js';
 
 /**
@@ -77,7 +77,7 @@ function AdminFrame({ children }: { children: React.ReactNode }): JSX.Element {
   return (
     <Page testId="admin-page" label="Tovira admin">
       <div style={{ maxWidth: 1200, margin: '0 auto', width: '100%' }}>
-        <p style={{ fontFamily: 'var(--font-display)', fontWeight: 600, margin: '0 0 var(--space-3)' }}><Wordmark /> <span className="ui-caption">admin</span></p>
+        <p style={{ fontFamily: 'var(--font-display)', fontWeight: 600, margin: '0 0 var(--space-3)' }}><Logo /> <span className="ui-caption">admin</span></p>
         {children}
       </div>
     </Page>

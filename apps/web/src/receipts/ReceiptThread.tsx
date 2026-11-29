@@ -1,6 +1,7 @@
 import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { API_BASE } from '../apiBase.js';
 import { formatBody } from '../format/dates.js';
+import { MARKED_MESSAGE } from '../ui/Marker.js';
 import { HttpReceiptsClient, type Bubble, type ReceiptRef, type ReceiptSource, type ReceiptsApi } from './receiptsClient.js';
 
 /**
@@ -201,7 +202,7 @@ function BubbleView({ bubble: b, showName, tail, dim }: { bubble: Bubble; showNa
   const label = [b.sender, b.voice ? 'voice note' : null, t || (b.at ? formatBody(b.at) : null), b.source ? 'Source message' : null].filter(Boolean).join(', ');
   return (
     <div
-      className={['tov-bubble', `tov-bubble--${side}`, b.side === 'rep' ? 'tov-bubble--rep' : 'tov-bubble--other', b.source ? 'tov-bubble--source' : '', dim ? 'tov-bubble--context' : '', tail ? 'tov-bubble--tail' : ''].filter(Boolean).join(' ')}
+      className={['tov-bubble', `tov-bubble--${side}`, b.side === 'rep' ? 'tov-bubble--rep' : 'tov-bubble--other', b.source ? 'tov-bubble--source' : '', b.source && b.side !== 'rep' ? MARKED_MESSAGE : '', dim ? 'tov-bubble--context' : '', tail ? 'tov-bubble--tail' : ''].filter(Boolean).join(' ')}
       data-testid="bubble"
       data-side={side}
       data-source={b.source ? 'true' : 'false'}

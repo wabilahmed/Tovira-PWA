@@ -1,177 +1,33 @@
 /*
- * Tovira — design TOKENS (single source of truth).
- * Imported by BOTH apps/web (theme.css) and the marketing routes. Do not fork
- * the palette. Two materials, one palette. v1.3: the HUES are adopted from the
- * live site tovira.io (a warm terracotta accent on paper); the design system —
- * type, receipt-chit, spacing, motion, voice, and the SEMANTIC rules (accent is
- * earned, claret means act, amber means uncertain) — is unchanged from v1.2.
- * Ledger (light) is the default; Vault (dark) is derived from the same identity.
- * Contrast is verified by apps/web/src/styles/contrast.test.ts in BOTH themes.
+ * Tovira: design TOKENS (single source of truth). One theme: Marker (plan/brand.md, plan/brand-tokens.json).
+ * [P93 · owner, Prompt 90] "Marker light is the only theme." The old Light (paper and terracotta) and Dark palettes
+ * are gone, with the theme switch; every page (the signed-in app, the admin console, the signed-out screens, Privacy
+ * and Terms) reads this one block. A white page, ink text, ink buttons, one typeface (Geist).
+ *
+ * The first group is the brand's own names, value for value from plan/brand-tokens.json (the guard
+ * apps/web/src/styles/marker-app.guard.test.ts holds them equal). The second group is the names the app's styles
+ * already use, pointed at the brand tokens, so a recolour needs no restructure.
  */
-
-/* ---- Ledger (light) — DEFAULT. Hues from tovira.io (paper/card/ink/terracotta) */
 :root {
-  --surface-base: #f4f1ea;      /* tovira.io brand-paper — the page */
-  --surface-raised: #faf7ef;    /* tovira.io brand-card — cards, panels */
-  --surface-elevated: #ede8dc;  /* one banded step deeper (sheets, row banding) */
-  --hairline: #d6cfbd;          /* tovira.io brand-line */
-  --hairline-control: #d6cfbd;  /* [P71-D] form-field edges (light: the same as the hairline, unchanged) */
+  /* ---- The brand tokens (plan/brand-tokens.json) ---- */
+  --ground: #FAFAFA;         /* page background everywhere */
+  --surface: #FFFFFF;        /* cards and panels on ground */
+  --surface-sunk: #F2F2F2;   /* alternate bands; ordinary chat bubbles */
+  --line: #E6E6E6;           /* card borders and dividers */
+  --line-strong: #CFCFCF;    /* borders that must be noticed: outline buttons */
+  --ink: #0A0A0A;            /* headings, primary text, primary buttons, the logo disc */
+  --ink-soft: #5A5A5F;       /* body text and descriptions */
+  --muted: #6B6B70;          /* small labels, captions. Never below 12px */
+  --on-ink: #FFFFFF;         /* text and icons on an ink fill */
+  --on-ink-soft: #B4B4BB;    /* secondary text on an ink fill */
+  --highlight: #FFE45C;      /* the marker. Only through the Marker component (styles/marker.css) */
+  --on-highlight: #0A0A0A;   /* text on highlight */
 
-  --text-primary: #1c1917;      /* tovira.io brand-ink (AAA on paper) */
-  --text-secondary: #6b645d;    /* tovira.io brand-muted #78716c, DARKENED for AA
-                                   (the source muted was 4.30:1 — below the floor) */
-  --text-tertiary: #8b847a;     /* muted step (not body text) */
+  --radius-sm: 12px;         /* insets inside a card: receipts, quotes */
+  --radius-md: 14px;         /* buttons inside cards, fields */
+  --radius-lg: 20px;         /* cards and panels */
 
-  --brass: #d14821;             /* tovira.io brand-accent — the (terracotta) accent */
-  --brass-strong: #c0411d;      /* tovira.io accent-dark — hover/active */
-  --brass-ink: #ffffff;         /* white on the terracotta fill (AA) */
-  --brass-surface: rgba(209, 72, 33, 0.12);
-
-  --claret: #9e3b33;            /* kept — tovira.io has no distinct danger hue; the
-                                   accent must stay distinct from "act" */
-  --claret-line: #c99b96;
-  --claret-surface: rgba(158, 59, 51, 0.10);
-
-  --green: #4a7c59;             /* tovira.io brand-success */
-  --green-line: #a9bbaf;
-  --green-surface: rgba(74, 124, 89, 0.10);
-
-  --amber: #96661f;             /* kept — tovira.io warning #fcd34d fails AA as text;
-                                   its bright yellow tints the surface only */
-  --amber-line: #d6c08a;
-  --amber-surface: rgba(252, 211, 77, 0.22);
-
-  --radius-card: 6px;
-  --radius-chip: 4px;
-  --shadow-overlay: 0 8px 32px -8px rgba(28, 25, 23, 0.12); /* tovira.io shadow-card */
-
-  --font-display: 'Fraunces Variable', 'Fraunces', 'Fraunces Fallback', Georgia, 'Times New Roman', serif;
-  --font-sans: 'Inter', 'Inter Fallback', 'IBM Plex Sans Arabic', system-ui, -apple-system, 'Segoe UI', sans-serif; /* [P71-F · owner] the landing's fonts on every page */
-  --font-mono: 'JetBrains Mono', 'JetBrains Mono Fallback', ui-monospace, 'SF Mono', Menlo, Consolas, monospace;
-  --font-arabic: 'IBM Plex Sans Arabic', var(--font-sans);
-  --leading-arabic: 1.6;
-
-  color-scheme: light;
-}
-
-/* The Vault (dark) token set — DERIVED from the light identity (not inverted):
-   warm terracotta-tinted near-blacks, the accent lifted lighter/less-saturated so
-   it reads as the same colour, off-white text (never pure #fff). Shared by the
-   system-dark auto-switch and the manual override. */
-
-/* ---- Vault (dark) — auto when the system prefers dark, unless forced Ledger.
-   [P71-D · owner] The landing page's palette (page #171412, cards #1F1B18, deeper #120F0D, text #F2EDE4 / #CFC6BA /
-   #A79E92, accent #E8643A); status colours re-picked to differ in lightness (red L*73, green L*64, amber L*82, accent L*59). */
-@media (prefers-color-scheme: dark) {
-  :root:not([data-theme='ledger']):not([data-theme='marker']) {
-    --surface-base: #171412;      /* warm near-black, terracotta-tinted */
-    --surface-raised: #1F1B18;    /* cards */
-    --surface-elevated: #120F0D;  /* [P71-D · owner] the landing palette: deeper areas (the sunken token) */
-    --hairline: #332D28;          /* borders */
-    --hairline-control: #7D736A;  /* [P71-D] form-field edges: 3.7:1+ on every dark surface */
-
-    --text-primary: #F2EDE4;      /* the light theme's paper, as text (AAA on base) */
-    --text-secondary: #CFC6BA;
-    --text-tertiary: #A79E92;
-
-    --brass: #E8643A;             /* the terracotta, lifted for a dark surface */
-    --brass-strong: #F28A63;
-    --brass-ink: #171412;         /* dark ink on the lighter terracotta fill */
-    --brass-surface: rgba(232, 100, 58, 0.16);
-    --highlight-text: #FFD9C9;    /* [P71-D] words highlighted on the accent fill (the client-search match) */
-
-    --claret: #F49A92;            /* action needed — legible on dark */
-    --claret-line: #7a2e28;
-    --claret-surface: rgba(158, 59, 51, 0.20);
-
-    --green: #76A684;
-    --green-line: #3c5344;
-    --green-surface: rgba(74, 124, 89, 0.18);
-
-    --amber: #EDC67F;
-    --amber-line: #6e5326;
-    --amber-surface: rgba(219, 167, 90, 0.16);
-
-    --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.4);
-
-    color-scheme: dark;
-  }
-}
-
-/* ---- Manual override: force Vault regardless of system preference ---------- */
-:root[data-theme='vault'] {
-  --surface-base: #171412;
-  --surface-raised: #1F1B18;
-  --surface-elevated: #120F0D;
-  --hairline: #332D28;
-  --hairline-control: #7D736A;
-
-  --text-primary: #F2EDE4;
-  --text-secondary: #CFC6BA;
-  --text-tertiary: #A79E92;
-
-  --brass: #E8643A;
-  --brass-strong: #F28A63;
-  --brass-ink: #171412;
-  --brass-surface: rgba(232, 100, 58, 0.16);
-  --highlight-text: #FFD9C9;
-
-  --claret: #F49A92;
-  --claret-line: #7a2e28;
-  --claret-surface: rgba(158, 59, 51, 0.20);
-
-  --green: #76A684;
-  --green-line: #3c5344;
-  --green-surface: rgba(74, 124, 89, 0.18);
-
-  --amber: #EDC67F;
-  --amber-line: #6e5326;
-  --amber-surface: rgba(219, 167, 90, 0.16);
-
-  --shadow-overlay: 0 8px 24px rgb(0 0 0 / 0.4);
-
-  color-scheme: dark;
-}
-
-/* ---- Manual override: force Ledger even when the system prefers dark -------- */
-:root[data-theme='ledger'] {
-  --surface-base: #f4f1ea;
-  --surface-raised: #faf7ef;
-  --surface-elevated: #ede8dc;
-  --hairline: #d6cfbd;
-  --hairline-control: #d6cfbd;
-
-  --text-primary: #1c1917;
-  --text-secondary: #6b645d;
-  --text-tertiary: #8b847a;
-
-  --brass: #d14821;
-  --brass-strong: #c0411d;
-  --brass-ink: #ffffff;
-  --brass-surface: rgba(209, 72, 33, 0.12);
-
-  --claret: #9e3b33;
-  --claret-line: #c99b96;
-  --claret-surface: rgba(158, 59, 51, 0.10);
-
-  --green: #4a7c59;
-  --green-line: #a9bbaf;
-  --green-surface: rgba(74, 124, 89, 0.10);
-
-  --amber: #96661f;
-  --amber-line: #d6c08a;
-  --amber-surface: rgba(252, 211, 77, 0.22);
-
-  --shadow-overlay: 0 8px 32px -8px rgba(28, 25, 23, 0.12);
-
-  color-scheme: light;
-}
-
-/* ---- [P89 · owner, Prompt 86] Marker (light): the public site's look (plan/brand.md, plan/brand-tokens.json). Every
-   screen a signed-out visitor can reach (sign-in, request access, reset password, invite, verify email, the billing
-   return pages, a 404) is pinned to it; the signed-in app keeps its own Light/Dark/Auto. A white page, ink text, ink
-   buttons, one typeface (Geist). The accent becomes ink: the marker yellow is never a button or a background. */
-:root[data-theme='marker'] {
+  /* ---- The names the app's styles use ---- */
   --surface-base: #FAFAFA;
   --surface-raised: #FFFFFF;
   --surface-elevated: #F2F2F2;
@@ -182,22 +38,24 @@
   --text-secondary: #5A5A5F;
   --text-tertiary: #6B6B70;
 
+  /* The accent is ink: the marker yellow is never a button, a background, a badge, a bar or an icon. */
   --brass: #0A0A0A;
   --brass-strong: #2A2A2E;
   --brass-ink: #FFFFFF;
-  --brass-surface: rgba(10, 10, 10, 0.06);
+  --brass-surface: #F2F2F2;
   --highlight-text: #0A0A0A;
-  --highlight: #FFE45C;         /* [P90] the marker (plan/brand.md): key words of a headline only, never a button or a background */
 
-  --claret: #9e3b33;
-  --claret-line: #c99b96;
-  --claret-surface: rgba(158, 59, 51, 0.10);
-  --green: #3f6b4c;
-  --green-line: #a9bbaf;
-  --green-surface: rgba(74, 124, 89, 0.10);
-  --amber: #7a5318;
-  --amber-line: #d6c08a;
-  --amber-surface: rgba(252, 211, 77, 0.22);
+  /* Status colours. The brand file names none; these three carry meaning the app needs (act, kept, unsure). Each is
+     a dark text colour on a neutral or faintly tinted surface. None is yellow: "unsure" is a brown on plain grey. */
+  --claret: #9E3B33;
+  --claret-line: #C99B96;
+  --claret-surface: #F8EFEE;
+  --green: #3F6B4C;
+  --green-line: #A9BBAF;
+  --green-surface: #EFF4F0;
+  --amber: #7A5318;
+  --amber-line: #CFCFCF;
+  --amber-surface: #F2F2F2;
 
   --radius-card: 14px;  /* radius-md: fields and buttons; cards set radius-lg (20px) themselves */
   --radius-chip: 12px;
@@ -205,7 +63,9 @@
 
   --font-display: Geist, 'Geist Fallback', system-ui, sans-serif;
   --font-sans: Geist, 'Geist Fallback', 'IBM Plex Sans Arabic', system-ui, sans-serif;
-  --font-mono: Geist, 'Geist Fallback', system-ui, sans-serif;
+  --font-mono: Geist, 'Geist Fallback', system-ui, sans-serif; /* one typeface: labels and numbers are Geist too */
+  --font-arabic: 'IBM Plex Sans Arabic', var(--font-sans);     /* Geist has no Arabic letters */
+  --leading-arabic: 1.6;
 
   color-scheme: light;
 }
