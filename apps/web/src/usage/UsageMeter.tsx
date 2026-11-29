@@ -137,17 +137,17 @@ export function UsageMeter({
         data-testid="usage-bar"
         style={{ background: 'var(--surface-elevated)', borderRadius: 999, height: 10, overflow: 'hidden' }}
       >
-        <div style={{ width: `${updating ? 0 : Math.round(read * 1000) / 10}%`, height: '100%', background: s.exhausted && !updating ? 'var(--ink)' : 'var(--brass)' }} />
+        <div className={s.exhausted && !updating ? 'ui-meter-used' : undefined} style={{ width: `${updating ? 0 : Math.round(read * 1000) / 10}%`, height: '100%', ...(s.exhausted && !updating ? {} : { background: 'var(--brass)' }) }} />
       </div>
       {updating
         ? <p data-testid="usage-updating" role="status">Updating your balance…</p>
-        : <p data-testid="usage-used">{usedLine(s)}</p>}
+        : <p data-testid="usage-used" className={s.exhausted ? 'ui-danger' : undefined}>{usedLine(s)}</p>}
       {!updating && s.packMessagesLeft > 0 && <p data-testid="usage-extra" className="tov-muted">{extraLine(s.packMessagesLeft)}</p>}
       {!updating && s.lastTopupMessages != null && <p data-testid="usage-added" className="tov-muted">{addedLine(s.lastTopupMessages)}</p>}
 
       {!updating && s.exhausted && (
         <div role="alert" data-testid="usage-paused">
-          <p>{exhaustedMessage(s)}</p>
+          <p className="ui-danger">{exhaustedMessage(s)}</p>
           {action === 'subscribe' && <SubscribeNow onSubscribe={onSubscribe} />}
           {action === 'update_card' && <button type="button" className="tov-primary" onClick={() => onUpdateCard?.()}>Update your card</button>}
         </div>

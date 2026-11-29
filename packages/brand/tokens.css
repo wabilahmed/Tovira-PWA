@@ -23,9 +23,9 @@
   --muted: #6B6B70;          /* small labels, captions. Never below 12px */
   --on-ink: #FFFFFF;         /* text and icons on an ink fill */
   --on-ink-soft: #B4B4BB;    /* secondary text on an ink fill */
-  --highlight: #FFE45C;      /* the marker. Only through the Marker component (styles/marker.css) */
+  --highlight: #FFE45C;      /* "look here": one or two marks a screen, behind ink text; never a button fill or a page background */
   --on-highlight: #0A0A0A;   /* text on highlight */
-  --alert: #B3261E;          /* [P94] the one status colour: overdue items and failed payments, nothing else */
+  --alert: #B3261E;          /* [P95] the one status colour: something is wrong or cannot be undone (plan/brand.md) */
 
   --radius-sm: 12px;         /* insets inside a card: receipts, quotes */
   --radius-md: 14px;         /* buttons inside cards, fields */

@@ -141,10 +141,12 @@ describe('[P94-3] a source message is a plain grey bubble: no outline, the rep\'
     const source = rules.filter((r) => /tov-bubble--source/.test(r.sel));
     for (const r of source) expect(r.body, r.sel).not.toMatch(/outline|border|box-shadow|background/);
   });
-  it('an ordinary bubble is the brand\'s plain grey (surface-sunk), the rep\'s and the client\'s alike', () => {
-    const bg = (sel: string): string | undefined => /background: ([^;]+);/.exec(rules.find((r) => r.sel === sel)?.body ?? '')?.[1];
-    expect(bg('.tov-bubble--rep')).toBe('var(--surface-sunk)');
-    expect(bg('.tov-bubble--other')).toBe('var(--surface-sunk)');
+  // [P95 · owner] "Message bubbles: three kinds ... This replaces the 'plain grey bubble for everything' instruction."
+  // The client's bubble is still the plain grey; the rep's is now ink (bubbles-p95.test.tsx holds the three kinds). What
+  // this test still pins from P94: no bubble rule draws an outline, the source or any other.
+  it('no bubble is outlined; the client\'s is the plain grey (surface-sunk)', () => {
+    for (const r of rules.filter((x) => /tov-bubble/.test(x.sel))) expect(r.body, r.sel).not.toMatch(/outline/);
+    expect(rules.find((r) => r.sel === '.tov-bubble--other')?.body).toMatch(/background: var\(--bubble-fill, var\(--surface-sunk\)\)/);
   });
   it('the rep\'s source message keeps its "Your note" label and its "Source message" name for a screen reader', async () => {
     const api = byNote({ n: { kind: 'note', noteId: 'n', repKnown: true, hasMore: false, bubbles: [b({ text: 'typed note', sender: 'Your note', side: 'rep', source: true })] } });

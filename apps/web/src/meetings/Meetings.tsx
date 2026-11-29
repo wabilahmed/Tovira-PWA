@@ -166,7 +166,7 @@ export function Meetings({ api, clients, onCreateClient, timeZone }: { api: Meet
         />
         <button type="submit" disabled={!text.trim()}>Parse</button>
       </form>
-      {error && <p role="alert" style={{ color: 'var(--ink)' }}>{error}</p>}
+      {error && <p role="alert" className="ui-danger">{error}</p>}
 
       {/* Direct entry (MEETING-CREATE): for anything not in a chat — a call just booked, a site
           visit agreed by phone. Confirmed by definition (the rep entered it), so no parse step. */}
@@ -182,7 +182,7 @@ export function Meetings({ api, clients, onCreateClient, timeZone }: { api: Meet
         </div>
         <input value={dTitle} onChange={(e) => setDTitle(e.target.value)} placeholder="Title (optional)" aria-label="Meeting title" />
         <button type="submit">Add meeting</button>
-        {dError && <p role="alert" style={{ color: 'var(--ink)', margin: 0 }}>{dError}</p>}
+        {dError && <p role="alert" className="ui-danger" style={{ margin: 0 }}>{dError}</p>}
       </form>
 
       {/* A clear proposal (parser's, or one built from a chosen candidate) → confirm. */}

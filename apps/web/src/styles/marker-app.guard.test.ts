@@ -153,16 +153,34 @@ describe('[P93] the yellow (#FFE45C) only through the Marker component', () => {
     expect(strip(tokensCss).match(new RegExp(YELLOW, 'gi'))).toHaveLength(1);
     expect(strip(read('apps/web/src/components/Logo.tsx')).match(new RegExp(YELLOW, 'gi'))).toHaveLength(1);
   });
-  it('the token is used by the Marker styles only: marker.css in the app, and the signed-out headline stroke', () => {
-    const users = ALL.filter((f) => /var\(--highlight\)/.test(strip(read(f))));
-    expect(users.sort()).toEqual(['apps/web/src/auth/auth.css', 'apps/web/src/styles/marker.css']);
-    const rules = [...strip(read('apps/web/src/styles/marker.css')).matchAll(/([^{}@]+)\{([^}]*)\}/g)].filter((m) => /--highlight\)/.test(m[2]!));
-    expect(rules.length).toBeGreaterThan(0);
-    for (const m of rules) for (const sel of m[1]!.split(',').map((s) => s.trim())) expect(sel, 'only a Marker selector may be yellow').toMatch(/^(\.tov-bubble)?\.tov-marker(--message)?$/);
+  // [P95 · owner] The brand rule changed (plan/brand.md): "Yellow means 'look here' and marks the one thing that matters
+  // most on a screen, one or two marks per screen, always behind ink text or as a small dot with an ink outline, never a
+  // button fill or page background." The two tests below replace "the yellow only through the Marker component". (How
+  // many marks a screen shows, and what is behind them, is measured in the browser: e2e/brand-app.spec.ts.)
+  const yellowRules = (): { f: string; sel: string; body: string }[] => APP_CSS.flatMap((f) => [...strip(read(f)).matchAll(/([^{}@]+)\{([^}]*)\}/g)].filter((m) => /var\(--highlight\)/.test(m[2]!)).map((m) => ({ f, sel: m[1]!.trim(), body: m[2]! })));
+  it('the brand guide states the rule', () => {
+    const md = read('plan/brand.md');
+    expect(md).toMatch(/\*\*Yellow means "look here"\.\*\* `highlight` marks the one thing that matters most on a screen: one or two marks per screen, always behind `ink` text or as a small dot with an `ink` outline\. It is never a button fill or a page background\./);
+    expect(md).not.toMatch(/only the marker|more than twice/);
   });
-  it('NEGATIVE: never a button, background, badge, progress bar or icon: no other selector and no inline style can reach it', () => {
-    const marker = strip(read('apps/web/src/styles/marker.css'));
-    expect(marker).not.toMatch(/button|\.ui-btn|\.ui-badge|\.ui-card|\.ui-chip|\.ui-tab|body|html|svg|meter|progress/);
+  it('every yellow rule is a mark: a fill behind ink text, or a small dot with an ink outline', () => {
+    const rules = yellowRules();
+    expect(rules.length).toBeGreaterThan(0);
+    for (const r of rules) {
+      for (const d of r.body.split(';').filter((x) => /var\(--highlight\)/.test(x))) expect(d.trim(), `${r.sel}: yellow is a fill, never a text or border colour`).toMatch(/^background(-color|-image)?:/);
+      const inkText = /(^|;)\s*color:\s*var\(--(on-highlight|ink|text-primary|highlight-text)\)/.test(r.body);
+      const dot = /(border|outline):[^;]*var\(--(ink|text-primary|brass)\)/.test(r.body) && /border-radius:\s*(50%|999px|var\(--radius-pill\))/.test(r.body);
+      expect(inkText || dot, `${r.f} ${r.sel}: yellow sits behind ink text, or is a dot with an ink outline`).toBe(true);
+    }
+    // [P95] "Do not add any new marks to the current screens": today the yellow is in the Marker styles and the
+    // signed-out headline stroke, as before. The redesign moves this line when it adds its marks.
+    expect([...new Set(rules.map((r) => r.f))].sort()).toEqual(['apps/web/src/auth/auth.css', 'apps/web/src/styles/marker.css']);
+  });
+  it('NEGATIVE: never a button fill or a page background, and never by an inline style (which no guard could measure)', () => {
+    const FORBIDDEN = /button|btn|submit|\bbody\b|\bhtml\b|:root|page|shell|\bmain\b|card|sheet|banner|badge|chip|tab\b|meter|progress|input|select/;
+    for (const r of yellowRules()) for (const sel of r.sel.split(',')) expect(sel.trim(), `${r.f}: yellow on a button or a background`).not.toMatch(FORBIDDEN);
+    for (const bad of ['.ui-btn--primary', 'button.x', 'body', '.ui-page', '.ui-card', '.tov-sheet']) expect(bad).toMatch(FORBIDDEN);
+    for (const ok of ['.tov-marker', '.tov-bubble.tov-marker--message', '.auth__mk']) expect(ok).not.toMatch(FORBIDDEN);
     for (const f of APP_CODE) {
       const src = strip(read(f));
       expect(src, f).not.toMatch(/--highlight\b(?!-text)/);
@@ -188,7 +206,7 @@ describe('[P93] the yellow (#FFE45C) only through the Marker component', () => {
     for (const f of APP_CSS) {
       for (const m of strip(read(f)).matchAll(/([^{}@]+)\{([^}]*)\}/g)) {
         if (!/background(-color)?:\s*var\(--(ink|brass|color-accent|color-text|text-primary)\)/.test(m[2]!)) continue;
-        expect(m[1]!.trim(), `${f}: an ink fill`).toMatch(/btn|button|submit|primary|chip|navbadge|marker|toast|tick|dot|bar|auth__icon|\bi\.on\b/);
+        expect(m[1]!.trim(), `${f}: an ink fill`).toMatch(/btn|button|submit|primary|chip|navbadge|marker|toast|tick|dot|bar|auth__icon|\bi\.on\b|^\.tov-bubble--rep$/); // [P95 · owner] the rep's own bubble is ink ("Rep's own message or note: ink fill, white text"): a chat bubble, not a panel
       }
     }
   });
@@ -231,7 +249,7 @@ describe('[P93] text contrast is at least 4.5:1', () => {
   });
 });
 
-describe('[P94] one status colour: alert, only for overdue items and failed payments', () => {
+describe('[P94, P95] one status colour: alert, for what is wrong or cannot be undone', () => {
   // (owner, 30 Nov) "Add one status colour ...: 'alert', a deep red that passes 4.5:1 on white, used only for overdue
   // items and failed payments. Replace the dark green and brown status colours with ink or muted text. Update the brand
   // guard to allow 'alert' only on those two uses."
@@ -246,7 +264,10 @@ describe('[P94] one status colour: alert, only for overdue items and failed paym
     expect(r > 150 && g < 80 && b < 80, 'a red').toBe(true);
     expect(lum(ALERT), 'deep').toBeLessThan(0.15);
     for (const bg of ['#FFFFFF', T['--ground']!, T['--surface']!, T['--surface-sunk']!]) expect(ratio(ALERT, bg), bg).toBeGreaterThanOrEqual(4.5);
-    expect(read('plan/brand.md')).toMatch(/`alert` is a deep red[^\n]*used only for overdue items and failed payments/);
+    // [P95 · owner] alert widened: "Alert now means 'something is wrong or cannot be undone'". Pin moved from "used only
+    // for overdue items and failed payments".
+    expect(read('plan/brand.md')).toMatch(/`alert` is a deep red \(6\.5:1 on white\) that means "something is wrong or cannot be undone": overdue items, failed payments, error messages on any screen, "Delete my account" and its confirm button \(alert text and border on a white button, never a red fill\), a used-up messages bar and its label, and a negative margin in the admin cost report\./);
+    expect(read('plan/brand.md')).toMatch(/Every other state \(silent days, a recording, done, cold, won, to confirm\) is `ink` or `muted` text/);
   });
   it('the dark green and the brown are gone: every colour token is neutral, but the marker and alert', () => {
     const coloured = Object.entries(T).filter(([, v]) => /^#[0-9A-F]{6}$/i.test(v) && spread(v) > 8).map(([k]) => k);
@@ -267,33 +288,59 @@ describe('[P94] one status colour: alert, only for overdue items and failed paym
     expect(S['--color-alert']).toBe('var(--alert)');
     expect(Object.entries(S).filter(([, v]) => /--alert\b|--color-alert/.test(v)).map(([k]) => k)).toEqual(['--color-alert']);
   });
-  it('alert reaches a page through three selectors only: an overdue line, an overdue badge, a failed-payment line', () => {
+  // [P95 · owner] "Alert ... is allowed on: overdue items and failed payments (as today); error messages on any screen,
+  // including sign-in, forms, imports and admin; 'Delete my account' and its confirm button (alert text and border on a
+  // white button, not a red fill); a used-up messages bar and its label; a negative margin in the admin cost report.
+  // Everything else you listed stays ink or muted." The two tests below replace the P94 pair (three selectors, two uses).
+  it('alert reaches a page through these selectors only; a fill only on the used-up bar, a border only on the delete button', () => {
     const users: string[] = [];
     for (const f of APP_CSS) for (const b of blocks(f)) if (/var\(--(color-)?alert\)/.test(b.body) && b.sel !== ':root') users.push(`${f.split('/').pop()} ${b.sel}`);
-    expect(users.sort()).toEqual(['components.css .ui-alert', 'components.css .ui-badge--alert', 'theme.css .tov-overdue']);
-    // as text only: never a fill, never a border
-    for (const f of APP_CSS) for (const b of blocks(f)) for (const d of b.body.split(';')) if (/var\(--(color-)?alert\)/.test(d) && b.sel !== ':root') expect(d.trim(), b.sel).toMatch(/^color:/);
+    expect(users.sort()).toEqual([
+      'auth.css .auth__alert', 'auth.css .auth__error',
+      'components.css .ui-alert', 'components.css .ui-badge--alert', 'components.css .ui-badge--danger', 'components.css .ui-banner--danger',
+      'components.css .ui-btn--delete, button.ui-btn--delete', 'components.css .ui-danger', 'components.css .ui-meter-used',
+      'components.css button.ui-btn--delete:hover:not(:disabled)',
+      'theme.css .tov-overdue',
+    ]);
+    for (const f of APP_CSS) for (const b of blocks(f)) for (const d of b.body.split(';')) {
+      if (!/var\(--(color-)?alert\)/.test(d) || b.sel === ':root') continue;
+      const prop = /^\s*([\w-]+):/.exec(d)?.[1];
+      if (b.sel === '.ui-meter-used') expect(prop, b.sel).toBe('background');
+      else if (/ui-btn--delete/.test(b.sel)) expect(['color', 'border', 'border-color'], `${b.sel} ${prop}`).toContain(prop);
+      else expect(prop, `${b.sel}: alert is text`).toBe('color');
+    }
+    // the delete button is white: alert text and border, never a red fill
+    const del = blocks('apps/web/src/styles/components.css').find((b) => /ui-btn--delete/.test(b.sel))!.body;
+    expect(del).toMatch(/background: var\(--color-raised\); border: 1px solid var\(--color-alert\); color: var\(--color-alert\)/);
   });
-  it('NEGATIVE: no component reaches alert by an inline style; the three classes are used only for the two uses', () => {
-    const uses: string[] = [];
+  it('NEGATIVE: no inline alert; each class only where it belongs; silent days, the recording, done, cold, won and to confirm stay ink or muted', () => {
+    const where: Record<string, string[]> = { delete: [], meter: [], overdue: [], payment: [] };
+    const ALERT_CLASS = /ui-danger|ui-alert\b|ui-btn--delete|ui-meter-used|tov-overdue|tone[=:]\s*\{?["'](alert|danger)["']/;
     for (const f of APP_CODE) {
       const src = strip(read(f));
+      const short = f.replace('apps/web/src/', '');
       expect(src, f).not.toMatch(/--(color-)?alert\b/);
       for (const line of src.split('\n')) {
-        if (/ui-badge--alert/.test(line) && !f.endsWith('ui/Badge.tsx')) uses.push(`${f}: writes the badge class itself`);
-        if (/tone[=:]\s*\{?["']alert["']/.test(line)) { expect(line, `${f}: an alert badge says Overdue`).toMatch(/Overdue/); uses.push(`${f.replace('apps/web/src/', '')} overdue badge`); }
-        if (/tov-overdue/.test(line)) { expect(line, `${f}: tov-overdue is for an overdue item`).toMatch(/\.overdue \? 'tov-overdue'/); uses.push(`${f.replace('apps/web/src/', '')} overdue line`); }
-        if (/\bui-alert\b/.test(line)) { expect(line, `${f}: ui-alert is for a failed payment`).toMatch(/payment failed/i); uses.push(`${f.replace('apps/web/src/', '')} failed payment`); }
+        if (/ui-badge--alert/.test(line) && !f.endsWith('ui/Badge.tsx')) throw new Error(`${f}: writes the badge class itself`);
+        if (/tone[=:]\s*\{?["']alert["']/.test(line)) { expect(line, `${f}: an alert badge says Overdue`).toMatch(/Overdue/); where.overdue!.push(short); }
+        if (/tov-overdue/.test(line)) { expect(line, `${f}: tov-overdue is for an overdue item`).toMatch(/\.overdue \? 'tov-overdue'/); where.overdue!.push(short); }
+        if (/\bui-alert\b/.test(line)) { expect(line, `${f}: ui-alert is for a failed payment`).toMatch(/payment failed/i); where.payment!.push(short); }
+        if (/ui-btn--delete/.test(line)) where.delete!.push(short);
+        if (/ui-meter-used/.test(line)) { expect(line, `${f}: only a used-up bar`).toMatch(/s\.exhausted/); where.meter!.push(short); }
+        // what stays ink or muted, by what the line says
+        if (ALERT_CLASS.test(line)) expect(line, `${f}: stays ink or muted`).not.toMatch(/silent |rec-elapsed|Stop &amp; save|>Done<|To confirm|to confirm|lead-|Cold|Won\b/);
+        // a danger badge or an error class sits on something that failed
+        if (/ui-danger/.test(line)) expect(line, `${f}: ui-danger is an error, a used-up allowance or a negative margin`).toMatch(/role="alert"|error|Error|failed|status|exhausted|marginAed < 0/);
       }
     }
-    expect(uses.sort()).toEqual([
-      'billing/Billing.tsx failed payment',
-      'clients/page/Sections.tsx overdue line',
-      'find/Find.tsx overdue badge',
-      'hero/HeroInsights.tsx overdue badge',
-      'promises/PromisesTracker.tsx overdue badge',
-    ]);
-    // the Badge takes the tone as it is given; nothing else maps a tone to alert
+    expect(where).toEqual({
+      delete: ['account/AccountControls.tsx', 'account/AccountControls.tsx'], // "Delete my account" and its confirm
+      meter: ['usage/UsageMeter.tsx'],
+      overdue: ['clients/page/Sections.tsx', 'find/Find.tsx', 'hero/HeroInsights.tsx', 'promises/PromisesTracker.tsx'],
+      payment: ['billing/Billing.tsx'],
+    });
+    // files that hold only states that stay ink or muted reach no alert class at all
+    for (const f of ['clients/page/RecordingTimer.tsx', 'monday/MondayDigest.tsx', 'bookscan/BookScan.tsx', 'proactive/Alerts.tsx', 'clients/LeadStatus.tsx', 'confirm/ConfirmChit.tsx']) expect(strip(read(`apps/web/src/${f}`)), f).not.toMatch(ALERT_CLASS);
     expect(read('apps/web/src/ui/Badge.tsx')).toContain("tone?: 'alert' | 'danger' | 'warning' | 'success' | 'accent'");
   });
   it('the guard catches a stray use', () => {

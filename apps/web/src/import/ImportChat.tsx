@@ -222,7 +222,7 @@ export function ImportChat({
 
       {readingLine && !notEnoughLine && <p data-testid="import-reading" style={{ margin: 0 }}>{readingLine}</p>}
       {notEnoughLine && !error && <p data-testid="import-not-enough" role="status" style={{ margin: 0 }}>{notEnoughLine}</p>}
-      {error && <p role="alert" style={{ color: 'var(--ink)', margin: 0 }}>{error}</p>}
+      {error && <p role="alert" className="ui-danger" style={{ margin: 0 }}>{error}</p>}
       {((error && overAllowance) || (notEnoughLine && !error)) && onOpenSubscription && (
         <button type="button" className="tov-link" style={{ justifySelf: 'start' }} onClick={onOpenSubscription}>Add messages</button>
       )}

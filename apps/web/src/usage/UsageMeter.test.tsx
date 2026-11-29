@@ -57,9 +57,12 @@ describe('<UsageMeter> in messages', () => {
     render(<UsageMeter api={makeApi(status(OUT))} />);
     const bar = await screen.findByTestId('usage-bar');
     expect(bar.getAttribute('style') ?? '').toMatch(/var\(--/);
-    // [P94 · owner, 30 Nov] "'alert' ... used only for overdue items and failed payments. Replace the dark green and brown
-    // status colours with ink or muted text": a used-up allowance is neither, so its bar is ink (was --claret). Pin moved.
-    expect((bar.firstElementChild as HTMLElement).getAttribute('style') ?? '').toMatch(/background: var\(--ink\)/);
+    // [P95 · owner] "Alert ... is allowed on ... a used-up messages bar and its label." The fill was --claret, then ink
+    // for one day (P94: "used only for overdue items and failed payments"); it is now alert, through the one class the
+    // brand guard allows as a fill. Pin moved.
+    expect(bar.firstElementChild as HTMLElement).toHaveClass('ui-meter-used');
+    expect((bar.firstElementChild as HTMLElement).getAttribute('style') ?? '').not.toMatch(/background/);
+    expect(screen.getByTestId('usage-used')).toHaveClass('ui-danger'); // its label
   });
 
   it('the 80% and 95% lines speak in messages, and a dismissed one stays hidden this month', async () => {

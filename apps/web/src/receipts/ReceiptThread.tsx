@@ -13,9 +13,11 @@ import { HttpReceiptsClient, type Bubble, type ReceiptRef, type ReceiptSource, t
  *    and always in the bubble's accessible text — side and colour are never the only signal;
  *  - the time inside the bubble ("10:20"); a centred date chip between days — the date shown once, never per
  *    bubble or under the receipt;
- *  - the source message labelled "Source message"; context messages dimmer. [P94] An ordinary bubble is plain grey,
- *    the source too: the one source message the rep has opened or tapped is marked (the Marker), never more than one
- *    on a screen, and never the rep's own message or note;
+ *  - the source message labelled "Source message"; context messages dimmer;
+ *  - [P95 · owner] three kinds of bubble, under one legend per group: the client's (grey, left; white with a line on a
+ *    grey panel), the rep's own message or note, voice notes too (ink, white text, right), and the message Tovira took
+ *    a detail from (the Marker: only a client's, only once the rep has opened or tapped it, one on a screen). The
+ *    legend: a grey dot "Client", a black dot "You", and a yellow dot "Where this came from" only while one is marked;
  *  - compact (cards, list lines): only the source bubble; "Show the conversation" opens up to 3 either side,
  *    then "Show full conversation";
  *  - long text clamped to ~4 lines with "Read more" (CSS, so never cut inside a word or a timestamp);
@@ -63,6 +65,19 @@ function setActiveReceipt(id: string | null): void {
 const subscribeMark = (l: () => void): (() => void) => { markListeners.add(l); return () => { markListeners.delete(l); }; };
 /** For tests: no receipt holds the mark. */
 export function clearMark(): void { setActiveReceipt(null); }
+
+/** [P95 · owner] "Wherever one or more bubbles appear, show a small legend above them: a grey dot 'Client', a black dot
+ *  'You', and a yellow dot 'Where this came from' only when a bubble is marked. Show it once per group of bubbles."
+ *  A key for the eye: each bubble keeps its own label for a screen reader, so the legend is hidden from one. */
+function Legend({ marked }: { marked: boolean }): JSX.Element {
+  return (
+    <div className="tov-legend" data-testid="bubble-legend" aria-hidden="true">
+      <span className="tov-legend__item"><span className="tov-legend__dot tov-legend__dot--client" />Client</span>
+      <span className="tov-legend__item"><span className="tov-legend__dot tov-legend__dot--you" />You</span>
+      {marked && <span className="tov-legend__item" data-testid="legend-marked"><span className="tov-legend__dot tov-legend__dot--marked" />Where this came from</span>}
+    </div>
+  );
+}
 
 function fallbackSource(ref: ReceiptRef): ReceiptSource | null {
   const text = (ref.quote ?? ref.span ?? '').trim();
@@ -138,6 +153,7 @@ function SourceThread({ refInfo, compact = true, emptyText, alsoOnExpand }: Rece
 
   return (
     <div className="tov-thread" data-testid="receipt-thread" role="figure" aria-label="Receipt" ref={rootRef}>
+      <Legend marked={list.some((b) => isMarked(b, active))} />
       <div className="tov-thread__list">
         {list.map((b, i) => {
           const prev = list[i - 1];
@@ -214,6 +230,8 @@ function ConversationThread({ noteId }: { noteId: string }): JSX.Element {
   return (
     <div className="tov-thread tov-thread--conversation" data-testid="receipt-thread" role="figure" aria-label="Conversation">
       {failed ? <p className="tov-thread__empty">This conversation couldn't be loaded. Try again later.</p> : (
+        <>
+        {bubbles.length > 0 && <Legend marked={false} />}
         <div className="tov-thread__list tov-thread__list--scroll" ref={listRef}>
           <div ref={topRef} aria-hidden="true" />
           {hasMore && from !== null && (
@@ -234,6 +252,7 @@ function ConversationThread({ noteId }: { noteId: string }): JSX.Element {
             );
           })}
         </div>
+        </>
       )}
     </div>
   );
@@ -242,16 +261,17 @@ function ConversationThread({ noteId }: { noteId: string }): JSX.Element {
 function BubbleView({ bubble: b, showName, tail, dim, marked = false, onTap }: { bubble: Bubble; showName: boolean; tail: boolean; dim: boolean; marked?: boolean; onTap?: () => void }): JSX.Element {
   const [more, setMore] = useState(false);
   const long = b.text.length > CLAMP_CHARS || b.text.split('\n').length > 4;
-  const side = b.side === 'rep' ? REP_SIDE : OTHER_SIDE;
+  const mine = isRepBubble(b); // [P95] by side, by voice or by label: side and colour both follow it
+  const side = mine ? REP_SIDE : OTHER_SIDE;
   const t = time(b.at);
   const label = [b.sender, b.voice ? 'voice note' : null, t || (b.at ? formatBody(b.at) : null), b.source ? 'Source message' : null].filter(Boolean).join(', ');
   return (
     <div
-      className={['tov-bubble', `tov-bubble--${side}`, b.side === 'rep' ? 'tov-bubble--rep' : 'tov-bubble--other', b.source ? 'tov-bubble--source' : '', marked && isMarked(b, true) ? MARKED_MESSAGE : '', dim ? 'tov-bubble--context' : '', tail ? 'tov-bubble--tail' : ''].filter(Boolean).join(' ')}
+      className={['tov-bubble', `tov-bubble--${side}`, mine ? 'tov-bubble--rep' : 'tov-bubble--other', b.source ? 'tov-bubble--source' : '', marked && isMarked(b, true) ? MARKED_MESSAGE : '', dim ? 'tov-bubble--context' : '', tail ? 'tov-bubble--tail' : ''].filter(Boolean).join(' ')}
       data-testid="bubble"
       data-side={side}
       data-source={b.source ? 'true' : 'false'}
-      data-mine={isRepBubble(b) ? 'true' : 'false'}
+      data-mine={mine ? 'true' : 'false'}
       aria-label={label}
       onClick={onTap}
     >

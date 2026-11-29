@@ -74,7 +74,7 @@ export function CostsPanel({ api, onSignedOut }: { api: Pick<AdminApi, 'costs' |
                         {/* [P92 · owner, Prompt 89] what Stripe charged, in the currency it charged */}
                         <td style={cell} data-testid={`cost-charged-${r.userId}-${r.key}`}>{r.revenueCharged || 'None'}{r.revenueUnconverted ? ' (not converted)' : ''}</td>
                         <td style={cell}>{aed(r.revenueAed)}</td>
-                        <td style={{ ...cell, color: r.marginAed < 0 ? 'var(--ink)' : undefined }}>{aed(r.marginAed)}</td>
+                        <td className={r.marginAed < 0 ? 'ui-danger' : undefined} style={cell}>{aed(r.marginAed)}</td>
                         <td style={cell}>{pct(r.marginPct)}</td>
                         <td style={{ ...left, display: 'flex', gap: 'var(--space-1)', flexWrap: 'wrap' }}>
                           {r.overCeiling && <Badge tone="danger">Over AED {report.ceilingAed}</Badge>}
@@ -88,7 +88,7 @@ export function CostsPanel({ api, onSignedOut }: { api: Pick<AdminApi, 'costs' |
                       <td style={cell} colSpan={2} />
                       <td style={cell}>{t.revenueCharged || 'None'}</td>
                       <td style={cell}>{aed(t.revenueAed)}</td>
-                      <td style={{ ...cell, color: t.marginAed < 0 ? 'var(--ink)' : undefined }}>{aed(t.marginAed)}</td>
+                      <td className={t.marginAed < 0 ? 'ui-danger' : undefined} style={cell}>{aed(t.marginAed)}</td>
                       <td style={cell}>{pct(t.marginPct)}</td>
                       <td style={cell} />
                     </tr>

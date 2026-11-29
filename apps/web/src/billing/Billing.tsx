@@ -96,7 +96,7 @@ export function Billing({
         <p data-testid="expired">Your trial has ended. Subscribe to keep your memory bank.</p>
       )}
 
-      {error && <p role="alert" style={{ color: 'var(--ink)' }}>{error}</p>}
+      {error && <p role="alert" className="ui-danger">{error}</p>}
 
       {/* A failed payment updates its card (above) — subscribing again would start a second subscription. */}
       {status !== 'active' && status !== 'past_due' && status !== 'payment_failed' && ent?.freeAccess !== true && (

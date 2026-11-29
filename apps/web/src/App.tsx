@@ -1381,7 +1381,7 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
             />
           </div>
         )}
-        {status && <p style={{ color: 'var(--ink)' }}>{status}</p>}
+        {status && <p className="ui-danger">{status}</p>}
         {pending.length > 0 && (
           <p style={{ color: 'var(--ink-soft)' }}>
             {pending.length} recording(s) pending upload — they’re saved and will retry automatically.

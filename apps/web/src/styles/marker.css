@@ -24,3 +24,7 @@
   transform: rotate(-1deg);
 }
 @media (prefers-reduced-motion: reduce) { .tov-marker--message { transform: none; } }
+
+/* [P95] The legend's "Where this came from" dot: a small dot with an ink outline. It is a key, not a mark (it is not
+   counted among a screen's one or two marks). */
+.tov-legend__dot--marked { background: var(--highlight); border: 1.5px solid var(--ink); border-radius: 50%; }

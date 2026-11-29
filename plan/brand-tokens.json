@@ -2,7 +2,7 @@
 "color":{"themes":[{"id":"light","name":"Light"}],"tokens":[
 {"name":"ground","value":{"light":"#FAFAFA"},"usage":"Page background everywhere. Tovira is a white page."},
 {"name":"surface","value":{"light":"#FFFFFF"},"usage":"Cards and panels on ground."},
-{"name":"surface-sunk","value":{"light":"#F2F2F2"},"usage":"Alternate section bands; ordinary chat bubbles."},
+{"name":"surface-sunk","value":{"light":"#F2F2F2"},"usage":"Alternate section bands; a client's chat bubble (your own is ink)."},
 {"name":"line","value":{"light":"#E6E6E6"},"usage":"Card borders and dividers."},
 {"name":"line-strong","value":{"light":"#CFCFCF"},"usage":"Borders that must be noticed: the pricing card, outline buttons."},
 {"name":"ink","value":{"light":"#0A0A0A"},"usage":"Headings, primary text, primary buttons, the logo disc."},
@@ -10,9 +10,9 @@
 {"name":"muted","value":{"light":"#6B6B70"},"usage":"Small labels, captions, footnotes. Never below 12px."},
 {"name":"on-ink","value":{"light":"#FFFFFF"},"usage":"Text and icons on an ink fill: buttons, the caught card."},
 {"name":"on-ink-soft","value":{"light":"#B4B4BB"},"usage":"Secondary text on an ink fill."},
-{"name":"highlight","value":{"light":"#FFE45C"},"usage":"The marker. Only for the detail Tovira caught, the key words of a headline, and the logo bar. Never a button or a background."},
+{"name":"highlight","value":{"light":"#FFE45C"},"usage":"Look here. Marks the one thing that matters most on a screen: one or two marks per screen, always behind ink text or as a small dot with an ink outline, and the logo bar. Never a button fill or a page background."},
 {"name":"on-highlight","value":{"light":"#0A0A0A"},"usage":"Text on highlight."},
-{"name":"alert","value":{"light":"#B3261E"},"usage":"The one status colour. Only for overdue items and failed payments, as text or a small badge. Never a button or a background."}]},
+{"name":"alert","value":{"light":"#B3261E"},"usage":"Something is wrong or cannot be undone: overdue items, failed payments, error messages, Delete my account and its confirm (text and border on a white button), a used-up messages bar and its label, a negative margin in the admin cost report. Never a button fill."}]},
 "type":{"fonts":[],
 "families":{"sans":"Geist, Inter, system-ui, sans-serif"},
 "groups":[
