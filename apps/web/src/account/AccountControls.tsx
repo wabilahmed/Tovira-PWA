@@ -56,12 +56,12 @@ export function AccountControls({ api, onDeleted }: { api: AccountApi; onDeleted
       </p>
 
       {!confirming ? (
-        <button onClick={() => setConfirming(true)} style={{ color: 'var(--claret)' }}>Delete my account</button>
+        <button onClick={() => setConfirming(true)} style={{ color: 'var(--ink)' }}>Delete my account</button>
       ) : (
-        <div data-testid="delete-confirm" className="tov-deal" style={{ borderInlineStart: '2px solid var(--claret)', background: 'var(--claret-surface)', borderRadius: 'var(--radius-card)', padding: 'var(--space-3) var(--space-4)' }}>
+        <div data-testid="delete-confirm" className="tov-deal" style={{ borderInlineStart: '2px solid var(--ink)', background: 'var(--surface-sunk)', borderRadius: 'var(--radius-card)', padding: 'var(--space-3) var(--space-4)' }}>
           <strong>Are you sure? This is permanent.</strong>
           <div style={{ display: 'flex', gap: 'var(--space-2)', marginTop: 'var(--space-2)' }}>
-            <button onClick={() => void doDelete()} disabled={busy} style={{ background: 'var(--claret)', borderColor: 'var(--claret)', color: 'var(--surface-base)', fontWeight: 600 }}>
+            <button onClick={() => void doDelete()} disabled={busy} style={{ background: 'var(--ink)', borderColor: 'var(--ink)', color: 'var(--surface-base)', fontWeight: 600 }}>
               {busy ? 'Deleting…' : 'Yes, delete everything'}
             </button>
             <button onClick={() => setConfirming(false)}>Cancel</button>
@@ -69,7 +69,7 @@ export function AccountControls({ api, onDeleted }: { api: AccountApi; onDeleted
         </div>
       )}
 
-      {error && <p role="alert" style={{ color: 'var(--claret)' }}>{error}</p>}
+      {error && <p role="alert" style={{ color: 'var(--ink)' }}>{error}</p>}
     </section>
   );
 }

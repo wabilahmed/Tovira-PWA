@@ -89,7 +89,7 @@ export function BookScan({ api, now = Date.now() }: { api: BookScanApi; now?: nu
             role="status"
             aria-live="polite"
             className="tov-screenmeta"
-            style={{ color: 'var(--amber)', position: 'sticky', top: 0, zIndex: 1, background: 'var(--surface-base)', padding: 'var(--space-2) 0', borderBottom: '1px solid var(--hairline)' }}
+            style={{ color: 'var(--ink-soft)', position: 'sticky', top: 0, zIndex: 1, background: 'var(--surface-base)', padding: 'var(--space-2) 0', borderBottom: '1px solid var(--hairline)' }}
           >
             Still scanning — analysed {progress.extractedChats} of {progress.totalChats} chat{progress.totalChats === 1 ? '' : 's'}
             {progress.failedChats > 0 && <> · {progress.failedChats} couldn’t be analysed</>}
@@ -119,7 +119,7 @@ function Finding({ item, index, now }: { item: BookScanItem; index: number; now:
         <strong>{item.headline}</strong>
       </div>
       {silent !== null && (
-        <div className="tov-stamp" style={{ color: 'var(--claret)', marginTop: 'var(--space-1)' }}>silent {silent} day{silent === 1 ? '' : 's'}</div>
+        <div className="tov-stamp" style={{ color: 'var(--ink)', marginTop: 'var(--space-1)' }}>silent {silent} day{silent === 1 ? '' : 's'}</div>
       )}
       {/* [P35-3] the source as a chat, with up to 3 messages either side */}
       <ReceiptThread compact={false} refInfo={{ noteId: item.receipt.ref?.noteId ?? null, clientId: item.clientId, span: item.receipt.ref?.span ?? item.receipt.quote, at: item.receipt.ref?.at ?? item.receipt.date, quote: item.receipt.quote, sender: item.clientName }} />

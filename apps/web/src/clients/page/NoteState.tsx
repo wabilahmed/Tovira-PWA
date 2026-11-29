@@ -27,7 +27,7 @@ export function NoteState({ note: n, ceiling }: { note: NoteSummary; ceiling: bo
   if (inProgress) {
     return n.blockedReason
       ? <em data-testid="note-blocked" style={{ color: 'var(--text-secondary)', fontStyle: 'normal' }}> · {blockedMessage(n.blockedReason)}</em>
-      : <em style={{ color: 'var(--amber)', fontStyle: 'normal' }}> · {state === 'queued' ? 'queued…' : processingLabel(n.status)}</em>;
+      : <em style={{ color: 'var(--ink-soft)', fontStyle: 'normal' }}> · {state === 'queued' ? 'queued…' : processingLabel(n.status)}</em>;
   }
   // [ASYNC-EXTRACT] a failure reads as failed — never an endless spinner. [TRANSCRIBE-MISSING] a missing
   // recording is a DISTINCT, honest reason — not "tap to retry" (retry can't find it).

@@ -106,7 +106,7 @@ export function Alerts({ api, now = Date.now(), onSetOutcome }: { api: Proactive
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-4)', alignItems: 'baseline' }}>
                   <span>{c.name}</span>{' '}
                   {/* Elapsed silence is a fact — the one place claret may dominate a row (§10). */}
-                  <span className="tov-mono" style={{ color: 'var(--claret)', fontSize: 'var(--text-secondary-size)' }}>· silent {days} day{days === 1 ? '' : 's'}</span>
+                  <span className="tov-mono" style={{ color: 'var(--ink)', fontSize: 'var(--text-secondary-size)' }}>· silent {days} day{days === 1 ? '' : 's'}</span>
                 </div>
                 {onSetOutcome && <OutcomeControl clientName={c.name} onChoose={(choice) => onSetOutcome(c.id, choice)} />}
               </li>

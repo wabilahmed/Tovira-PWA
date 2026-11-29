@@ -61,15 +61,19 @@
   --color-accent-strong: var(--brass-strong);
   --color-on-accent: var(--brass-ink);
   --color-accent-soft: var(--brass-surface);
-  --color-danger: var(--claret);
-  --color-danger-soft: var(--claret-surface);
-  --color-danger-line: var(--claret-line);
-  --color-warning: var(--amber);
-  --color-warning-soft: var(--amber-surface);
-  --color-warning-line: var(--amber-line);
-  --color-success: var(--green);
-  --color-success-soft: var(--green-surface);
-  --color-success-line: var(--green-line);
+  /* [P94 · owner, 30 Nov] One status colour: alert, only for overdue items and failed payments (.ui-alert,
+     .ui-badge--alert, .tov-overdue). Every other state (an error, a question, a done thing) is ink or muted text on
+     a neutral surface: the dark red, the dark green and the brown are gone. */
+  --color-alert: var(--alert);
+  --color-danger: var(--ink);
+  --color-danger-soft: var(--surface-sunk);
+  --color-danger-line: var(--line-strong);
+  --color-warning: var(--ink-soft);
+  --color-warning-soft: var(--surface-sunk);
+  --color-warning-line: var(--line-strong);
+  --color-success: var(--ink);
+  --color-success-soft: var(--surface-sunk);
+  --color-success-line: var(--line-strong);
   --color-scrim: rgb(0 0 0 / 0.42);
   --color-scrim-strong: rgb(0 0 0 / 0.55);
 }

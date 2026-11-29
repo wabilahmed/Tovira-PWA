@@ -7,6 +7,9 @@
  * The first group is the brand's own names, value for value from plan/brand-tokens.json (the guard
  * apps/web/src/styles/marker-app.guard.test.ts holds them equal). The second group is the names the app's styles
  * already use, pointed at the brand tokens, so a recolour needs no restructure.
+ *
+ * [P94 · owner, 30 Nov] One status colour, alert: "a deep red that passes 4.5:1 on white, used only for overdue items
+ * and failed payments." The dark green and the brown are gone: every other state is ink or muted text.
  */
 :root {
   /* ---- The brand tokens (plan/brand-tokens.json) ---- */
@@ -22,6 +25,7 @@
   --on-ink-soft: #B4B4BB;    /* secondary text on an ink fill */
   --highlight: #FFE45C;      /* the marker. Only through the Marker component (styles/marker.css) */
   --on-highlight: #0A0A0A;   /* text on highlight */
+  --alert: #B3261E;          /* [P94] the one status colour: overdue items and failed payments, nothing else */
 
   --radius-sm: 12px;         /* insets inside a card: receipts, quotes */
   --radius-md: 14px;         /* buttons inside cards, fields */
@@ -44,18 +48,6 @@
   --brass-ink: #FFFFFF;
   --brass-surface: #F2F2F2;
   --highlight-text: #0A0A0A;
-
-  /* Status colours. The brand file names none; these three carry meaning the app needs (act, kept, unsure). Each is
-     a dark text colour on a neutral or faintly tinted surface. None is yellow: "unsure" is a brown on plain grey. */
-  --claret: #9E3B33;
-  --claret-line: #C99B96;
-  --claret-surface: #F8EFEE;
-  --green: #3F6B4C;
-  --green-line: #A9BBAF;
-  --green-surface: #EFF4F0;
-  --amber: #7A5318;
-  --amber-line: #CFCFCF;
-  --amber-surface: #F2F2F2;
 
   --radius-card: 14px;  /* radius-md: fields and buttons; cards set radius-lg (20px) themselves */
   --radius-chip: 12px;

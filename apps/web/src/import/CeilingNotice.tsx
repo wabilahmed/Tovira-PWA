@@ -20,9 +20,9 @@ export function CeilingNotice({ imported }: { imported?: number }): JSX.Element 
 }
 
 const box: React.CSSProperties = {
-  border: '1px solid var(--amber-line)',
-  background: 'var(--amber-surface)',
-  color: 'var(--amber)',
+  border: '1px solid var(--line-strong)',
+  background: 'var(--surface-sunk)',
+  color: 'var(--ink-soft)',
   borderRadius: 8,
   padding: 'var(--space-3) var(--space-4)',
   margin: 'var(--space-2) 0',

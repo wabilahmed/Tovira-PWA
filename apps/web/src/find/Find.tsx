@@ -150,7 +150,7 @@ function FindRow({ item: i, onOpen }: { item: FindItem; onOpen: () => void }): J
       secondary={whose ? <><span className="ui-strong">{whose}:</span> {aiText(i.line)}</> : aiText(i.line)}
       meta={i.meta ?? undefined}
       trailing={i.overdue
-        ? <Badge tone="danger" data-testid="due-badge">Overdue</Badge>
+        ? <Badge tone="alert" data-testid="due-badge">Overdue</Badge>
         : i.leadStatus ? <Badge data-testid="status-pill">{leadStatusLabel(i.leadStatus)}</Badge> : undefined}
       below={i.receipt
         ? <ReceiptThread refInfo={{ noteId: i.receipt.noteId, clientId: i.receipt.clientId, span: i.receipt.quote, at: i.receipt.at, quote: i.receipt.quote, sender: i.receipt.sender }} />

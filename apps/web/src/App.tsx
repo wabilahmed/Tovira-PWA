@@ -1342,7 +1342,7 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
           <div className="tov-capture">
             {recording && recStartedAt !== null && <RecordingTimer startedAt={recStartedAt} maxMs={MAX_RECORDING_MS} />}
             {recording ? (
-              <button onClick={() => void stopRec()} style={{ background: 'var(--claret-surface)', borderColor: 'var(--claret)', color: 'var(--claret)', fontWeight: 600 }}>■ Stop &amp; save</button>
+              <button onClick={() => void stopRec()} style={{ background: 'var(--surface-sunk)', borderColor: 'var(--ink)', color: 'var(--ink)', fontWeight: 600 }}>■ Stop &amp; save</button>
             ) : (
               <button className="tov-primary" onClick={() => void startRec()}>● Record voice note</button>
             )}
@@ -1381,9 +1381,9 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
             />
           </div>
         )}
-        {status && <p style={{ color: 'var(--claret)' }}>{status}</p>}
+        {status && <p style={{ color: 'var(--ink)' }}>{status}</p>}
         {pending.length > 0 && (
-          <p style={{ color: 'var(--amber)' }}>
+          <p style={{ color: 'var(--ink-soft)' }}>
             {pending.length} recording(s) pending upload — they’re saved and will retry automatically.
           </p>
         )}
@@ -1488,7 +1488,7 @@ export function BriefPanel({ brief, clientId, onChange }: { brief: Brief; client
       )}
       {brief.needsConfirmation.length > 0 && (
         <div style={briefSection}>
-          <div className="tov-stamp" style={{ color: 'var(--amber)' }}>To confirm (not yet facts)</div>
+          <div className="tov-stamp" style={{ color: 'var(--ink-soft)' }}>To confirm (not yet facts)</div>
           <ul>
             {brief.needsConfirmation.map((p) => (
               <li key={p.id}>
@@ -1512,7 +1512,7 @@ export function BriefPanel({ brief, clientId, onChange }: { brief: Brief; client
               return (
                 <li key={i} style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-4)', padding: 'var(--space-1) 0' }}>
                   <span>{p.name ?? 'Unknown'}{p.role ? `, ${aiText(p.role)}` : ''}</span>
-                  {word && <span className="tov-stamp" style={blocks ? { color: 'var(--claret)' } : undefined}>{word}</span>}
+                  {word && <span className="tov-stamp" style={blocks ? { color: 'var(--ink)' } : undefined}>{word}</span>}
                 </li>
               );
             })}

@@ -277,8 +277,8 @@
    Both replies are quiet outlines (never claret) — rejecting a guess isn't
    destructive. One component everywhere, RTL included. */
 .tov-confirm-chit {
-  border: 1px solid var(--amber-line);
-  background: var(--amber-surface);
+  border: 1px solid var(--line-strong);
+  background: var(--surface-sunk);
   border-radius: var(--radius-1);
   padding: var(--space-3) var(--space-3);
   margin: var(--space-2) 0;
@@ -298,13 +298,13 @@
   border-radius: 50%;
   font-size: var(--text-caption-size);
   color: var(--brass-ink);
-  background: var(--amber);
+  background: var(--ink-soft);
 }
 .tov-confirm-chit__tick[data-confirmed='true'] {
   background: var(--brass);
 }
 .tov-confirm-chit__label {
-  color: var(--amber);
+  color: var(--ink-soft);
   font-size: var(--text-caption-size);
   letter-spacing: 0.08em;
 }
@@ -318,7 +318,7 @@
   text-align: right;
 }
 .tov-confirm-chit__value {
-  color: var(--amber);
+  color: var(--ink-soft);
 }
 .tov-confirm-chit__actions {
   display: flex;
@@ -362,7 +362,7 @@
   gap: var(--space-2) var(--space-4);
   padding: var(--space-2) var(--space-3);
   margin: 0 0 var(--space-3);
-  border: 1px solid var(--rule, var(--amber-line));
+  border: 1px solid var(--rule, var(--line-strong));
   border-radius: var(--radius-2);
   background: var(--surface-raised);
   color: var(--text-secondary);
@@ -387,7 +387,7 @@
 .tov-install__btn { margin-inline-start: auto; }
 .tov-setting-line { color: var(--text-secondary); font-size: var(--text-secondary-size); }
 .tov-verified { color: var(--brass); }
-.tov-unverified { color: var(--amber); }
+.tov-unverified { color: var(--ink-soft); }
 
 /* Inventory (feat(INVENTORY-1)). Ledger-first; disabled items are muted (AA), never
    claret and never a warning — the state is told by the swapped action, not by dimming. */
@@ -416,15 +416,15 @@
 .tov-inv-shared__set { display: inline-flex; gap: var(--space-2); }
 
 /* ---- [LEAD-STATUS] the rep's manual pipeline label: filter chips, row pill, status sheet ---------
- * Colours come only from brand tokens (no hardcoded hex): warm → brass, cold → amber, done → green,
- * unsorted → neutral. Each token trio (text/line/surface) is AA-tuned in both Vault and Ledger, so
+ * Colours come only from brand tokens (no hardcoded hex). [P94] warm and done → ink, cold → ink-soft, on the plain
+ * grey; unsorted → neutral. (The green and the brown are gone: alert is the one status colour, and not for these.) Each token trio (text/line/surface) is AA-tuned in both Vault and Ledger, so
  * the pill text sits on its own tinted surface with enough contrast in either theme. */
 .lead-tone-warm { --tone: var(--brass); --tone-line: var(--brass); --tone-surface: var(--brass-surface); }
-.lead-tone-cold { --tone: var(--amber); --tone-line: var(--amber-line); --tone-surface: var(--amber-surface); }
-.lead-tone-done { --tone: var(--green); --tone-line: var(--green-line); --tone-surface: var(--green-surface); }
+.lead-tone-cold { --tone: var(--ink-soft); --tone-line: var(--line-strong); --tone-surface: var(--surface-sunk); }
+.lead-tone-done { --tone: var(--ink); --tone-line: var(--line-strong); --tone-surface: var(--surface-sunk); }
 [data-tone='warm'] { --tone: var(--brass); --tone-line: var(--brass); --tone-surface: var(--brass-surface); }
-[data-tone='cold'] { --tone: var(--amber); --tone-line: var(--amber-line); --tone-surface: var(--amber-surface); }
-[data-tone='done'] { --tone: var(--green); --tone-line: var(--green-line); --tone-surface: var(--green-surface); }
+[data-tone='cold'] { --tone: var(--ink-soft); --tone-line: var(--line-strong); --tone-surface: var(--surface-sunk); }
+[data-tone='done'] { --tone: var(--ink); --tone-line: var(--line-strong); --tone-surface: var(--surface-sunk); }
 /* Unsorted / no tone: quiet neutral (reads as "not yet sorted", never an alarm). */
 .lead-pill, .lead-chip, .lead-sheet__option { --tone: var(--text-tertiary); --tone-line: var(--hairline); --tone-surface: transparent; }
 
@@ -474,8 +474,8 @@
 /* [UI-04] Distinct per-status dot colours from the brand tokens (AA in both themes). Set explicitly so
    they don't depend on the --tone custom-property cascade (which the option's own default greys out). */
 .lead-dot--warm { background: var(--brass); border-color: var(--brass); }
-.lead-dot--cold { background: var(--amber); border-color: var(--amber); }
-.lead-dot--done { background: var(--green); border-color: var(--green); }
+.lead-dot--cold { background: var(--ink-soft); border-color: var(--ink-soft); }
+.lead-dot--done { background: var(--ink); border-color: var(--ink); }
 .lead-dot--unsorted { background: transparent; border: 1px solid var(--text-tertiary); }
 
 /* The lead-status toast (rollback error / drop-out Undo) reuses the move-toast idiom. */
@@ -511,8 +511,9 @@
   text-overflow: ellipsis;
 }
 
-/* [P35-3] Receipts as WhatsApp-style chat (ReceiptThread). Tokens only, so light + dark both follow the theme:
-   the rep's bubbles on the tinted accent (--brass-surface), everyone else's on the raised surface. */
+/* [P35-3] Receipts as WhatsApp-style chat (ReceiptThread). Tokens only. [P94] An ordinary bubble is plain grey
+   (surface-sunk, the brand's "ordinary chat bubbles"), the rep's and everyone else's alike; side and name tell them
+   apart. */
 .tov-thread { margin-top: var(--space-2); }
 .tov-thread__list { list-style: none; margin: 0; padding: 0; display: grid; gap: var(--space-1); }
 .tov-thread__item { display: grid; }
@@ -528,13 +529,13 @@
 }
 .tov-bubble--right { justify-self: end; }
 .tov-bubble--left { justify-self: start; }
-.tov-bubble--rep { background: var(--brass-surface); }
-.tov-bubble--other { background: var(--surface-raised); border: 1px solid var(--hairline); }
+.tov-bubble--rep { background: var(--surface-sunk); }
+.tov-bubble--other { background: var(--surface-sunk); border: 1px solid transparent; }
 .tov-bubble--tail.tov-bubble--right { border-top-right-radius: var(--space-1); }
 .tov-bubble--tail.tov-bubble--left { border-top-left-radius: var(--space-1); }
-/* The message a fact came from. The rep's own message or note keeps an ink outline; a CLIENT's message is the detail
-   Tovira caught, and is marked (the Marker, styles/marker.css). */
-.tov-bubble--source:not(.tov-marker--message) { outline: 1px solid var(--brass); outline-offset: 1px; }
+/* [P94] The message a fact came from has no outline: it is a plain grey bubble like the rest, told apart by its label.
+   The one CLIENT source message the rep opened or tapped is marked (the Marker, styles/marker.css). */
+.tov-bubble--source[data-mine='false'] { cursor: pointer; }
 /* A message shown only for context steps back by colour, never by opacity (see-through text drops under 4.5:1). */
 .tov-bubble--context, .tov-bubble--context .tov-bubble__name { color: var(--text-secondary); }
 .tov-bubble__name { font-size: var(--text-caption-size); font-weight: 600; color: var(--text-primary); margin-bottom: 0; }
@@ -559,7 +560,7 @@
 .tov-addmenu button { text-align: left; }
 .tov-capture { display: grid; gap: var(--space-2); }
 .tov-muted { color: var(--text-secondary); margin: 0; }
-.tov-overdue { color: var(--claret); }
+.tov-overdue { color: var(--alert); } /* [P94] an overdue item: one of the two uses of alert */
 
 .tov-acc { border-bottom: 1px solid var(--hairline); }
 .tov-acc__h { margin: 0; font-size: var(--text-body-size); }

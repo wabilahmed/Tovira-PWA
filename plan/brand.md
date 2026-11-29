@@ -58,6 +58,7 @@ The idea: a printed transcript with one line marked by hand. Tovira's job is to 
 - **A white page.** Background is `ground`. Cards are `surface` with a `line` border. No gradients, no glows, no dark mode on public pages.
 - **Black does the work.** Headings, buttons and the logo are `ink`. The card that shows what Tovira caught is solid `ink` with `on-ink` text; it is the only dark block on a screen.
 - **Yellow is the marker, and only the marker.** `highlight` appears in three places: on the client message Tovira caught, under the two or three key words of a headline, and as the bar of the logo. It is never a button, a background or a decoration. If it is on a screen more than twice, remove one.
+- **One status colour.** `alert` is a deep red (6.5:1 on white) used only for overdue items and failed payments, as text or a small badge. Every other state (an error, a question, something done) is `ink` or `muted` text. There is no green and no amber.
 - **The marked message tilts** by one degree, as if marked by hand. Nothing else is rotated.
 - **One typeface.** Geist everywhere. Headings at weight 600 with tight letter spacing. Body at 400. Small labels are 12px, weight 600, uppercase, in `muted`. No serif and no monospace.
 - **Shape.** Cards use `radius-lg`. Primary buttons are black pills. Chat bubbles have three round corners and one tight corner.
@@ -79,6 +80,6 @@ Simple line icons: 2px stroke, round caps and joins, drawn in `ink` or `muted`. 
 
 ## Accessibility
 
-- Text is at least 4.5:1 against its background. `muted` passes on `ground` and `surface`; on `surface-sunk` use `ink-soft`. Never put text in `highlight`; it only works as a fill behind `ink`.
+- Text is at least 4.5:1 against its background. `muted` passes on `ground` and `surface`; on `surface-sunk` use `ink-soft`. Never put text in `highlight`; it only works as a fill behind `ink`. `alert` passes as text on `ground`, `surface` and `surface-sunk`.
 - Touch targets are at least 44px tall.
 - Motion is gentle and stops when the person asks for reduced motion.

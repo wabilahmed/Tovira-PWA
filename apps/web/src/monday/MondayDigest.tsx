@@ -119,7 +119,7 @@ function Row({ left, right, claretRight }: { left: string; right: string; claret
   return (
     <div style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-4)', alignItems: 'baseline', padding: 'var(--space-1) 0' }}>
       <span>{left}</span>
-      {right && <span className="tov-mono" style={{ color: claretRight ? 'var(--claret)' : 'var(--text-secondary)', fontSize: 'var(--text-secondary-size)', whiteSpace: 'nowrap' }}>{right}</span>}
+      {right && <span className="tov-mono" style={{ color: claretRight ? 'var(--ink)' : 'var(--text-secondary)', fontSize: 'var(--text-secondary-size)', whiteSpace: 'nowrap' }}>{right}</span>}
     </div>
   );
 }

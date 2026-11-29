@@ -107,7 +107,7 @@ export function AccessPanel({ api, onSignedOut }: { api: Pick<AdminApi, 'accessL
                 <p data-testid="employer-permission" style={{ margin: 'var(--space-2) 0' }}>Confirmed their employer's permission ({new Date(r.employerPermissionAcceptedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })})</p>
               )}
               {r.ownership === 'employed' && r.status === 'pending' && r.employerPermissionAcceptedAt == null && (
-                <p style={{ margin: 'var(--space-2) 0', color: 'var(--amber)' }}>Employed: ask for the company NOC before approving.</p>
+                <p style={{ margin: 'var(--space-2) 0', color: 'var(--ink-soft)' }}>Employed: ask for the company NOC before approving.</p>
               )}
               {r.reviewedNote && <p className="ui-secondary" style={{ margin: 'var(--space-2) 0' }}>Note: {r.reviewedNote}</p>}
               <div className="ui-cluster ui-gap-2" style={{ marginTop: 'var(--space-3)' }}>

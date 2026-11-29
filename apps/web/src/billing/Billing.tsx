@@ -87,7 +87,7 @@ export function Billing({
         <p data-testid="trial-status">Free trial: <span className="tov-mono">{daysLeft}</span> day{daysLeft === 1 ? '' : 's'} left.</p>
       ) : status === 'past_due' || status === 'payment_failed' ? (
         <>
-          <p data-testid="past-due" style={{ color: 'var(--amber)' }}>Your last payment failed. Update your card to keep access.</p>
+          <p data-testid="past-due" className="ui-alert">Your last payment failed. Update your card to keep access.</p>
           <button className="tov-link" onClick={() => void manage()} disabled={busy}>{busy ? 'Opening…' : 'Update your card'}</button>
         </>
       ) : status === 'canceled' ? (
@@ -96,7 +96,7 @@ export function Billing({
         <p data-testid="expired">Your trial has ended. Subscribe to keep your memory bank.</p>
       )}
 
-      {error && <p role="alert" style={{ color: 'var(--claret)' }}>{error}</p>}
+      {error && <p role="alert" style={{ color: 'var(--ink)' }}>{error}</p>}
 
       {/* A failed payment updates its card (above) — subscribing again would start a second subscription. */}
       {status !== 'active' && status !== 'past_due' && status !== 'payment_failed' && ent?.freeAccess !== true && (

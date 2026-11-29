@@ -67,7 +67,7 @@ export function BulkImportResult({ jobs, upsell, onOpenSubscription, onSubscribe
         {jobs.map((j) => (
           <li key={j.key} data-testid={`result-row-${j.key}`} style={{ display: 'flex', justifyContent: 'space-between', gap: 'var(--space-3)' }}>
             <span>{j.key}</span>
-            <span style={{ color: j.state === 'done' ? 'var(--text-secondary)' : 'var(--claret)' }}>{ROW_COPY[j.state]}</span>
+            <span style={{ color: j.state === 'done' ? 'var(--text-secondary)' : 'var(--ink)' }}>{ROW_COPY[j.state]}</span>
           </li>
         ))}
       </ul>

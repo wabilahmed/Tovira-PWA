@@ -140,9 +140,9 @@ ul, ol { padding-inline-start: 1.25rem; }
 
 /* Action dots (claret = act; amber = confirm; green = kept). */
 .tov-dot { display: inline-block; width: 8px; height: 8px; border-radius: 999px; }
-.tov-dot--claret { background: var(--claret); }
-.tov-dot--amber { background: var(--amber); }
-.tov-dot--green { background: var(--green); }
+.tov-dot--claret { background: var(--ink); }
+.tov-dot--amber { background: var(--ink-soft); }
+.tov-dot--green { background: var(--ink); }
 
 /* A quiet chip. */
 .tov-chip {

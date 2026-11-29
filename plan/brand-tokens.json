@@ -11,7 +11,8 @@
 {"name":"on-ink","value":{"light":"#FFFFFF"},"usage":"Text and icons on an ink fill: buttons, the caught card."},
 {"name":"on-ink-soft","value":{"light":"#B4B4BB"},"usage":"Secondary text on an ink fill."},
 {"name":"highlight","value":{"light":"#FFE45C"},"usage":"The marker. Only for the detail Tovira caught, the key words of a headline, and the logo bar. Never a button or a background."},
-{"name":"on-highlight","value":{"light":"#0A0A0A"},"usage":"Text on highlight."}]},
+{"name":"on-highlight","value":{"light":"#0A0A0A"},"usage":"Text on highlight."},
+{"name":"alert","value":{"light":"#B3261E"},"usage":"The one status colour. Only for overdue items and failed payments, as text or a small badge. Never a button or a background."}]},
 "type":{"fonts":[],
 "families":{"sans":"Geist, Inter, system-ui, sans-serif"},
 "groups":[

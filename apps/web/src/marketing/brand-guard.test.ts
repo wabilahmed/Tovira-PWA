@@ -151,7 +151,10 @@ describe('[P89] contrast: every text colour on its background is at least 4.5:1'
       expect(ratio(markerVars[fg]!, markerVars[bg]!), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
     }
     expect(ratio(markerVars['--brass-ink']!, markerVars['--brass']!)).toBeGreaterThanOrEqual(4.5);
-    expect(ratio(markerVars['--claret']!, markerVars['--surface-raised']!), 'errors').toBeGreaterThanOrEqual(4.5);
+    // [P94 · owner, 30 Nov] "Replace the dark green and brown status colours with ink or muted text": --claret is gone;
+    // an error on a public screen is ink (as plan/screens/batch-1-signed-out.html draws it). Alert is held to the floor.
+    expect(markerVars['--claret']).toBeUndefined();
+    expect(ratio(markerVars['--alert']!, markerVars['--surface-raised']!), 'alert').toBeGreaterThanOrEqual(4.5);
     expect(ratio(markerVars['--hairline-control']!, markerVars['--surface-raised']!), 'a field\'s edge (3:1 for a control)').toBeGreaterThanOrEqual(3);
   });
   it('every colour the landing and game pages put on text is one of the checked ones', () => {

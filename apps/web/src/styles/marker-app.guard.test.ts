@@ -176,7 +176,13 @@ describe('[P93] the yellow (#FFE45C) only through the Marker component', () => {
   it('only what Tovira caught is marked: today, the client message a detail came from (never the rep\'s own)', () => {
     const users = APP_CODE.filter((f) => !f.endsWith('ui/Marker.tsx') && !f.endsWith('ui/index.ts') && /\b(MARKED_MESSAGE|Marker)\b/.test(strip(read(f)).replace(/Marker(?= look| brand)/g, '')));
     expect(users).toEqual(['apps/web/src/receipts/ReceiptThread.tsx']);
-    expect(read('apps/web/src/receipts/ReceiptThread.tsx')).toContain("b.source && b.side !== 'rep' ? MARKED_MESSAGE : ''");
+    // [P94 · owner, 30 Nov] "only the source message the rep has opened or tapped is marked", and never the rep's own:
+    // the class is written in one place, behind the one rule (isMarked: active, a source, not the rep's).
+    const thread = read('apps/web/src/receipts/ReceiptThread.tsx');
+    expect(thread.match(/MARKED_MESSAGE/g)).toHaveLength(2); // the import, and the one use
+    expect(thread).toContain("marked && isMarked(b, true) ? MARKED_MESSAGE : ''");
+    expect(thread).toContain('export const isMarked = (b: Pick<Bubble, \'side\' | \'sender\' | \'voice\' | \'source\'>, active: boolean): boolean => active && b.source && !isRepBubble(b);');
+    expect(thread).toContain("export const isRepBubble = (b: Pick<Bubble, 'side' | 'sender' | 'voice'>): boolean => b.side === 'rep' || b.voice === true || REP_LABELS.includes(b.sender.trim());");
   });
   it('no ink card is defined: a dark block is a button, a selected chip, a count or a toast, never a panel', () => {
     for (const f of APP_CSS) {
@@ -195,13 +201,16 @@ const ratio = (a: string, b: string): number => { const [x, y] = [lum(a), lum(b)
 describe('[P93] text contrast is at least 4.5:1', () => {
   const SURFACES = ['--surface-base', '--surface-raised', '--surface-elevated'];
   it('every text colour on every surface', () => {
-    for (const fg of ['--text-primary', '--text-secondary', '--text-tertiary', '--claret', '--green', '--amber']) for (const bg of SURFACES) expect(ratio(T[fg]!, T[bg]!), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
+    for (const fg of ['--text-primary', '--text-secondary', '--text-tertiary', '--alert']) for (const bg of SURFACES) expect(ratio(T[fg]!, T[bg]!), `${fg} on ${bg}`).toBeGreaterThanOrEqual(4.5);
   });
-  it('status text on its own tinted surface (badges, banners)', () => {
-    for (const s of ['claret', 'green', 'amber']) expect(ratio(T[`--${s}`]!, T[`--${s}-surface`]!), s).toBeGreaterThanOrEqual(4.5);
+  // [P94 · owner, 30 Nov] The tinted status surfaces and the red and brown fills are gone with their colours ("Replace
+  // the dark green and brown status colours with ink or muted text"): a badge or a banner is ink or muted text on the
+  // plain grey, and the one filled tick (a guess to confirm) is white on ink-soft.
+  it('state text on the plain grey (badges, banners): ink, ink-soft, and alert', () => {
+    for (const fg of ['--ink', '--ink-soft', '--alert']) expect(ratio(T[fg]!, T['--surface-sunk']!), fg).toBeGreaterThanOrEqual(4.5);
   });
-  it('text on a fill: white on ink (buttons, chips, the toast), on the red and brown fills; ink on the marker', () => {
-    for (const bg of ['--brass', '--brass-strong', '--claret', '--amber']) expect(ratio(T['--brass-ink']!, T[bg]!), `white on ${bg}`).toBeGreaterThanOrEqual(4.5);
+  it('text on a fill: white on ink (buttons, chips, the toast) and on ink-soft (the tick); ink on the marker', () => {
+    for (const bg of ['--brass', '--brass-strong', '--ink-soft']) expect(ratio(T['--brass-ink']!, T[bg]!), `white on ${bg}`).toBeGreaterThanOrEqual(4.5);
     expect(ratio(T['--on-ink-soft']!, T['--ink']!)).toBeGreaterThanOrEqual(4.5);
     expect(ratio(T['--on-highlight']!, T['--highlight']!)).toBeGreaterThanOrEqual(4.5);
     expect(ratio(T['--highlight-text']!, T['--hairline']!), 'a search match').toBeGreaterThanOrEqual(4.5);
@@ -218,7 +227,81 @@ describe('[P93] text contrast is at least 4.5:1', () => {
     expect(strip(read('apps/web/src/styles/theme.css'))).toMatch(/\.tov-bubble--context, \.tov-bubble--context \.tov-bubble__name \{ color: var\(--text-secondary\); \}/);
   });
   it('every colour token is a plain six-digit hex, so the ratios above are the real ones (no see-through tints)', () => {
-    for (const [k, v] of Object.entries(T)) if (/^--(surface|text|brass|claret|green|amber|hairline|ground|line|ink|muted|on-|highlight)/.test(k)) expect(v, k).toMatch(/^#[0-9A-F]{6}$/);
+    for (const [k, v] of Object.entries(T)) if (/^--(surface|text|brass|hairline|ground|line|ink|muted|on-|highlight|alert)/.test(k)) expect(v, k).toMatch(/^#[0-9A-F]{6}$/);
+  });
+});
+
+describe('[P94] one status colour: alert, only for overdue items and failed payments', () => {
+  // (owner, 30 Nov) "Add one status colour ...: 'alert', a deep red that passes 4.5:1 on white, used only for overdue
+  // items and failed payments. Replace the dark green and brown status colours with ink or muted text. Update the brand
+  // guard to allow 'alert' only on those two uses."
+  const ALERT = brand.color.tokens.find((t) => t.name === 'alert')?.value.light ?? '';
+  const spread = (hex: string): number => { const c = [1, 3, 5].map((i) => parseInt(hex.slice(i, i + 2), 16)); return Math.max(...c) - Math.min(...c); };
+  const blocks = (f: string): { sel: string; body: string }[] => [...strip(read(f)).matchAll(/([^{}@]+)\{([^}]*)\}/g)].map((m) => ({ sel: m[1]!.trim(), body: m[2]! }));
+
+  it('alert is in the brand file, the brand guide and the tokens: a deep red, at least 4.5:1 on white and on every surface', () => {
+    expect(ALERT).toMatch(/^#[0-9A-F]{6}$/);
+    expect(T['--alert']).toBe(ALERT);
+    const [r, g, b] = [1, 3, 5].map((i) => parseInt(ALERT.slice(i, i + 2), 16)) as [number, number, number];
+    expect(r > 150 && g < 80 && b < 80, 'a red').toBe(true);
+    expect(lum(ALERT), 'deep').toBeLessThan(0.15);
+    for (const bg of ['#FFFFFF', T['--ground']!, T['--surface']!, T['--surface-sunk']!]) expect(ratio(ALERT, bg), bg).toBeGreaterThanOrEqual(4.5);
+    expect(read('plan/brand.md')).toMatch(/`alert` is a deep red[^\n]*used only for overdue items and failed payments/);
+  });
+  it('the dark green and the brown are gone: every colour token is neutral, but the marker and alert', () => {
+    const coloured = Object.entries(T).filter(([, v]) => /^#[0-9A-F]{6}$/i.test(v) && spread(v) > 8).map(([k]) => k);
+    expect(coloured.sort()).toEqual(['--alert', '--highlight']);
+    expect(Object.keys(T).filter((k) => /claret|amber|green|danger|warning|success/.test(k))).toEqual([]);
+  });
+  it('NEGATIVE: no app file names an old status colour, or writes a colour of its own', () => {
+    for (const f of [...ALL, 'apps/web/src/marketing/site.css']) {
+      const src = strip(read(f));
+      expect(src.match(/var\(--(claret|amber|green)[\w-]*/)?.[0] ?? null, f).toBeNull();
+      expect(src.match(/#9E3B33|#3F6B4C|#7A5318|#C99B96|#F8EFEE|#A9BBAF|#EFF4F0/i)?.[0] ?? null, f).toBeNull();
+    }
+  });
+  it('the other states are ink or muted text on a neutral surface, never alert', () => {
+    const S = vars(systemCss);
+    expect([S['--color-danger'], S['--color-warning'], S['--color-success']]).toEqual(['var(--ink)', 'var(--ink-soft)', 'var(--ink)']);
+    for (const k of ['danger', 'warning', 'success']) expect([S[`--color-${k}-soft`], S[`--color-${k}-line`]], k).toEqual(['var(--surface-sunk)', 'var(--line-strong)']);
+    expect(S['--color-alert']).toBe('var(--alert)');
+    expect(Object.entries(S).filter(([, v]) => /--alert\b|--color-alert/.test(v)).map(([k]) => k)).toEqual(['--color-alert']);
+  });
+  it('alert reaches a page through three selectors only: an overdue line, an overdue badge, a failed-payment line', () => {
+    const users: string[] = [];
+    for (const f of APP_CSS) for (const b of blocks(f)) if (/var\(--(color-)?alert\)/.test(b.body) && b.sel !== ':root') users.push(`${f.split('/').pop()} ${b.sel}`);
+    expect(users.sort()).toEqual(['components.css .ui-alert', 'components.css .ui-badge--alert', 'theme.css .tov-overdue']);
+    // as text only: never a fill, never a border
+    for (const f of APP_CSS) for (const b of blocks(f)) for (const d of b.body.split(';')) if (/var\(--(color-)?alert\)/.test(d) && b.sel !== ':root') expect(d.trim(), b.sel).toMatch(/^color:/);
+  });
+  it('NEGATIVE: no component reaches alert by an inline style; the three classes are used only for the two uses', () => {
+    const uses: string[] = [];
+    for (const f of APP_CODE) {
+      const src = strip(read(f));
+      expect(src, f).not.toMatch(/--(color-)?alert\b/);
+      for (const line of src.split('\n')) {
+        if (/ui-badge--alert/.test(line) && !f.endsWith('ui/Badge.tsx')) uses.push(`${f}: writes the badge class itself`);
+        if (/tone[=:]\s*\{?["']alert["']/.test(line)) { expect(line, `${f}: an alert badge says Overdue`).toMatch(/Overdue/); uses.push(`${f.replace('apps/web/src/', '')} overdue badge`); }
+        if (/tov-overdue/.test(line)) { expect(line, `${f}: tov-overdue is for an overdue item`).toMatch(/\.overdue \? 'tov-overdue'/); uses.push(`${f.replace('apps/web/src/', '')} overdue line`); }
+        if (/\bui-alert\b/.test(line)) { expect(line, `${f}: ui-alert is for a failed payment`).toMatch(/payment failed/i); uses.push(`${f.replace('apps/web/src/', '')} failed payment`); }
+      }
+    }
+    expect(uses.sort()).toEqual([
+      'billing/Billing.tsx failed payment',
+      'clients/page/Sections.tsx overdue line',
+      'find/Find.tsx overdue badge',
+      'hero/HeroInsights.tsx overdue badge',
+      'promises/PromisesTracker.tsx overdue badge',
+    ]);
+    // the Badge takes the tone as it is given; nothing else maps a tone to alert
+    expect(read('apps/web/src/ui/Badge.tsx')).toContain("tone?: 'alert' | 'danger' | 'warning' | 'success' | 'accent'");
+  });
+  it('the guard catches a stray use', () => {
+    expect("style={{ color: 'var(--alert)' }}").toMatch(/--(color-)?alert\b/);
+    expect('<Badge tone="alert">Failed</Badge>').not.toMatch(/Overdue/);
+    expect(spread('#3F6B4C')).toBeGreaterThan(8);
+    expect(spread('#7A5318')).toBeGreaterThan(8);
+    expect(spread('#5A5A5F')).toBeLessThanOrEqual(8);
   });
 });
 

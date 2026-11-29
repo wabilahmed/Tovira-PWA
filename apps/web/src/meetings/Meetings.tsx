@@ -166,7 +166,7 @@ export function Meetings({ api, clients, onCreateClient, timeZone }: { api: Meet
         />
         <button type="submit" disabled={!text.trim()}>Parse</button>
       </form>
-      {error && <p role="alert" style={{ color: 'var(--claret)' }}>{error}</p>}
+      {error && <p role="alert" style={{ color: 'var(--ink)' }}>{error}</p>}
 
       {/* Direct entry (MEETING-CREATE): for anything not in a chat — a call just booked, a site
           visit agreed by phone. Confirmed by definition (the rep entered it), so no parse step. */}
@@ -182,7 +182,7 @@ export function Meetings({ api, clients, onCreateClient, timeZone }: { api: Meet
         </div>
         <input value={dTitle} onChange={(e) => setDTitle(e.target.value)} placeholder="Title (optional)" aria-label="Meeting title" />
         <button type="submit">Add meeting</button>
-        {dError && <p role="alert" style={{ color: 'var(--claret)', margin: 0 }}>{dError}</p>}
+        {dError && <p role="alert" style={{ color: 'var(--ink)', margin: 0 }}>{dError}</p>}
       </form>
 
       {/* A clear proposal (parser's, or one built from a chosen candidate) → confirm. */}
@@ -244,7 +244,7 @@ export function Meetings({ api, clients, onCreateClient, timeZone }: { api: Meet
               <span style={{ minWidth: 0, flex: '1 1 12rem' }}>
                 {m.title ?? 'Meeting'} with {nameOf(m.clientId)} · <small className="tov-stamp" data-testid="meeting-when">{m.datetime ? formatDateTime(m.datetime, timeZone) : m.dateStatus === 'to_confirm' ? (m.day ? `${shortDay(m.day)} · time to confirm (“${m.datetimeRaw}”)` : `Time to confirm (“${m.datetimeRaw}”)`) : m.datetimeRaw}</small>
                 {m.confirmed === false && (
-                  <span style={{ color: 'var(--amber)', marginLeft: 'var(--space-2)' }}> · unconfirmed. Is this right?</span>
+                  <span style={{ color: 'var(--ink-soft)', marginLeft: 'var(--space-2)' }}> · unconfirmed. Is this right?</span>
                 )}
               </span>
               <span style={{ display: 'flex', flexWrap: 'wrap', gap: 'var(--space-2)', alignItems: 'center' }}>

@@ -57,7 +57,9 @@ describe('<UsageMeter> in messages', () => {
     render(<UsageMeter api={makeApi(status(OUT))} />);
     const bar = await screen.findByTestId('usage-bar');
     expect(bar.getAttribute('style') ?? '').toMatch(/var\(--/);
-    expect((bar.firstElementChild as HTMLElement).getAttribute('style') ?? '').toMatch(/var\(--claret/);
+    // [P94 · owner, 30 Nov] "'alert' ... used only for overdue items and failed payments. Replace the dark green and brown
+    // status colours with ink or muted text": a used-up allowance is neither, so its bar is ink (was --claret). Pin moved.
+    expect((bar.firstElementChild as HTMLElement).getAttribute('style') ?? '').toMatch(/background: var\(--ink\)/);
   });
 
   it('the 80% and 95% lines speak in messages, and a dismissed one stays hidden this month', async () => {

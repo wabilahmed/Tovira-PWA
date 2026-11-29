@@ -1,4 +1,4 @@
-import { createContext, useContext, useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { createContext, useContext, useEffect, useId, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore, type ReactNode } from 'react';
 import { API_BASE } from '../apiBase.js';
 import { formatBody } from '../format/dates.js';
 import { MARKED_MESSAGE } from '../ui/Marker.js';
@@ -13,7 +13,9 @@ import { HttpReceiptsClient, type Bubble, type ReceiptRef, type ReceiptSource, t
  *    and always in the bubble's accessible text — side and colour are never the only signal;
  *  - the time inside the bubble ("10:20"); a centred date chip between days — the date shown once, never per
  *    bubble or under the receipt;
- *  - the source message outlined and labelled "Source message"; context messages dimmer;
+ *  - the source message labelled "Source message"; context messages dimmer. [P94] An ordinary bubble is plain grey,
+ *    the source too: the one source message the rep has opened or tapped is marked (the Marker), never more than one
+ *    on a screen, and never the rep's own message or note;
  *  - compact (cards, list lines): only the source bubble; "Show the conversation" opens up to 3 either side,
  *    then "Show full conversation";
  *  - long text clamped to ~4 lines with "Read more" (CSS, so never cut inside a word or a timestamp);
@@ -36,10 +38,38 @@ const CLAMP_CHARS = 280;
 const time = (at: string | null): string => (at && /T\d{2}:\d{2}/.test(at) ? at.slice(11, 16) : '');
 const dayKey = (at: string | null): string | null => (at ? at.slice(0, 10) : null);
 
+/** [P94] The labels of the rep's own words: a typed or pasted note, a voice note. A bubble under one of these is the
+ *  rep's whatever side it was given, so it is never marked. */
+export const REP_LABELS: readonly string[] = ['Your note', 'Voice note'];
+/** The rep's own message or note: by its side, or by its label. */
+export const isRepBubble = (b: Pick<Bubble, 'side' | 'sender' | 'voice'>): boolean => b.side === 'rep' || b.voice === true || REP_LABELS.includes(b.sender.trim());
+/** [P94] May this bubble be marked (the yellow)? Only the CLIENT message a detail came from, and only while it is the
+ *  one the rep opened or tapped. Never the rep's own. */
+export const isMarked = (b: Pick<Bubble, 'side' | 'sender' | 'voice' | 'source'>, active: boolean): boolean => active && b.source && !isRepBubble(b);
+
+/**
+ * [P94 · owner, 30 Nov] "On any screen, only the source message the rep has opened or tapped is marked. Every other
+ * source message uses the plain grey bubble. No screen shows more than two yellow marks." One receipt holds the mark at
+ * a time: the last one the rep opened (Show the conversation, or the disclosure it sits in) or tapped. Opening or
+ * tapping another moves the mark; a receipt that leaves the screen gives it up.
+ */
+let activeReceipt: string | null = null;
+const markListeners = new Set<() => void>();
+function setActiveReceipt(id: string | null): void {
+  if (activeReceipt === id) return;
+  activeReceipt = id;
+  for (const l of markListeners) l();
+}
+const subscribeMark = (l: () => void): (() => void) => { markListeners.add(l); return () => { markListeners.delete(l); }; };
+/** For tests: no receipt holds the mark. */
+export function clearMark(): void { setActiveReceipt(null); }
+
 function fallbackSource(ref: ReceiptRef): ReceiptSource | null {
   const text = (ref.quote ?? ref.span ?? '').trim();
   if (!text) return null;
-  return { kind: 'quote', noteId: ref.noteId ?? null, repKnown: false, hasMore: false, bubbles: [{ sender: ref.sender?.trim() || 'Source', side: 'other', at: ref.at ?? null, text, source: true }] };
+  const sender = ref.sender?.trim() || 'Source';
+  // [P94] a quote under "Your note" is the rep's own: on the rep's side, as the stored note is (never the client's)
+  return { kind: 'quote', noteId: ref.noteId ?? null, repKnown: false, hasMore: false, bubbles: [{ sender, side: REP_LABELS.includes(sender) ? 'rep' : 'other', at: ref.at ?? null, text, source: true }] };
 }
 
 export interface ReceiptThreadProps {
@@ -67,6 +97,12 @@ function SourceThread({ refInfo, compact = true, emptyText, alsoOnExpand }: Rece
   const [source, setSource] = useState<ReceiptSource | null>(null);
   const [expanded, setExpanded] = useState(false);
   const [full, setFull] = useState<ReceiptSource | null>(null);
+  // [P94] the mark: held by one receipt at a time, taken when the rep opens or taps this one
+  const id = useId();
+  const active = useSyncExternalStore(subscribeMark, () => activeReceipt === id, () => false);
+  const rootRef = useRef<HTMLDivElement | null>(null);
+  const take = (): void => setActiveReceipt(id);
+  useEffect(() => () => { if (activeReceipt === id) setActiveReceipt(null); }, [id]);
 
   useEffect(() => {
     let live = true;
@@ -79,6 +115,15 @@ function SourceThread({ refInfo, compact = true, emptyText, alsoOnExpand }: Rece
   }, [api, key]);
 
   const shown = full ?? source ?? fallback;
+  const drawn = shown !== null;
+  // a receipt inside a disclosure ("why") is opened when the rep opens the disclosure; the first receipt in it is marked
+  useEffect(() => {
+    const d = rootRef.current?.closest('details');
+    if (!d) return;
+    const onToggle = (): void => { if (d.open && d.querySelector('.tov-thread') === rootRef.current) setActiveReceipt(id); };
+    d.addEventListener('toggle', onToggle);
+    return () => d.removeEventListener('toggle', onToggle);
+  }, [id, drawn]);
   if (!shown) return emptyText ? <p data-testid="receipt-empty" className="tov-thread__empty">{emptyText}</p> : null;
 
   const open = !compact || expanded;
@@ -92,7 +137,7 @@ function SourceThread({ refInfo, compact = true, emptyText, alsoOnExpand }: Rece
   }
 
   return (
-    <div className="tov-thread" data-testid="receipt-thread" role="figure" aria-label="Receipt">
+    <div className="tov-thread" data-testid="receipt-thread" role="figure" aria-label="Receipt" ref={rootRef}>
       <div className="tov-thread__list">
         {list.map((b, i) => {
           const prev = list[i - 1];
@@ -102,20 +147,20 @@ function SourceThread({ refInfo, compact = true, emptyText, alsoOnExpand }: Rece
           return (
             <div key={`${i}:${b.at ?? ''}`} className="tov-thread__item">
               {newDay && <div className="tov-datechip" data-testid="date-chip">{formatBody(day)}</div>}
-              <BubbleView bubble={b} showName={runStart || named} tail={runStart} dim={open && !b.source && shown.bubbles.some((x) => x.source)} />
+              <BubbleView bubble={b} showName={runStart || named} tail={runStart} dim={open && !b.source && shown.bubbles.some((x) => x.source)} marked={isMarked(b, active)} onTap={b.source ? take : undefined} />
             </div>
           );
         })}
       </div>
       {compact && !expanded && shown.bubbles.length > 1 && (
-        <button type="button" className="tov-link tov-thread__more" aria-expanded={false} onClick={() => setExpanded(true)}>Show the conversation</button>
+        <button type="button" className="tov-link tov-thread__more" aria-expanded={false} onClick={() => { take(); setExpanded(true); }}>Show the conversation</button>
       )}
       {compact && !expanded && shown.bubbles.length <= 1 && (shown.hasMore || alsoOnExpand) && (
-        <button type="button" className="tov-link tov-thread__more" aria-expanded={false} onClick={() => { setExpanded(true); if (shown.hasMore) void showFull(); }}>Show the conversation</button>
+        <button type="button" className="tov-link tov-thread__more" aria-expanded={false} onClick={() => { take(); setExpanded(true); if (shown.hasMore) void showFull(); }}>Show the conversation</button>
       )}
       {open && alsoOnExpand}
       {open && shown.hasMore && !full && (
-        <button type="button" className="tov-link tov-thread__more" onClick={() => void showFull()}>Show full conversation</button>
+        <button type="button" className="tov-link tov-thread__more" onClick={() => { take(); void showFull(); }}>Show full conversation</button>
       )}
     </div>
   );
@@ -194,7 +239,7 @@ function ConversationThread({ noteId }: { noteId: string }): JSX.Element {
   );
 }
 
-function BubbleView({ bubble: b, showName, tail, dim }: { bubble: Bubble; showName: boolean; tail: boolean; dim: boolean }): JSX.Element {
+function BubbleView({ bubble: b, showName, tail, dim, marked = false, onTap }: { bubble: Bubble; showName: boolean; tail: boolean; dim: boolean; marked?: boolean; onTap?: () => void }): JSX.Element {
   const [more, setMore] = useState(false);
   const long = b.text.length > CLAMP_CHARS || b.text.split('\n').length > 4;
   const side = b.side === 'rep' ? REP_SIDE : OTHER_SIDE;
@@ -202,11 +247,13 @@ function BubbleView({ bubble: b, showName, tail, dim }: { bubble: Bubble; showNa
   const label = [b.sender, b.voice ? 'voice note' : null, t || (b.at ? formatBody(b.at) : null), b.source ? 'Source message' : null].filter(Boolean).join(', ');
   return (
     <div
-      className={['tov-bubble', `tov-bubble--${side}`, b.side === 'rep' ? 'tov-bubble--rep' : 'tov-bubble--other', b.source ? 'tov-bubble--source' : '', b.source && b.side !== 'rep' ? MARKED_MESSAGE : '', dim ? 'tov-bubble--context' : '', tail ? 'tov-bubble--tail' : ''].filter(Boolean).join(' ')}
+      className={['tov-bubble', `tov-bubble--${side}`, b.side === 'rep' ? 'tov-bubble--rep' : 'tov-bubble--other', b.source ? 'tov-bubble--source' : '', marked && isMarked(b, true) ? MARKED_MESSAGE : '', dim ? 'tov-bubble--context' : '', tail ? 'tov-bubble--tail' : ''].filter(Boolean).join(' ')}
       data-testid="bubble"
       data-side={side}
       data-source={b.source ? 'true' : 'false'}
+      data-mine={isRepBubble(b) ? 'true' : 'false'}
       aria-label={label}
+      onClick={onTap}
     >
       {showName && <div className="tov-bubble__name" data-testid="bubble-name">{b.sender}</div>}
       {b.voice && (

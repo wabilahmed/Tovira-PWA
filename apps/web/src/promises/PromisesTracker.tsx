@@ -230,7 +230,7 @@ function whose(p: OpenPromise): string {
 
 /** One status badge: Overdue, "Due Thu 29 Oct", Date to confirm “the phrase”, or No date. Normal case, never mono. */
 function StatusBadge({ p, now }: { p: OpenPromise; now: number }): JSX.Element {
-  if (overdue(p, now)) return <Badge tone="danger">Overdue</Badge>;
+  if (overdue(p, now)) return <Badge tone="alert">Overdue</Badge>;
   if (p.dueDate) return <Badge>{dueLabel(p.dueDate, now)}</Badge>;
   const phrase = p.dueRaw ? ` “${p.dueRaw}”` : '';
   if (p.dateStatus === 'to_confirm') return <Badge tone="warning">Date to confirm{phrase}</Badge>;

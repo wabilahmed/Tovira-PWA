@@ -32,10 +32,10 @@ export function localIsoDate(now: Date): string {
   return `${now.getFullYear()}-${p(now.getMonth() + 1)}-${p(now.getDate())}`;
 }
 
-/** [P39-5] The status badge on a promise: "Overdue" (danger) / "Due today" / "Due Thu". Null without a due date. */
-export function dueBadge(dueDate: string | undefined, today: string): { label: string; tone?: 'danger' } | null {
+/** [P39-5] The status badge on a promise: "Overdue" (alert, the one status colour) / "Due today" / "Due Thu". Null without a due date. */
+export function dueBadge(dueDate: string | undefined, today: string): { label: string; tone?: 'alert' } | null {
   if (!dueDate) return null;
-  if (dueDate < today) return { label: 'Overdue', tone: 'danger' };
+  if (dueDate < today) return { label: 'Overdue', tone: 'alert' };
   if (dueDate === today) return { label: 'Due today' };
   const [y, m, d] = dueDate.split('-').map(Number) as [number, number, number];
   return { label: `Due ${new Date(y, m - 1, d).toLocaleDateString('en-GB', { weekday: 'short' })}` };

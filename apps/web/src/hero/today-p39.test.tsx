@@ -74,8 +74,11 @@ describe('[P39-5] the status badge', () => {
     ])} />);
     const badges = await screen.findAllByTestId('due-badge');
     expect(badges.map((b) => b.textContent)).toEqual(['Overdue', 'Due today', 'Due Thu']);
-    expect(badges[0]).toHaveClass('ui-badge--danger');
-    expect(badges[1]).not.toHaveClass('ui-badge--danger');
+    // [P94 · owner, 30 Nov] "'alert' ... used only for overdue items and failed payments": the Overdue badge was the
+    // 'danger' tone (a dark red shared with every error); it is now the one status colour, alert. Pin moved.
+    expect(badges[0]).toHaveClass('ui-badge--alert');
+    expect(badges[1]).not.toHaveClass('ui-badge--alert');
+    for (const b of badges) expect(b).not.toHaveClass('ui-badge--danger');
   });
 
   it('dueBadge: none without a date; never for a non-promise', async () => {

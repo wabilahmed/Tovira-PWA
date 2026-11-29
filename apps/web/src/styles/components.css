@@ -23,6 +23,8 @@
 .ui-strong { font-weight: 600; }
 .ui-plainlist { list-style: none; margin: 0; padding: 0; }
 .ui-danger { color: var(--color-danger); }
+/* [P94] The one status colour. Only an overdue item or a failed payment (the brand guard holds both uses). */
+.ui-alert { color: var(--color-alert); }
 .ui-block { display: block; }
 
 /* ---- Layout primitives ---------------------------------------------------------------------- */
@@ -81,6 +83,7 @@
 
 /* ---- Badge / Chip / ChipGroup --------------------------------------------------------------- */
 .ui-badge { display: inline-flex; align-items: center; min-height: var(--space-5); padding: 0 var(--space-2); border-radius: var(--radius-pill); border: var(--border-1); background: var(--color-raised); color: var(--color-muted); font-size: var(--text-caption-size); font-weight: 600; line-height: var(--text-caption-lh); white-space: nowrap; }
+.ui-badge--alert { color: var(--color-alert); border-color: var(--color-border-strong); background: var(--color-raised); }
 .ui-badge--danger { color: var(--color-danger); border-color: var(--color-danger-line); background: var(--color-danger-soft); }
 .ui-badge--warning { color: var(--color-warning); border-color: var(--color-warning-line); background: var(--color-warning-soft); }
 .ui-badge--success { color: var(--color-success); border-color: var(--color-success-line); background: var(--color-success-soft); }

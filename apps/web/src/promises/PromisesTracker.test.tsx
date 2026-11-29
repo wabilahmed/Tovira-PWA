@@ -236,7 +236,8 @@ describe('[P46-6b] the Promises screen', () => {
     const row = (await screen.findByText('Pay the deposit, contingent on mortgage approval')).closest('li')!;
     expect(within(row).getByTestId('row-name')).toHaveTextContent('Mohammed Al Kaabi');
     expect(row).toHaveTextContent('Mohammed Al Kaabi promised');
-    expect(within(row).getByText('Overdue')).toHaveClass('ui-badge--danger');
+    // [P94 · owner, 30 Nov] the Overdue badge is the one status colour, alert (was the shared 'danger' red). Pin moved.
+    expect(within(row).getByText('Overdue')).toHaveClass('ui-badge--alert');
     const mine = (await screen.findByText('Send the revised proposal')).closest('li')!;
     expect(mine).toHaveTextContent('You promised');
     expect(within(mine).getByText('Due Thu 29 Oct')).toHaveClass('ui-badge');

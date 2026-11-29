@@ -75,7 +75,7 @@ export function FollowUpDraft({
       <button onClick={() => void makeDraft()} disabled={busy}>
         {busy ? 'Drafting…' : 'Draft follow-up'}
       </button>
-      {error && <p role="alert" style={{ color: 'var(--claret)' }}>{error}</p>}
+      {error && <p role="alert" style={{ color: 'var(--ink)' }}>{error}</p>}
       {draft != null && (
         <div style={{ marginTop: 'var(--space-2)' }}>
           <textarea

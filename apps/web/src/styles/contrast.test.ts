@@ -57,21 +57,23 @@ describe.each([
     }
   });
 
-  it('brass, claret, amber and green accents clear the UI-component floor (3.0) on every surface', () => {
+  // [P94 · owner, 30 Nov] "Add one status colour ...: 'alert' ... Replace the dark green and brown status colours with
+  // ink or muted text." --claret, --amber and --green are gone, so these two tests now hold the accent and the one
+  // status colour to the same floors: the pins moved from three removed hues to alert. (Alert is text, so it is held
+  // to 4.5, above the 3.0 a component edge needs.)
+  it('the accent clears the UI-component floor (3.0) and alert the text floor (4.5) on every surface', () => {
     for (const surface of ['--surface-base', '--surface-raised', '--surface-elevated']) {
-      for (const accent of ['--brass', '--claret', '--amber', '--green']) {
-        expect(contrast(t[accent]!, t[surface]!), `${accent} on ${surface}`).toBeGreaterThanOrEqual(3.0);
-      }
+      expect(contrast(t['--brass']!, t[surface]!), `--brass on ${surface}`).toBeGreaterThanOrEqual(3.0);
+      expect(contrast(t['--alert']!, t[surface]!), `--alert on ${surface}`).toBeGreaterThanOrEqual(4.5);
     }
+    for (const gone of ['--claret', '--amber', '--green']) expect(t[gone], gone).toBeUndefined();
   });
 
-  // The semantic hues must stay DISTINCT from each other — the accent can never
-  // be mistaken for "act" (claret) or "uncertain" (amber).
-  it('accent, claret and amber are visibly distinct colours', () => {
-    expect(contrast(t['--brass']!, t['--claret']!)).not.toBe(1);
-    for (const [a, b] of [['--brass', '--claret'], ['--brass', '--amber'], ['--claret', '--amber']] as const) {
-      expect(t[a]).not.toBe(t[b]);
-    }
+  // The accent (ink) can never be mistaken for alert (overdue, a failed payment).
+  it('accent and alert are visibly distinct colours', () => {
+    expect(contrast(t['--brass']!, t['--alert']!)).not.toBe(1);
+    expect(t['--brass']).not.toBe(t['--alert']);
+    expect(contrast(t['--brass']!, t['--alert']!)).toBeGreaterThanOrEqual(2);
   });
 
   // A brass FILL carries brass-ink text (buttons) — that pairing must be legible.

@@ -53,7 +53,7 @@ export function PurchaseMessages({ options, custom, busy, onBuy, onBuyCustom }: 
             />
           </label>
           {valid && !serverError && <p data-testid="custom-price" style={{ margin: 0 }}>{formatPrice(customPriceCents(n, custom))}</p>}
-          {error && <p data-testid="custom-error" role="alert" style={{ margin: 0, color: 'var(--claret)' }}>{error}</p>}
+          {error && <p data-testid="custom-error" role="alert" style={{ margin: 0, color: 'var(--ink)' }}>{error}</p>}
           <button type="button" data-testid="custom-buy" className="tov-primary" disabled={!valid || busy !== null} onClick={() => void buyCustom()}>
             Buy
           </button>

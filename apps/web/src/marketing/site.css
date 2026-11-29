@@ -92,8 +92,8 @@ a:not(.cta) { color: var(--text-primary); }
 .tov-receipt__q { color: var(--text-primary); }
 .tov-receipt__label { font-family: var(--font-mono); font-size: 0.7rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--text-secondary); margin-bottom: 4px; }
 .tov-stamp { margin-top: 6px; }
-.tov-receipt--amber { border-inline-start-color: var(--amber); }
-.chip-amber { display: inline-block; font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.04em; padding: 2px 8px; border-radius: var(--radius-chip); background: var(--amber-surface); color: var(--amber); }
+.tov-receipt--amber { border-inline-start-color: var(--ink-soft); }
+.chip-amber { display: inline-block; font-family: var(--font-mono); font-size: 0.66rem; letter-spacing: 0.04em; padding: 2px 8px; border-radius: var(--radius-chip); background: var(--surface-sunk); color: var(--ink-soft); }
 
 /* ── §1 device / brief mock (CSS bezel, no bitmap) ── */
 .device { max-width: 340px; margin-inline: auto; border: 1px solid var(--hairline); border-radius: 26px; background: var(--surface-elevated); padding: 12px; box-shadow: var(--shadow-overlay); position: relative; }
@@ -108,7 +108,7 @@ a:not(.cta) { color: var(--text-primary); }
 .silence { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.6rem; }
 .silence__row { display: flex; justify-content: space-between; align-items: baseline; gap: 1rem; padding: 0.8rem 1rem; border: 1px solid var(--hairline); border-radius: var(--radius-card); background: var(--surface-raised); }
 .silence__name { font-weight: 500; }
-.silence__days { font-family: var(--font-mono); color: var(--claret); font-size: 0.9rem; }
+.silence__days { font-family: var(--font-mono); color: var(--ink); font-size: 0.9rem; }
 
 /* ── §4 how it works ── */
 .how__grid { display: grid; gap: 2rem; margin-top: 1.5rem; }
