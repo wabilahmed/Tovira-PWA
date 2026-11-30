@@ -23,9 +23,12 @@ describe('[LANDING-REVERT] carried-forward facts', () => {
   // [P89 · owner, Prompt 86] the annual price is off the page until annual checkout is proven (BLOCKERS [P89-annual]);
   // the trial is said in days and messages
   // [P92 · owner, Prompt 89, 28 Nov] moved: "$69 a month" and "$690 a year"; no dirham price (was AED 299, annual off the page)
-  it('prices are $69 a month or $690 a year with a 14-day trial, and no VAT wording', () => {
-    expect(html).toContain('>$69<');
-    expect(html).toContain('a month · or $690 a year');
+  // [P96 · owner, Prompt 91, 30 Nov] moved: the price card is the picker, served at 10,000 messages for "$49 a month"; the yearly price shows only when
+  // the visitor chooses Yearly (this expected '>$69<' and 'a month · or $690 a year')
+  it('the price as served is $49 a month (the picker at 10,000 messages) with a 14-day trial, and no VAT wording', () => {
+    expect(html).toContain('>$49 a month<');
+    expect(d.querySelector('[data-pricing] [data-messages]')?.getAttribute('value')).toBe('10,000');
+    expect(html).not.toMatch(/\$69\b|\$690\b/);
     expect(html).not.toMatch(/AED|2,990/);
     expect(html).toContain('14 days free with 5,000 messages. No card.');
     expect(html).not.toMatch(/\bVAT\b|inclusive/i);
@@ -72,7 +75,10 @@ describe('[LANDING-REVERT] carried-forward facts', () => {
   // "Why not just ask ChatGPT?" removed: their point is the "Different on purpose" section, which names no competitor)
   it('the FAQ and trust points are present, and there is no sticky mobile CTA', () => {
     // [P92 · owner, Prompt 89, 28 Nov] moved: the annual plan is back ("or $690 a year", once, in the pricing card)
-    expect(html.match(/a year/g)).toEqual(['a year']);
+    // [P96 · owner, Prompt 91, 30 Nov] moved: the served page states no yearly price; Yearly is a choice in the pricing card's switch (this expected
+    // "a year" once)
+    expect(html.match(/a year/g)).toBeNull();
+    expect([...d.querySelectorAll('[data-pricing] [role="radio"]')].map((b) => b.getAttribute('data-plan'))).toEqual(['monthly', 'annual']);
     expect(html).not.toMatch(/per year/);
     expect(d.querySelectorAll('details').length).toBeGreaterThanOrEqual(2); // FAQ
     expect(d.querySelector('section[aria-labelledby="trust-h"]')).not.toBeNull(); // trust points

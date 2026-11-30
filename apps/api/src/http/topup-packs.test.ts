@@ -42,9 +42,11 @@ describe('[P37] the top-up packs', () => {
   // [P92 · owner, Prompt 89] The packs are now sold in US dollars from services/billing/prices.ts (USD 14 / 27 / 41).
   // config.ts still carries the old dirham numbers, unused for charging: it is a gated file, so removing them is held
   // (BLOCKERS [P92]). This pin stays so they are not changed by accident meanwhile.
-  it('config: exactly three packs, {price_aed, messages} = 50/1,500, 100/3,000, 150/5,000', () => {
-    expect(TOP_UP_PACKS.map((p) => [p.priceAed, p.messages])).toEqual([[50, 1500], [100, 3000], [150, 5000]]);
-    expect(TOP_UP_OPTIONS.map((o) => [o.priceAed, o.label])).toEqual([[50, '+1,500 messages'], [100, '+3,000 messages'], [150, '+5,000 messages']]);
+  // [P96 · owner, Prompt 91, 30 Nov] the old dirham plan and pack numbers are removed from config.ts ("removing the old dirham plan and pack numbers"); the dollar prices are pinned in services/billing/prices.test.ts. This pin moved from 50/1,500, 100/3,000, 150/5,000 to the messages alone.
+  it('config: exactly three packs of 1,500, 3,000 and 5,000 messages, with no dirham price left', () => {
+    expect(TOP_UP_PACKS.map((p) => [p.id, p.messages])).toEqual([['topup_50', 1500], ['topup_100', 3000], ['topup_150', 5000]]);
+    expect(TOP_UP_OPTIONS.map((o) => o.label)).toEqual(['+1,500 messages', '+3,000 messages', '+5,000 messages']);
+    expect(JSON.stringify([TOP_UP_PACKS, TOP_UP_OPTIONS])).not.toMatch(/aed|fils/i);
   });
 
   it('each credits its messages and the matching gate headroom (the rule holds if the allowance changes)', () => {

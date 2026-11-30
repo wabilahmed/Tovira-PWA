@@ -26,13 +26,18 @@ describe('BillingClient', () => {
 
   it('starts checkout and returns the URL (POST)', async () => {
     fetchMock.mockResolvedValueOnce(json(200, { url: 'https://checkout.stripe.test/abc' }));
-    expect(await new BillingClient('http://api.test').checkout()).toBe('https://checkout.stripe.test/abc');
-    expect((fetchMock.mock.calls[0]![1] as RequestInit).method).toBe('POST');
+    // [P96 · owner, Prompt 91, 30 Nov] moved: checkout takes the plan and the number of messages and posts both (it used
+    // to be called with nothing, and only the POST was checked)
+    expect(await new BillingClient('http://api.test').checkout('annual', 7500)).toBe('https://checkout.stripe.test/abc');
+    expect(String(fetchMock.mock.calls[0]![0])).toBe('http://api.test/billing/checkout');
+    const init = fetchMock.mock.calls[0]![1] as RequestInit;
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ plan: 'annual', messages: 7500 });
   });
 
   it('returns null checkout URL on failure', async () => {
     fetchMock.mockResolvedValueOnce(json(500, {}));
-    expect(await new BillingClient().checkout()).toBeNull();
+    expect(await new BillingClient().checkout('monthly', 10_000)).toBeNull(); // [P96 · owner, Prompt 91, 30 Nov] moved: called with a plan and a number (it used to be called with nothing)
   });
 
   // [INVOICE-DATA] set the billing name/company for the Stripe customer.

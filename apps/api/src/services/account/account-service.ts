@@ -135,7 +135,10 @@ export class AccountService {
       keyDates: await withoutRestricted(await this.facts.listKeyDatesByUser(userId), withheld, spanned),
       meetings: await withoutRestricted(await this.meetings.listByUser(userId), withheld, spanned),
       images,
-      recallSessions: r.active ? recallSessions.map((s) => ({ ...s, messages: s.messages.filter((m) => !r.restrictsText(m.content)) })) : recallSessions,
+      // [P88-2 · owner, 26 Nov] Ask conversations (Find replaced Ask in P39; nothing writes them now). A stored answer has no
+      // receipts, so it cannot be shown not to quote them: while a window is open every answer is withheld, and a
+      // question of the rep's that names them.
+      recallSessions: r.active ? recallSessions.map((s) => ({ ...s, messages: s.messages.filter((m) => m.role !== 'assistant' && !r.restrictsText(m.content)) })) : recallSessions,
       // [P49] name records: an alias or a rename naming the restricted person is withheld during the review, like a
       // glossary entry naming them
       contactAliases: (this.aliases ? await this.aliases.listByUser(userId) : []).filter((a) => !(r.active && r.restrictsWho(a.alias))),

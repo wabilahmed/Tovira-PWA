@@ -1,10 +1,14 @@
 import Stripe from 'stripe';
-import type { CheckoutSessionInfo, CustomerDetails, Plan, PlanInterval, PlanPriceCheck, StripeCheckout, StripeGateway, StripeWebhookEvent } from '../../ports/billing.js';
+import type { CheckoutSessionInfo, CustomerDetails, Plan, PlanChangeTag, PlanInterval, PlanPriceCheck, StripeCheckout, StripeGateway, StripeWebhookEvent } from '../../ports/billing.js';
 import { PriceIntervalMismatchError } from '../../ports/billing.js';
-import { PLAN_PRICES, PRICE_CURRENCY } from '../../services/billing/prices.js';
+import { PLAN_PRICING, PRICE_CURRENCY, planUnits } from '../../services/billing/prices.js';
 
-/** [P92] What Stripe holds for one price. */
-interface StripePriceFacts { interval: string | null; intervalCount: number | null; currency: string | null; unitAmount: number | null; livemode: boolean | null }
+/** [P92] What Stripe holds for one price. [P96] And how it is billed (a set quantity, or metered). */
+interface StripePriceFacts { interval: string | null; intervalCount: number | null; currency: string | null; unitAmount: number | null; livemode: boolean | null; usageType: string | null }
+
+/** [P96 · owner, Prompt 91] The four Stripe prices of "choose your messages". */
+export interface PlanPriceIds { monthlyBase?: string; monthlyUnit?: string; yearlyBase?: string; yearlyUnit?: string }
+type PricePart = { plan: Plan; part: 'base' | 'unit'; setting: string; priceId: string | undefined; expected: PlanInterval; cents: number };
 
 /** Minimal Stripe surface we use — lets tests inject a fake (no live calls/keys). */
 export interface StripeLike {
@@ -26,20 +30,34 @@ export interface StripeLike {
     update(id: string, params: Stripe.CustomerUpdateParams): Promise<{ id: string }>;
   };
   // [PAY-04] Read a price to verify its recurring interval before charging on it.
-  prices: { retrieve(id: string): Promise<{ recurring: { interval: string; interval_count?: number } | null; unit_amount?: number | null; currency?: string; livemode?: boolean }> };
-  invoices: { pay(id: string, params?: Stripe.InvoicePayParams): Promise<{ status: string | null }> };
+  prices: { retrieve(id: string): Promise<{ recurring: { interval: string; interval_count?: number; usage_type?: string } | null; unit_amount?: number | null; currency?: string; livemode?: boolean }> };
+  invoices: {
+    pay(id: string, params?: Stripe.InvoicePayParams): Promise<{ status: string | null }>;
+    // [P96] the one-off charge for a plan raise
+    create?(params: Stripe.InvoiceCreateParams): Promise<{ id: string }>;
+    finalizeInvoice?(id: string, params?: Stripe.InvoiceFinalizeInvoiceParams): Promise<{ id: string }>;
+    voidInvoice?(id: string): Promise<unknown>;
+    del?(id: string): Promise<unknown>;
+  };
+  invoiceItems?: { create(params: Stripe.InvoiceItemCreateParams): Promise<{ id: string }> };
+  // [P96] the monthly-to-yearly switch at the end of the month
+  subscriptionSchedules?: {
+    create(params: Stripe.SubscriptionScheduleCreateParams): Promise<unknown>;
+    update(id: string, params: Stripe.SubscriptionScheduleUpdateParams): Promise<unknown>;
+    release(id: string): Promise<unknown>;
+  };
   billingPortal: { sessions: { create(params: Stripe.BillingPortal.SessionCreateParams): Promise<{ url: string }> } };
   webhooks: { constructEvent(payload: string, sig: string, secret: string): Stripe.Event };
   // [P44-3] Read a subscription's current period (on its items since API 2025-03-31).
-  subscriptions?: { retrieve(id: string): Promise<unknown> };
+  // [P96] and set the quantity billed from the next renewal
+  subscriptions?: { retrieve(id: string): Promise<unknown>; update?(id: string, params: Stripe.SubscriptionUpdateParams): Promise<unknown> };
 }
 
 export interface StripeGatewayOptions {
   secretKey: string;
   webhookSecret: string;
-  priceId: string;
-  /** Annual SKU (P5-5). Falls back to the monthly price if unset. */
-  annualPriceId?: string;
+  /** [P96 · owner, Prompt 91] the four plan prices; one that is missing is reported, and no checkout opens */
+  planPrices: PlanPriceIds;
   successUrl: string;
   cancelUrl: string;
   stripe?: StripeLike;
@@ -109,55 +127,140 @@ export class StripeGatewayImpl implements StripeGateway {
       currency: typeof price.currency === 'string' ? price.currency.toLowerCase() : null,
       unitAmount: typeof price.unit_amount === 'number' ? price.unit_amount : null,
       livemode: typeof price.livemode === 'boolean' ? price.livemode : null,
+      usageType: price.recurring ? price.recurring.usage_type ?? 'licensed' : null,
     };
     this.priceCache.set(priceId, facts);
     return facts;
   }
 
-  /** [PAY-04] Refuse the checkout unless the price's interval matches the plan. A lookup failure fails
-   *  CLOSED (refuse) — never charge on a price we couldn't verify.
-   *  [P92 · owner, Prompt 89] And unless it is the price the screens show: the plan's amount and currency
-   *  (services/billing/prices.ts), charged every ONE month or year. The page can never say one price while Stripe
-   *  charges another. */
-  private async assertPlanPrice(priceId: string, plan: Plan): Promise<void> {
-    const expected = this.planInterval(plan);
-    let facts: StripePriceFacts;
-    try {
-      facts = await this.priceFacts(priceId);
-    } catch (err) {
-      console.error(`[billing][PAY-04] could not verify Stripe price ${priceId}; refusing ${plan} checkout`, err);
-      throw new PriceIntervalMismatchError(priceId, expected, null);
-    }
-    if (facts.interval !== expected || facts.intervalCount !== 1) {
-      console.error(`[billing][PAY-04] price ${priceId} bills every ${facts.intervalCount ?? '?'} ${facts.interval ?? 'none'}, expected every 1 ${expected} for the ${plan} plan: refusing checkout`);
-      throw new PriceIntervalMismatchError(priceId, expected, facts.interval);
-    }
-    const want = PLAN_PRICES[plan].cents;
-    if (facts.currency !== PRICE_CURRENCY || facts.unitAmount !== want) {
-      console.error(`[billing][P92] price ${priceId} is ${facts.currency ?? 'no currency'} ${facts.unitAmount ?? 'no fixed amount'}, expected ${PRICE_CURRENCY} ${want} for the ${plan} plan: refusing checkout`);
-      throw new PriceIntervalMismatchError(priceId, expected, facts.interval, `price is ${facts.currency ?? 'none'} ${facts.unitAmount ?? 'none'}, expected ${PRICE_CURRENCY} ${want}`);
+  /** [P96 · owner, Prompt 91] The four prices and what each must be (services/billing/prices.ts). */
+  private parts(): PricePart[] {
+    const ids = this.opts.planPrices;
+    return [
+      { plan: 'monthly', part: 'base', setting: 'STRIPE_MONTHLY_BASE_PRICE_ID', priceId: ids.monthlyBase, expected: 'month', cents: PLAN_PRICING.monthly.baseCents },
+      { plan: 'monthly', part: 'unit', setting: 'STRIPE_MONTHLY_UNIT_PRICE_ID', priceId: ids.monthlyUnit, expected: 'month', cents: PLAN_PRICING.monthly.unitCents },
+      { plan: 'annual', part: 'base', setting: 'STRIPE_YEARLY_BASE_PRICE_ID', priceId: ids.yearlyBase, expected: 'year', cents: PLAN_PRICING.annual.baseCents },
+      { plan: 'annual', part: 'unit', setting: 'STRIPE_YEARLY_UNIT_PRICE_ID', priceId: ids.yearlyUnit, expected: 'year', cents: PLAN_PRICING.annual.unitCents },
+    ];
+  }
+  private priceIds(plan: Plan): { base: string; unit: string } {
+    const ids = this.opts.planPrices;
+    const base = plan === 'annual' ? ids.yearlyBase : ids.monthlyBase;
+    const unit = plan === 'annual' ? ids.yearlyUnit : ids.monthlyUnit;
+    if (!base || !unit) throw new PriceIntervalMismatchError(base ?? unit ?? 'none', this.planInterval(plan), null, `the ${plan} plan's price ids are not set`);
+    return { base, unit };
+  }
+
+  /** [PAY-04] A lookup failure fails CLOSED (refuse): never charge on a price we could not verify.
+   *  [P92 · owner, Prompt 89] The page can never say one price while Stripe charges another.
+   *  [P96 · owner, Prompt 91] "Extend the health check to all four: amount, currency, interval and mode. Refuse
+   *  checkout if any is wrong." Every charge on a plan (a checkout, a change of number, a switch) passes through here. */
+  private async assertPlanPrices(plan: Plan): Promise<void> {
+    const checks = await this.verifyPlanPrices();
+    const bad = checks.find((c) => !c.ok);
+    if (bad) {
+      console.error(`[billing][P96] ${bad.setting} is wrong (${bad.error ?? `${bad.currency ?? 'no currency'} ${bad.unitAmount ?? 'no fixed amount'} every ${bad.intervalCount ?? '?'} ${bad.interval ?? 'none'}, ${bad.usageType ?? 'unknown billing'}`}), expected ${bad.expectedCurrency} ${bad.expectedUnitAmount} every 1 ${bad.expected}: refusing the ${plan} plan`);
+      throw new PriceIntervalMismatchError(bad.priceId || 'none', bad.expected, bad.interval, `${bad.setting} is not the price shown`);
     }
   }
 
   async verifyPlanPrices(): Promise<PlanPriceCheck[]> {
-    const plans: Array<{ plan: Plan; priceId: string }> = [
-      { plan: 'monthly', priceId: this.opts.priceId },
-      { plan: 'annual', priceId: this.opts.annualPriceId ?? this.opts.priceId },
-    ];
     const out: PlanPriceCheck[] = [];
-    for (const { plan, priceId } of plans) {
-      const expected = this.planInterval(plan);
-      // [P92 · owner, Prompt 89] the amount and currency the plan must have (the price the screens show)
-      const want = { expectedCurrency: PRICE_CURRENCY, expectedUnitAmount: PLAN_PRICES[plan].cents };
+    for (const p of this.parts()) {
+      const want = { expectedCurrency: PRICE_CURRENCY, expectedUnitAmount: p.cents };
+      const head = { plan: p.plan, part: p.part, setting: p.setting, priceId: p.priceId ?? '', expected: p.expected };
+      const unread = { interval: null, intervalCount: null, currency: null, unitAmount: null, ...want, livemode: null, usageType: null, ok: false };
+      if (!p.priceId) { out.push({ ...head, ...unread, error: 'missing' }); continue; }
       try {
-        const f = await this.priceFacts(priceId);
-        const ok = f.interval === expected && f.intervalCount === 1 && f.currency === want.expectedCurrency && f.unitAmount === want.expectedUnitAmount;
-        out.push({ plan, priceId, expected, interval: f.interval, intervalCount: f.intervalCount, currency: f.currency, unitAmount: f.unitAmount, ...want, livemode: f.livemode, ok });
+        const f = await this.priceFacts(p.priceId);
+        const ok = f.interval === p.expected && f.intervalCount === 1 && f.currency === want.expectedCurrency && f.unitAmount === want.expectedUnitAmount && f.usageType === 'licensed';
+        out.push({ ...head, interval: f.interval, intervalCount: f.intervalCount, currency: f.currency, unitAmount: f.unitAmount, ...want, livemode: f.livemode, usageType: f.usageType, ok });
       } catch {
-        out.push({ plan, priceId, expected, interval: null, intervalCount: null, currency: null, unitAmount: null, ...want, livemode: null, ok: false, error: 'lookup_failed' });
+        out.push({ ...head, ...unread, error: 'lookup_failed' });
       }
     }
     return out;
+  }
+
+  /** [P96] The subscription's items as Stripe holds them: each item's id, price id and quantity. */
+  private async subscriptionItems(subscriptionId: string): Promise<{ sub: Record<string, unknown>; items: Array<{ id: string; priceId: string; quantity: number }> }> {
+    const sub = (await this.stripe.subscriptions!.retrieve(subscriptionId)) as Record<string, unknown>;
+    const data = ((sub.items as { data?: unknown[] } | undefined)?.data ?? []) as Array<{ id: string; quantity?: number; price?: { id?: string } | string }>;
+    return { sub, items: data.map((i) => ({ id: i.id, priceId: typeof i.price === 'string' ? i.price : i.price?.id ?? '', quantity: i.quantity ?? 1 })) };
+  }
+
+  async setPlanQuantity(subscriptionId: string, plan: Plan, messages: number): Promise<void> {
+    await this.assertPlanPrices(plan);
+    const { base, unit } = this.priceIds(plan);
+    const units = planUnits(messages);
+    const { items } = await this.subscriptionItems(subscriptionId);
+    const unitItem = items.find((i) => i.priceId === unit);
+    // A subscription from before the change holds one old price: its items are replaced by the base and the unit.
+    const next: Stripe.SubscriptionUpdateParams.Item[] = unitItem && items.some((i) => i.priceId === base)
+      ? [{ id: unitItem.id, quantity: units }]
+      : [...items.map((i) => ({ id: i.id, deleted: true as const })), { price: base, quantity: 1 }, { price: unit, quantity: units }];
+    // no proration: nothing is charged or credited now, and the renewal date does not move
+    await this.stripe.subscriptions!.update!(subscriptionId, { items: next, proration_behavior: 'none' });
+  }
+
+  async chargePlanChange(input: { customerId: string; subscriptionId: string; amountCents: number; description: string; change: PlanChangeTag }): Promise<{ status: 'paid'; invoiceId: string } | { status: 'failed'; reason: 'declined' | 'authentication_required' | 'no_card' }> {
+    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new Error(`plan change: the amount must be a whole number of cents above zero, got ${input.amountCents}`);
+    await this.assertPlanPrices(input.change.interval === 'year' ? 'annual' : 'monthly');
+    const { sub } = await this.subscriptionItems(input.subscriptionId);
+    const pm = sub.default_payment_method as string | { id?: string } | null | undefined;
+    const paymentMethod = typeof pm === 'string' ? pm : pm?.id;
+    if (!paymentMethod) return { status: 'failed', reason: 'no_card' };
+    const metadata: Record<string, string> = {
+      tovira_plan_change: '1', tovira_user_id: input.change.userId, to_messages: String(input.change.toMessages), plan_interval: input.change.interval,
+      start: input.change.start, ...(input.change.effectiveAt !== undefined ? { effective_at: String(input.change.effectiveAt) } : {}),
+    };
+    // One invoice for exactly this amount: not attached to the subscription, so it never touches the renewal.
+    const invoice = await this.stripe.invoices.create!({ customer: input.customerId, currency: PRICE_CURRENCY, auto_advance: false, collection_method: 'charge_automatically', pending_invoice_items_behavior: 'exclude', description: input.description, metadata });
+    const abandon = async (finalized: boolean): Promise<void> => {
+      try { await (finalized ? this.stripe.invoices.voidInvoice!(invoice.id) : this.stripe.invoices.del!(invoice.id)); } catch (err) { console.warn(`[billing][P96] could not cancel plan-change invoice ${invoice.id}`, err instanceof Error ? err.message : err); }
+    };
+    let finalized = false;
+    try {
+      await this.stripe.invoiceItems!.create({ customer: input.customerId, invoice: invoice.id, amount: input.amountCents, currency: PRICE_CURRENCY, description: input.description });
+      await this.stripe.invoices.finalizeInvoice!(invoice.id, { auto_advance: false });
+      finalized = true;
+      const paid = await this.stripe.invoices.pay(invoice.id, { payment_method: paymentMethod, off_session: true });
+      if (paid.status === 'paid') return { status: 'paid', invoiceId: invoice.id };
+      await abandon(true);
+      return { status: 'failed', reason: 'declined' };
+    } catch (err) {
+      await abandon(finalized);
+      const code = (err as { code?: string; raw?: { code?: string } })?.code ?? (err as { raw?: { code?: string } })?.raw?.code;
+      if (code === 'authentication_required' || code === 'invoice_payment_intent_requires_action') return { status: 'failed', reason: 'authentication_required' };
+      if (err instanceof Error && 'type' in err) return { status: 'failed', reason: 'declined' };
+      throw err; // a genuinely unexpected error (network, a bug): let it surface; nothing was changed
+    }
+  }
+
+  async scheduleSwitchToYearly(subscriptionId: string, messages: number): Promise<{ scheduleId: string; effectiveAt: number }> {
+    await this.assertPlanPrices('annual');
+    const { base, unit } = this.priceIds('annual');
+    const units = planUnits(messages);
+    const sched = (await this.stripe.subscriptionSchedules!.create({ from_subscription: subscriptionId })) as { id: string; phases: Array<{ start_date: number; end_date: number; items: Array<{ price: string | { id: string }; quantity?: number }> }> };
+    const current = sched.phases[0]!;
+    try {
+      await this.stripe.subscriptionSchedules!.update(sched.id, {
+        end_behavior: 'release',
+        proration_behavior: 'none',
+        phases: [
+          { start_date: current.start_date, end_date: current.end_date, proration_behavior: 'none', items: current.items.map((i) => ({ price: typeof i.price === 'string' ? i.price : i.price.id, quantity: i.quantity ?? 1 })) },
+          { start_date: current.end_date, proration_behavior: 'none', items: [{ price: base, quantity: 1 }, { price: unit, quantity: units }] },
+        ],
+      });
+    } catch (err) {
+      await this.stripe.subscriptionSchedules!.release(sched.id).catch(() => undefined); // leave the subscription as it was
+      throw err;
+    }
+    return { scheduleId: sched.id, effectiveAt: current.end_date * 1000 };
+  }
+
+  async releaseSchedule(scheduleId: string): Promise<void> {
+    await this.stripe.subscriptionSchedules!.release(scheduleId);
   }
 
   /** [P29] Run `call` with the stored customer; if Stripe can't find that customer in this mode (a test-mode
@@ -184,13 +287,16 @@ export class StripeGatewayImpl implements StripeGateway {
   async createCheckoutSession(
     userId: string,
     email: string,
-    plan: Plan = 'monthly',
+    plan: Plan,
+    messages: number,
     details: CustomerDetails & { existingCustomerId?: string; collectTaxId?: boolean } = {},
   ): Promise<StripeCheckout> {
-    const price = plan === 'annual' ? this.opts.annualPriceId ?? this.opts.priceId : this.opts.priceId;
-    // [PAY-04] Verify the price bills at the right cadence BEFORE creating a customer or a session, so a
-    // misconfigured yearly SKU (a monthly interval) can never charge a rep the yearly amount every month.
-    await this.assertPlanPrice(price, plan);
+    // [P96 · owner, Prompt 91] "A subscription is the base price plus the unit price with quantity = messages / 100."
+    const units = planUnits(messages); // throws for a number that may not be sold
+    // [PAY-04] Verify the prices BEFORE creating a customer or a session, so a wrong price can never charge a rep.
+    await this.assertPlanPrices(plan);
+    const { base, unit } = this.priceIds(plan);
+    const planMeta = { tovira_user_id: userId, plan_messages: String(messages), plan_interval: this.planInterval(plan) };
     // Create (or reuse) a customer that carries the name + the user-id metadata, so the generated
     // invoice has a name on it and traces back to the account — a bare customer_email has neither.
     const newCustomer = async () => (await this.stripe.customers.create({
@@ -200,9 +306,12 @@ export class StripeGatewayImpl implements StripeGateway {
     })).id;
     const { result: session, customerId } = await this.withCustomer(details.existingCustomerId, newCustomer, (customerId) => this.stripe.checkout.sessions.create({
       mode: 'subscription',
-      line_items: [{ price, quantity: 1 }],
+      line_items: [{ price: base, quantity: 1 }, { price: unit, quantity: units }],
       customer: customerId,
       client_reference_id: userId,
+      // the plan the rep chose, carried so the webhook and the success page store exactly what was paid for
+      metadata: planMeta,
+      subscription_data: { metadata: planMeta },
       // [PROMO-CODES] Let Stripe-hosted Checkout accept a promotion code and ENFORCE it — validity,
       // expiry, max_redemptions, and duration:forever all live in Stripe. We never accept or forward
       // a code ourselves, so a bad/exhausted code is rejected inline by Stripe and the rep can still
@@ -217,7 +326,7 @@ export class StripeGatewayImpl implements StripeGateway {
       // [BILL-13] Carry the plan onto the success page so it can name it ("subscribed to the Yearly plan").
       // [P14-2] Also carry session_id so the page can confirm THIS payment server-side (safety net for a
       // delayed/lost webhook). Stripe substitutes {CHECKOUT_SESSION_ID} on redirect.
-      success_url: `${this.opts.successUrl}${this.opts.successUrl.includes('?') ? '&' : '?'}plan=${plan}&session_id={CHECKOUT_SESSION_ID}`,
+      success_url: `${this.opts.successUrl}${this.opts.successUrl.includes('?') ? '&' : '?'}plan=${plan}&messages=${messages}&session_id={CHECKOUT_SESSION_ID}`,
       cancel_url: this.opts.cancelUrl,
     }));
     return { url: session.url ?? '', sessionId: session.id, customerId };
@@ -334,6 +443,9 @@ export class StripeGatewayImpl implements StripeGateway {
     const finErr = obj.last_finalization_error as { code?: unknown } | null | undefined;
     const payErr = (obj.last_payment_error ?? (obj.payment_intent as { last_payment_error?: unknown } | undefined)?.last_payment_error) as { code?: unknown } | null | undefined;
     const paymentFailureCode = typeof payErr?.code === 'string' ? payErr.code : typeof finErr?.code === 'string' ? finErr.code : undefined;
+    // [P96] the plan a subscription checkout was opened for, and the tag of a plan-raise invoice (both set by the server)
+    const plan = planFromMeta(meta);
+    const planChange = isInvoice ? planChangeFromMeta(meta) : undefined;
     return {
       id: event.id,
       type: event.type,
@@ -358,6 +470,8 @@ export class StripeGatewayImpl implements StripeGateway {
       ...(isCheckout && typeof obj.amount_total === 'number' ? { amountTotalFils: obj.amount_total } : {}),
       ...(isCheckout && typeof obj.currency === 'string' ? { checkoutCurrency: obj.currency } : {}),
       ...(paymentFailureCode ? { paymentFailureCode } : {}),
+      ...(isCheckout && plan ? plan : {}),
+      ...(planChange ? { planChange } : {}),
     };
   }
 
@@ -379,9 +493,26 @@ export class StripeGatewayImpl implements StripeGateway {
         customerId,
         subscriptionId,
         ...(topUpOptionId ? { topUpOptionId } : {}),
+        ...(planFromMeta(s.metadata ?? undefined) ?? {}),
       };
     } catch {
       return null; // unknown / invalid session id
     }
   }
+}
+
+/** [P96] The plan in a checkout's metadata: a whole number of messages and 'month' or 'year'; else nothing. */
+function planFromMeta(meta: Record<string, unknown> | undefined): { planMessages: number; planInterval: PlanInterval } | undefined {
+  const n = meta && typeof meta.plan_messages === 'string' ? Number(meta.plan_messages) : Number.NaN;
+  const interval = meta?.plan_interval;
+  return Number.isInteger(n) && n > 0 && (interval === 'month' || interval === 'year') ? { planMessages: n, planInterval: interval } : undefined;
+}
+/** [P96] The tag of a plan-raise invoice; undefined for any other invoice. */
+function planChangeFromMeta(meta: Record<string, unknown> | undefined): PlanChangeTag | undefined {
+  if (!meta || meta.tovira_plan_change !== '1' || typeof meta.tovira_user_id !== 'string') return undefined;
+  const to = Number(meta.to_messages);
+  const interval = meta.plan_interval;
+  if (!Number.isInteger(to) || (interval !== 'month' && interval !== 'year')) return undefined;
+  const effectiveAt = typeof meta.effective_at === 'string' ? Number(meta.effective_at) : undefined;
+  return { userId: meta.tovira_user_id, toMessages: to, interval, start: meta.start === 'next' ? 'next' : 'now', ...(effectiveAt !== undefined && Number.isFinite(effectiveAt) ? { effectiveAt } : {}) };
 }

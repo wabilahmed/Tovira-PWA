@@ -32,10 +32,18 @@ export function fractionRead(s: Pick<AllowanceStatus, 'messagesUsed' | 'messages
 
 type Who = Partial<Pick<AllowanceStatus, 'trial' | 'subscription' | 'timeZone'>>;
 
-/** "2,340 of 10,000 messages read this month · resets 5 Dec"; a trial: "2,340 of 5,000 trial messages read · trial ends 30 Nov" */
-export function usedLine(s: Pick<AllowanceStatus, 'messagesUsed' | 'messagesTotal' | 'resetAt'> & Who): string {
+/** [P96 · owner, Prompt 91, 30 Nov] "6,200 of 10,000 plan messages left this month" (it was "2,340 of 10,000 messages read
+ *  this month · resets 5 Dec": plan messages and pack messages are now told apart, each on its own line).
+ *  A trial is unchanged: "2,340 of 5,000 trial messages read · trial ends 30 Nov". */
+export function usedLine(s: Pick<AllowanceStatus, 'messagesUsed' | 'messagesTotal' | 'resetAt'> & Partial<Pick<AllowanceStatus, 'messagesAllowance'>> & Who): string {
   if (isTrial(s)) return `${groupNumber(s.messagesUsed)} of ${groupNumber(s.messagesTotal)} trial messages read · trial ends ${resetDay(s.resetAt, s.timeZone)}`;
-  return `${groupNumber(s.messagesUsed)} of ${groupNumber(s.messagesTotal)} messages read this month · resets ${resetDay(s.resetAt, s.timeZone)}`;
+  const plan = s.messagesAllowance ?? s.messagesTotal;
+  return `${groupNumber(Math.max(0, plan - s.messagesUsed))} of ${groupNumber(plan)} plan messages left this month`;
+}
+
+/** [P96] When the plan messages refill: "Plan messages refill on 5 Dec. Unused ones do not carry over." */
+export function refillLine(s: Pick<AllowanceStatus, 'resetAt'> & Who): string {
+  return `Plan messages refill on ${resetDay(s.resetAt, s.timeZone)}. Unused ones do not carry over.`;
 }
 
 /** The owner's run-out line: "You've read your 10,000 messages this month. Resets 5 Dec." */
@@ -49,9 +57,9 @@ export function warnMessage(s: Pick<AllowanceStatus, 'messagesUsed' | 'messagesT
   return `You've read ${groupNumber(s.messagesUsed)} of your ${groupNumber(s.messagesTotal)} messages this month.`;
 }
 
-/** "Extra messages: 1,500 left (never expire)" */
+/** [P96 · owner, Prompt 91] "1,500 extra messages (these carry over)" (it was "Extra messages: 1,500 left (never expire)") */
 export function extraLine(packMessagesLeft: number): string {
-  return `Extra messages: ${groupNumber(packMessagesLeft)} left (never expire)`;
+  return `${groupNumber(packMessagesLeft)} extra messages (these carry over)`;
 }
 
 /** "+1,500 messages added" */

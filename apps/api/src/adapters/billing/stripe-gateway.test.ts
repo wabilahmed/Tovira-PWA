@@ -1,14 +1,19 @@
 import { describe, it, expect, vi } from 'vitest';
 import { StripeGatewayImpl, type StripeLike } from './stripe-gateway.js';
 
-const opts = { secretKey: 'sk_test_x', webhookSecret: 'whsec_x', priceId: 'price_1', successUrl: 'http://s', cancelUrl: 'http://c' };
+const opts = { secretKey: 'sk_test_x', webhookSecret: 'whsec_x', planPrices: { monthlyBase: 'price_mb', monthlyUnit: 'price_mu', yearlyBase: 'price_yb', yearlyUnit: 'price_yu' }, successUrl: 'http://s', cancelUrl: 'http://c' };
 
-// [P92 · owner, Prompt 89] moved: a plan's Stripe price must now match the amount and currency too ("monthly = USD 69.00
-// billed every month, yearly = USD 690.00 billed every year"), so the fake price carries them. A price id mentioning
-// "annual" is the yearly price, anything else the monthly one.
-const usdPrice = (id: string) => (id.includes('annual')
-  ? { recurring: { interval: 'year', interval_count: 1 }, unit_amount: 69000, currency: 'usd', livemode: false }
-  : { recurring: { interval: 'month', interval_count: 1 }, unit_amount: 6900, currency: 'usd', livemode: false });
+// [P92 · owner, Prompt 89] moved: a plan's Stripe price must match the amount and currency too, so the fake price carries
+// them. [P96 · owner, Prompt 91, 30 Nov] moved again: a plan is four prices (the base and the unit, monthly and yearly):
+// USD 19.00 and USD 0.30 every month, USD 190.00 and USD 3.00 every year. Every checkout below is for 10,000 messages.
+const FOUR: Record<string, { recurring: { interval: string; interval_count: number; usage_type?: string }; unit_amount: number | null; currency: string; livemode: boolean }> = {
+  price_mb: { recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' }, unit_amount: 1900, currency: 'usd', livemode: false },
+  price_mu: { recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' }, unit_amount: 30, currency: 'usd', livemode: false },
+  price_yb: { recurring: { interval: 'year', interval_count: 1, usage_type: 'licensed' }, unit_amount: 19000, currency: 'usd', livemode: false },
+  price_yu: { recurring: { interval: 'year', interval_count: 1, usage_type: 'licensed' }, unit_amount: 300, currency: 'usd', livemode: false },
+};
+const usdPrice = (id: string) => { const p = FOUR[id]; if (!p) throw new Error(`No such price: ${id}`); return p; };
+const M = 10_000;
 
 describe('StripeGatewayImpl', () => {
   function fakeStripe(over: Partial<StripeLike> = {}) {
@@ -31,7 +36,7 @@ describe('StripeGatewayImpl', () => {
   it('creates a subscription checkout session tagged with the user id', async () => {
     const { stripe, sessionCreate } = fakeStripe();
     const g = new StripeGatewayImpl({ ...opts, stripe });
-    const out = await g.createCheckoutSession('user-1', 'a@b.com');
+    const out = await g.createCheckoutSession('user-1', 'a@b.com', 'monthly', M);
     expect(out.url).toContain('checkout.stripe.com');
     expect(sessionCreate.mock.calls[0]![0].client_reference_id).toBe('user-1');
     expect(sessionCreate.mock.calls[0]![0].mode).toBe('subscription');
@@ -45,7 +50,7 @@ describe('StripeGatewayImpl', () => {
   it('D1: the session sets no trial and no billing anchor — Stripe anchors the cycle at payment time', async () => {
     const { stripe, sessionCreate } = fakeStripe();
     for (const plan of ['monthly', 'annual'] as const) {
-      await new StripeGatewayImpl({ ...opts, annualPriceId: 'price_annual', stripe }).createCheckoutSession('user-1', 'a@b.com', plan);
+      await new StripeGatewayImpl({ ...opts, stripe }).createCheckoutSession('user-1', 'a@b.com', plan, M);
     }
     for (const call of sessionCreate.mock.calls) {
       const p = call[0] as Record<string, unknown>;
@@ -60,7 +65,7 @@ describe('StripeGatewayImpl', () => {
   // INVOICE-DATA: the customer carries the name + the tovira user-id metadata; only that + email.
   it('creates a customer with the name and the user-id metadata, and nothing more', async () => {
     const { stripe, sessionCreate, customerCreate } = fakeStripe();
-    const out = await new StripeGatewayImpl({ ...opts, stripe }).createCheckoutSession('user-1', 'a@b.com', 'monthly', { name: 'Ahmed Kareem', company: 'Kareem Realty' });
+    const out = await new StripeGatewayImpl({ ...opts, stripe }).createCheckoutSession('user-1', 'a@b.com', 'monthly', M, { name: 'Ahmed Kareem', company: 'Kareem Realty' });
     const params = customerCreate.mock.calls[0]![0] as { email?: string; name?: string; metadata?: Record<string, string> };
     expect(params.email).toBe('a@b.com');
     expect(params.name).toBe('Ahmed Kareem');
@@ -74,7 +79,7 @@ describe('StripeGatewayImpl', () => {
 
   it('reuses an existing customer instead of creating a duplicate', async () => {
     const { stripe, customerCreate, sessionCreate } = fakeStripe();
-    const out = await new StripeGatewayImpl({ ...opts, stripe }).createCheckoutSession('user-1', 'a@b.com', 'monthly', { existingCustomerId: 'cus_old' });
+    const out = await new StripeGatewayImpl({ ...opts, stripe }).createCheckoutSession('user-1', 'a@b.com', 'monthly', M, { existingCustomerId: 'cus_old' });
     expect(customerCreate).not.toHaveBeenCalled();
     expect(sessionCreate.mock.calls[0]![0].customer).toBe('cus_old');
     expect(out.customerId).toBe('cus_old');
@@ -90,13 +95,13 @@ describe('StripeGatewayImpl', () => {
   // [VAT-INVOICE] tax-id (TRN) collection is enabled on the session only when asked.
   it('enables tax_id_collection AND requires a billing address only when collectTaxId is set', async () => {
     const on = fakeStripe();
-    await new StripeGatewayImpl({ ...opts, stripe: on.stripe }).createCheckoutSession('u', 'a@b.com', 'monthly', { collectTaxId: true });
+    await new StripeGatewayImpl({ ...opts, stripe: on.stripe }).createCheckoutSession('u', 'a@b.com', 'monthly', M, { collectTaxId: true });
     expect(on.sessionCreate.mock.calls[0]![0].tax_id_collection).toEqual({ enabled: true });
     // The country decides UAE-taxed vs non-UAE zero-rated — it must be captured when VAT is on.
     expect(on.sessionCreate.mock.calls[0]![0].billing_address_collection).toBe('required');
 
     const off = fakeStripe();
-    await new StripeGatewayImpl({ ...opts, stripe: off.stripe }).createCheckoutSession('u', 'a@b.com', 'monthly', { collectTaxId: false });
+    await new StripeGatewayImpl({ ...opts, stripe: off.stripe }).createCheckoutSession('u', 'a@b.com', 'monthly', M, { collectTaxId: false });
     expect(off.sessionCreate.mock.calls[0]![0].tax_id_collection).toBeUndefined();
     expect(off.sessionCreate.mock.calls[0]![0].billing_address_collection).toBeUndefined();
   });
@@ -105,7 +110,7 @@ describe('StripeGatewayImpl', () => {
   // and forward NO code ourselves, so a bad/exhausted code can never block creating the session.
   it('enables promotion codes on the session and forwards no discount of its own', async () => {
     const { stripe, sessionCreate } = fakeStripe();
-    const out = await new StripeGatewayImpl({ ...opts, stripe }).createCheckoutSession('u', 'a@b.com');
+    const out = await new StripeGatewayImpl({ ...opts, stripe }).createCheckoutSession('u', 'a@b.com', 'monthly', M);
     const params = sessionCreate.mock.calls[0]![0] as Record<string, unknown>;
     expect(params.allow_promotion_codes).toBe(true);
     expect(params.discounts).toBeUndefined(); // we never pass a code → creation can't be rejected for one
@@ -215,8 +220,8 @@ describe('StripeGatewayImpl', () => {
   // [BILL-13] The success URL carries the plan (so the return page can name it) and the top-up tags itself.
   it('appends the plan to the subscription success_url, and topup=1 to the top-up success_url', async () => {
     const { stripe, sessionCreate } = fakeStripe();
-    const g = new StripeGatewayImpl({ ...opts, annualPriceId: 'price_annual', stripe });
-    await g.createCheckoutSession('u', 'a@b.com', 'annual');
+    const g = new StripeGatewayImpl({ ...opts, stripe });
+    await g.createCheckoutSession('u', 'a@b.com', 'annual', M);
     expect(String(sessionCreate.mock.calls.at(-1)![0].success_url)).toMatch(/[?&]plan=annual/);
     await g.createTopUpCheckout('u', 'a@b.com', 'tier-25', 65);
     expect(String(sessionCreate.mock.calls.at(-1)![0].success_url)).toMatch(/[?&]topup=1/);
@@ -232,102 +237,153 @@ describe('StripeGatewayImpl', () => {
     expect(item.price_data).toMatchObject({ currency: 'usd', unit_amount: 1400, product_data: { name: 'Tovira extra usage: +50%' } });
   });
 
-  // [PAY-04] The interval guard: NEVER create a checkout on a price whose recurring interval doesn't match
-  // the plan (a yearly SKU Stripe has as a monthly interval would bill AED 2,990 every month). On a
-  // mismatch we refuse BEFORE creating a customer or a session — nothing is charged.
-  describe('PAY-04 price-interval guard', () => {
-    it('refuses a YEARLY checkout when the annual price is not a yearly interval (and creates no session)', async () => {
-      const { stripe, sessionCreate, customerCreate } = fakeStripe({
-        prices: { retrieve: vi.fn(async () => ({ ...usdPrice('price_annual'), recurring: { interval: 'month', interval_count: 1 } })) },
-      } as unknown as Partial<StripeLike>);
-      const g = new StripeGatewayImpl({ ...opts, annualPriceId: 'price_annual', stripe });
-      await expect(g.createCheckoutSession('u', 'a@b.com', 'annual')).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
+  // [PAY-04] NEVER create a checkout on a price that is not the one shown. On a mismatch we refuse BEFORE creating a
+  // customer or a session: nothing is charged.
+  // [P96 · owner, Prompt 91, 30 Nov] "Extend the health check to all four: amount, currency, interval and mode. Refuse
+  // checkout if any is wrong." The pins below moved from the two USD 69 / USD 690 prices to the four.
+  describe('[P96] the four plan prices', () => {
+    const withPrices = (prices: Record<string, unknown>) => fakeStripe({ prices: { retrieve: vi.fn(async (id: string) => (id in prices ? prices[id] : usdPrice(id))) } } as unknown as Partial<StripeLike>);
+    const gw = (stripe: StripeLike) => new StripeGatewayImpl({ ...opts, stripe });
+
+    it('a subscription is the base price (quantity 1) plus the unit price with quantity = messages / 100', async () => {
+      const { stripe, sessionCreate } = withPrices({});
+      await gw(stripe).createCheckoutSession('u', 'a@b.com', 'monthly', 7500);
+      await gw(stripe).createCheckoutSession('u', 'a@b.com', 'annual', 10_000);
+      expect(sessionCreate.mock.calls.map((c) => c[0].line_items)).toEqual([
+        [{ price: 'price_mb', quantity: 1 }, { price: 'price_mu', quantity: 75 }],
+        [{ price: 'price_yb', quantity: 1 }, { price: 'price_yu', quantity: 100 }],
+      ]);
+      // the plan is carried on the session and on the subscription, so what was paid for is what is stored
+      expect(sessionCreate.mock.calls[0]![0].metadata).toEqual({ tovira_user_id: 'u', plan_messages: '7500', plan_interval: 'month' });
+      expect((sessionCreate.mock.calls[1]![0].subscription_data as { metadata: unknown }).metadata).toEqual({ tovira_user_id: 'u', plan_messages: '10000', plan_interval: 'year' });
+    });
+    it('NEGATIVE: 999, 1,050 and 50,100 messages open no checkout and create no customer', async () => {
+      const { stripe, sessionCreate, customerCreate } = withPrices({});
+      for (const n of [999, 1050, 50_100]) await expect(gw(stripe).createCheckoutSession('u', 'a@b.com', 'monthly', n)).rejects.toThrow();
       expect(sessionCreate).not.toHaveBeenCalled();
       expect(customerCreate).not.toHaveBeenCalled();
     });
-
-    it('refuses a MONTHLY checkout when the monthly price is not a monthly interval', async () => {
-      const { stripe, sessionCreate } = fakeStripe({
-        prices: { retrieve: vi.fn(async () => ({ ...usdPrice('price_1'), recurring: { interval: 'year', interval_count: 1 } })) },
-      } as unknown as Partial<StripeLike>);
-      const g = new StripeGatewayImpl({ ...opts, stripe });
-      await expect(g.createCheckoutSession('u', 'a@b.com', 'monthly')).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
-      expect(sessionCreate).not.toHaveBeenCalled();
-    });
-
-    it('allows a correctly-configured yearly + monthly checkout (matching intervals)', async () => {
-      const { stripe, sessionCreate } = fakeStripe();
-      const g = new StripeGatewayImpl({ ...opts, annualPriceId: 'price_annual', stripe });
-      await g.createCheckoutSession('u', 'a@b.com', 'annual');
-      await g.createCheckoutSession('u', 'a@b.com', 'monthly');
-      expect(sessionCreate).toHaveBeenCalledTimes(2);
-    });
-
-    it('verifyPlanPrices reports ok per plan and flags a mismatch (for the /health ops view)', async () => {
-      const { stripe } = fakeStripe({
-        prices: { retrieve: vi.fn(async (id: string) => ({ ...usdPrice(id), recurring: { interval: 'month', interval_count: 1 } })) },
-      } as unknown as Partial<StripeLike>);
-      const checks = await new StripeGatewayImpl({ ...opts, annualPriceId: 'price_annual', stripe }).verifyPlanPrices();
-      const monthly = checks.find((c) => c.plan === 'monthly')!;
-      const annual = checks.find((c) => c.plan === 'annual')!;
-      expect(monthly.ok).toBe(true); // month price is a month interval
-      expect(annual.ok).toBe(false); // annual price wrongly a month interval
-      expect(annual.interval).toBe('month');
-    });
-
-    // [P92 · owner, Prompt 89] "If either has the wrong amount, currency or interval, stop there." The same check
-    // guards the checkout: the page says $69 a month and $690 a year, so Stripe may charge nothing else.
-    describe('[P92] the amount and the currency', () => {
-      const withPrices = (prices: Record<string, unknown>) => fakeStripe({ prices: { retrieve: vi.fn(async (id: string) => prices[id] ?? usdPrice(id)) } } as unknown as Partial<StripeLike>);
-      const gw = (stripe: StripeLike) => new StripeGatewayImpl({ ...opts, annualPriceId: 'price_annual', stripe });
-
-      it('NEGATIVE: the old dirham price (AED 299.00 a month) is refused, and nothing is created', async () => {
-        const { stripe, sessionCreate, customerCreate } = withPrices({ price_1: { recurring: { interval: 'month', interval_count: 1 }, unit_amount: 29900, currency: 'aed', livemode: true } });
-        await expect(gw(stripe).createCheckoutSession('u', 'a@b.com', 'monthly')).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
+    it('NEGATIVE: if ANY of the four is wrong, no checkout opens on either plan (amount, currency, interval, count, metered, no amount)', async () => {
+      const wrongs: Array<Record<string, unknown>> = [
+        { price_mb: { ...FOUR.price_mb, unit_amount: 6900 } }, // the old USD 69.00
+        { price_mu: { ...FOUR.price_mu, unit_amount: 3 } },
+        { price_yb: { ...FOUR.price_yb, currency: 'aed', unit_amount: 299000 } },
+        { price_yu: { ...FOUR.price_yu, recurring: { interval: 'month', interval_count: 1, usage_type: 'licensed' } } }, // a yearly price billed monthly
+        { price_mb: { ...FOUR.price_mb, recurring: { interval: 'month', interval_count: 3, usage_type: 'licensed' } } },
+        { price_mu: { ...FOUR.price_mu, recurring: { interval: 'month', interval_count: 1, usage_type: 'metered' } } }, // metered: a quantity cannot be set
+        { price_yu: { ...FOUR.price_yu, unit_amount: null } }, // tiered: no fixed amount
+        { price_yb: { ...FOUR.price_yb, recurring: null } }, // a one-time price
+      ];
+      for (const wrong of wrongs) {
+        const { stripe, sessionCreate, customerCreate } = withPrices(wrong);
+        for (const plan of ['monthly', 'annual'] as const) await expect(gw(stripe).createCheckoutSession('u', 'a@b.com', plan, M)).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
         expect(sessionCreate).not.toHaveBeenCalled();
         expect(customerCreate).not.toHaveBeenCalled();
-      });
-      it('NEGATIVE: the right currency and interval but the wrong amount is refused (USD 79.00 a month; USD 69.00 a year)', async () => {
-        const a = withPrices({ price_1: { ...usdPrice('price_1'), unit_amount: 7900 } });
-        await expect(gw(a.stripe).createCheckoutSession('u', 'a@b.com', 'monthly')).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
-        const b = withPrices({ price_annual: { ...usdPrice('price_annual'), unit_amount: 6900 } });
-        await expect(gw(b.stripe).createCheckoutSession('u', 'a@b.com', 'annual')).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
-        expect(a.sessionCreate).not.toHaveBeenCalled();
-        expect(b.sessionCreate).not.toHaveBeenCalled();
-      });
-      it('NEGATIVE: USD 69.00 every 3 months is not "every month"', async () => {
-        const { stripe, sessionCreate } = withPrices({ price_1: { ...usdPrice('price_1'), recurring: { interval: 'month', interval_count: 3 } } });
-        await expect(gw(stripe).createCheckoutSession('u', 'a@b.com', 'monthly')).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
-        expect(sessionCreate).not.toHaveBeenCalled();
-      });
-      it('NEGATIVE: a price with no fixed amount (tiered or metered) is refused', async () => {
-        const { stripe, sessionCreate } = withPrices({ price_1: { ...usdPrice('price_1'), unit_amount: null } });
-        await expect(gw(stripe).createCheckoutSession('u', 'a@b.com', 'monthly')).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
-        expect(sessionCreate).not.toHaveBeenCalled();
-      });
-      it('USD 69.00 every month and USD 690.00 every year open a checkout on those price ids', async () => {
-        const { stripe, sessionCreate } = withPrices({});
-        await gw(stripe).createCheckoutSession('u', 'a@b.com', 'monthly');
-        await gw(stripe).createCheckoutSession('u', 'a@b.com', 'annual');
-        expect(sessionCreate.mock.calls.map((c) => (c[0].line_items as Array<{ price: string }>)[0]!.price)).toEqual(['price_1', 'price_annual']);
-      });
-      it('the health view: each plan with what Stripe holds and what it must be', async () => {
-        const { stripe } = withPrices({ price_annual: { recurring: { interval: 'year', interval_count: 1 }, unit_amount: 299000, currency: 'aed', livemode: true } });
-        const checks = await gw(stripe).verifyPlanPrices();
-        expect(checks.find((c) => c.plan === 'monthly')).toEqual({
-          plan: 'monthly', priceId: 'price_1', expected: 'month', interval: 'month', intervalCount: 1, currency: 'usd', unitAmount: 6900,
-          expectedCurrency: 'usd', expectedUnitAmount: 6900, livemode: false, ok: true,
-        });
-        expect(checks.find((c) => c.plan === 'annual')).toEqual({
-          plan: 'annual', priceId: 'price_annual', expected: 'year', interval: 'year', intervalCount: 1, currency: 'aed', unitAmount: 299000,
-          expectedCurrency: 'usd', expectedUnitAmount: 69000, livemode: true, ok: false,
-        });
-      });
-      it('the health view: a price that cannot be read is not ok', async () => {
-        const { stripe } = fakeStripe({ prices: { retrieve: vi.fn(async () => { throw new Error('No such price'); }) } } as unknown as Partial<StripeLike>);
-        const checks = await gw(stripe).verifyPlanPrices();
-        expect(checks.every((c) => c.ok === false && c.error === 'lookup_failed' && c.unitAmount === null && c.currency === null)).toBe(true);
-      });
+        expect((await gw(stripe).verifyPlanPrices()).filter((c) => !c.ok)).toHaveLength(1);
+      }
+    });
+    it('NEGATIVE: a price id that is not set, or cannot be read, refuses the checkout and is named in the health view', async () => {
+      const { stripe, sessionCreate } = withPrices({});
+      const g = new StripeGatewayImpl({ ...opts, planPrices: { monthlyBase: 'price_mb', monthlyUnit: 'price_mu', yearlyBase: 'price_yb' }, stripe });
+      await expect(g.createCheckoutSession('u', 'a@b.com', 'monthly', M)).rejects.toMatchObject({ name: 'PriceIntervalMismatchError' });
+      expect(sessionCreate).not.toHaveBeenCalled();
+      expect((await g.verifyPlanPrices()).find((c) => !c.ok)).toMatchObject({ plan: 'annual', part: 'unit', setting: 'STRIPE_YEARLY_UNIT_PRICE_ID', error: 'missing', ok: false });
+      const none = new StripeGatewayImpl({ ...opts, planPrices: {}, stripe });
+      expect((await none.verifyPlanPrices()).map((c) => [c.setting, c.error])).toEqual([['STRIPE_MONTHLY_BASE_PRICE_ID', 'missing'], ['STRIPE_MONTHLY_UNIT_PRICE_ID', 'missing'], ['STRIPE_YEARLY_BASE_PRICE_ID', 'missing'], ['STRIPE_YEARLY_UNIT_PRICE_ID', 'missing']]);
+      const dead = fakeStripe({ prices: { retrieve: vi.fn(async () => { throw new Error('No such price'); }) } } as unknown as Partial<StripeLike>);
+      const checks = await gw(dead.stripe).verifyPlanPrices();
+      expect(checks.every((c) => c.ok === false && c.error === 'lookup_failed' && c.unitAmount === null && c.currency === null)).toBe(true);
+    });
+    it('the health view: all four, each with what Stripe holds (amount, currency, interval, mode) and what it must be', async () => {
+      const { stripe } = withPrices({ price_yb: { recurring: { interval: 'year', interval_count: 1 }, unit_amount: 69000, currency: 'usd', livemode: true } });
+      const checks = await gw(stripe).verifyPlanPrices();
+      expect(checks.map((c) => [c.plan, c.part, c.priceId, c.currency, c.unitAmount, c.interval, c.intervalCount, c.livemode, c.expectedUnitAmount, c.ok])).toEqual([
+        ['monthly', 'base', 'price_mb', 'usd', 1900, 'month', 1, false, 1900, true],
+        ['monthly', 'unit', 'price_mu', 'usd', 30, 'month', 1, false, 30, true],
+        ['annual', 'base', 'price_yb', 'usd', 69000, 'year', 1, true, 19000, false],
+        ['annual', 'unit', 'price_yu', 'usd', 300, 'year', 1, false, 300, true],
+      ]);
+    });
+  });
+
+  // [P96 · owner, Prompt 91] Changing a plan in Stripe.
+  describe('[P96] changing a plan', () => {
+    function planStripe(over: { pay?: () => Promise<{ status: string | null }>; pm?: string | null } = {}) {
+      const calls: Array<[string, unknown, unknown?]> = [];
+      const sub = { id: 'sub_1', default_payment_method: over.pm === undefined ? 'pm_1' : over.pm, items: { data: [{ id: 'si_base', quantity: 1, price: { id: 'price_mb' } }, { id: 'si_unit', quantity: 50, price: { id: 'price_mu' } }] } };
+      const base = fakeStripe();
+      const stripe = {
+        ...base.stripe,
+        subscriptions: { retrieve: async () => sub, update: async (id: string, p: unknown) => { calls.push(['subscriptions.update', id, p]); return {}; } },
+        invoiceItems: { create: async (p: unknown) => { calls.push(['invoiceItems.create', p]); return { id: 'ii_1' }; } },
+        invoices: {
+          create: async (p: unknown) => { calls.push(['invoices.create', p]); return { id: 'in_1' }; },
+          finalizeInvoice: async (id: string) => { calls.push(['invoices.finalize', id]); return { id }; },
+          pay: async (id: string, p: unknown) => { calls.push(['invoices.pay', id, p]); return (over.pay ?? (async () => ({ status: 'paid' })))(); },
+          voidInvoice: async (id: string) => { calls.push(['invoices.void', id]); return {}; },
+          del: async (id: string) => { calls.push(['invoices.del', id]); return {}; },
+        },
+        subscriptionSchedules: {
+          create: async (p: unknown) => { calls.push(['schedules.create', p]); return { id: 'sub_sched_1', phases: [{ start_date: 1000, end_date: 2000, items: [{ price: 'price_mb', quantity: 1 }, { price: 'price_mu', quantity: 50 }] }] }; },
+          update: async (id: string, p: unknown) => { calls.push(['schedules.update', id, p]); return {}; },
+          release: async (id: string) => { calls.push(['schedules.release', id]); return {}; },
+        },
+      } as unknown as StripeLike;
+      return { g: new StripeGatewayImpl({ ...opts, stripe }), calls };
+    }
+    const change = { userId: 'u', toMessages: 10_000, interval: 'month' as const, start: 'now' as const };
+
+    it('the number billed from the next renewal: the unit item quantity, with no proration (no charge now, the renewal date unmoved)', async () => {
+      const { g, calls } = planStripe();
+      await g.setPlanQuantity('sub_1', 'monthly', 10_000);
+      expect(calls).toEqual([['subscriptions.update', 'sub_1', { items: [{ id: 'si_unit', quantity: 100 }], proration_behavior: 'none' }]]);
+    });
+    it('a raise is charged as one invoice of exactly the amount, paid with the subscription card, tagged so it is never taken for a renewal', async () => {
+      const { g, calls } = planStripe();
+      const r = await g.chargePlanChange({ customerId: 'cus_1', subscriptionId: 'sub_1', amountCents: 1500, description: 'Tovira: 10,000 messages a month (was 5,000)', change });
+      expect(r).toEqual({ status: 'paid', invoiceId: 'in_1' });
+      expect(calls.map((c) => c[0])).toEqual(['invoices.create', 'invoiceItems.create', 'invoices.finalize', 'invoices.pay']);
+      expect(calls[0]![1]).toMatchObject({ customer: 'cus_1', currency: 'usd', auto_advance: false, pending_invoice_items_behavior: 'exclude', metadata: { tovira_plan_change: '1', tovira_user_id: 'u', to_messages: '10000', plan_interval: 'month', start: 'now' } });
+      expect((calls[0]![1] as Record<string, unknown>).subscription).toBeUndefined();
+      expect(calls[1]![1]).toMatchObject({ customer: 'cus_1', invoice: 'in_1', amount: 1500, currency: 'usd' });
+      expect(calls[3]).toEqual(['invoices.pay', 'in_1', { payment_method: 'pm_1', off_session: true }]);
+    });
+    it('NEGATIVE: a declined card, or one that needs the bank, is "failed": the invoice is voided and the subscription is not touched', async () => {
+      for (const [err, reason] of [[Object.assign(new Error('declined'), { type: 'StripeCardError', code: 'card_declined' }), 'declined'], [Object.assign(new Error('3ds'), { type: 'StripeCardError', code: 'authentication_required' }), 'authentication_required']] as const) {
+        const { g, calls } = planStripe({ pay: async () => { throw err; } });
+        expect(await g.chargePlanChange({ customerId: 'cus_1', subscriptionId: 'sub_1', amountCents: 1500, description: 'x', change })).toEqual({ status: 'failed', reason });
+        expect(calls.at(-1)).toEqual(['invoices.void', 'in_1']);
+        expect(calls.some((c) => c[0] === 'subscriptions.update')).toBe(false);
+      }
+      const open = planStripe({ pay: async () => ({ status: 'open' }) });
+      expect(await open.g.chargePlanChange({ customerId: 'cus_1', subscriptionId: 'sub_1', amountCents: 1500, description: 'x', change })).toEqual({ status: 'failed', reason: 'declined' });
+      expect(open.calls.at(-1)).toEqual(['invoices.void', 'in_1']);
+    });
+    it('NEGATIVE: no card on the subscription: nothing is created; a zero or fractional amount is never charged', async () => {
+      const { g, calls } = planStripe({ pm: null });
+      expect(await g.chargePlanChange({ customerId: 'cus_1', subscriptionId: 'sub_1', amountCents: 1500, description: 'x', change })).toEqual({ status: 'failed', reason: 'no_card' });
+      expect(calls).toEqual([]);
+      for (const bad of [0, -5, 12.5]) await expect(planStripe().g.chargePlanChange({ customerId: 'cus_1', subscriptionId: 'sub_1', amountCents: bad, description: 'x', change })).rejects.toThrow();
+    });
+    it('monthly to yearly: a schedule keeps this month as it is, then starts the yearly prices at its end; nothing is prorated', async () => {
+      const { g, calls } = planStripe();
+      expect(await g.scheduleSwitchToYearly('sub_1', 5000)).toEqual({ scheduleId: 'sub_sched_1', effectiveAt: 2_000_000 });
+      expect(calls[0]).toEqual(['schedules.create', { from_subscription: 'sub_1' }]);
+      expect(calls[1]).toEqual(['schedules.update', 'sub_sched_1', {
+        end_behavior: 'release', proration_behavior: 'none',
+        phases: [
+          { start_date: 1000, end_date: 2000, proration_behavior: 'none', items: [{ price: 'price_mb', quantity: 1 }, { price: 'price_mu', quantity: 50 }] },
+          { start_date: 2000, proration_behavior: 'none', items: [{ price: 'price_yb', quantity: 1 }, { price: 'price_yu', quantity: 50 }] },
+        ],
+      }]);
+      await g.releaseSchedule('sub_sched_1');
+      expect(calls.at(-1)).toEqual(['schedules.release', 'sub_sched_1']);
+    });
+    it('a plan-raise invoice event carries its tag; a renewal invoice carries none', () => {
+      const ev = (metadata: Record<string, string>) => new StripeGatewayImpl({ ...opts, stripe: { webhooks: { constructEvent: () => ({ id: 'evt_1', type: 'invoice.paid', data: { object: { id: 'in_1', customer: 'cus_1', total: 1500, currency: 'usd', metadata } } }) } } as unknown as StripeLike }).constructEvent('{}', 'sig');
+      expect(ev({ tovira_plan_change: '1', tovira_user_id: 'u', to_messages: '10000', plan_interval: 'year', start: 'next', effective_at: '5000' })!.planChange).toEqual({ userId: 'u', toMessages: 10_000, interval: 'year', start: 'next', effectiveAt: 5000 });
+      expect(ev({})!.planChange).toBeUndefined();
+      expect(ev({ tovira_plan_change: '1', tovira_user_id: 'u', to_messages: 'lots', plan_interval: 'year' })!.planChange).toBeUndefined();
     });
   });
 });
@@ -341,7 +397,7 @@ describe('StripeGatewayImpl', () => {
  * (The fake key below is a test key on purpose — the mode mismatch comes from Stripe's error, not the key string.)
  */
 describe('[P29] a test-mode customer id in live mode', () => {
-  const opts = { secretKey: 'sk_test_x', webhookSecret: 'whsec_x', priceId: 'price_1', successUrl: 'http://s', cancelUrl: 'http://c' };
+  const opts = { secretKey: 'sk_test_x', webhookSecret: 'whsec_x', planPrices: { monthlyBase: 'price_mb', monthlyUnit: 'price_mu', yearlyBase: 'price_yb', yearlyUnit: 'price_yu' }, successUrl: 'http://s', cancelUrl: 'http://c' };
   const noSuchCustomer = () => Object.assign(new Error("No such customer: 'cus_TEST1'; a similar object exists in test mode, but a live mode key was used to make this request."), { type: 'StripeInvalidRequestError', code: 'resource_missing', param: 'customer', statusCode: 400 });
   function modeMismatch(over: { sessionCreate?: (p: Record<string, unknown>) => Promise<unknown>; portalCreate?: (p: Record<string, unknown>) => Promise<unknown>; customerUpdate?: () => Promise<unknown> } = {}) {
     const customerCreate = vi.fn(async (_p: Record<string, unknown>) => ({ id: 'cus_LIVE1' }));
@@ -365,7 +421,7 @@ describe('[P29] a test-mode customer id in live mode', () => {
 
   it('checkout: creates a fresh customer (name + user-id metadata), retries once, returns the new id', async () => {
     const { g, customerCreate, sessionCreate } = modeMismatch();
-    const out = await g.createCheckoutSession('user-1', 'a@b.com', 'monthly', { existingCustomerId: 'cus_TEST1', name: 'Ahmed Kareem' });
+    const out = await g.createCheckoutSession('user-1', 'a@b.com', 'monthly', M, { existingCustomerId: 'cus_TEST1', name: 'Ahmed Kareem' });
     expect(out.customerId).toBe('cus_LIVE1');
     expect(out.url).toBe('https://checkout.stripe.com/live');
     expect(customerCreate).toHaveBeenCalledTimes(1);
@@ -397,7 +453,7 @@ describe('[P29] a test-mode customer id in live mode', () => {
     const otherMissing = Object.assign(new Error("No such price: 'price_1'"), { type: 'StripeInvalidRequestError', code: 'resource_missing', param: 'line_items[0][price]' });
     for (const err of [limited, otherMissing]) {
       const { g, customerCreate } = modeMismatch({ sessionCreate: async () => { throw err; } });
-      await expect(g.createCheckoutSession('user-1', 'a@b.com', 'monthly', { existingCustomerId: 'cus_TEST1' })).rejects.toBe(err);
+      await expect(g.createCheckoutSession('user-1', 'a@b.com', 'monthly', M, { existingCustomerId: 'cus_TEST1' })).rejects.toBe(err);
       expect(customerCreate).not.toHaveBeenCalled();
     }
     const { g } = modeMismatch({ customerUpdate: async () => { throw limited; } });
@@ -406,7 +462,7 @@ describe('[P29] a test-mode customer id in live mode', () => {
 
   it('NEGATIVE: retries ONCE — if the fresh customer is also refused, the error surfaces (no loop)', async () => {
     const { g, customerCreate, sessionCreate } = modeMismatch({ sessionCreate: async () => { throw noSuchCustomer(); } });
-    await expect(g.createCheckoutSession('user-1', 'a@b.com', 'monthly', { existingCustomerId: 'cus_TEST1' })).rejects.toThrow(/No such customer/);
+    await expect(g.createCheckoutSession('user-1', 'a@b.com', 'monthly', M, { existingCustomerId: 'cus_TEST1' })).rejects.toThrow(/No such customer/);
     expect(customerCreate).toHaveBeenCalledTimes(1);
     expect(sessionCreate).toHaveBeenCalledTimes(2);
   });
@@ -423,9 +479,9 @@ describe('[P32] checkout sends no tax parameters while the VAT switch is off', (
       prices: { retrieve: async (id: string) => usdPrice(id) },
       webhooks: { constructEvent: () => ({}) },
     } as unknown as StripeLike;
-    const g = new StripeGatewayImpl({ secretKey: 'sk_test_x', webhookSecret: 'whsec_x', priceId: 'price_1', annualPriceId: 'price_annual', successUrl: 'http://s', cancelUrl: 'http://c', stripe });
-    await g.createCheckoutSession('u', 'a@b.com', 'monthly', { collectTaxId: false });
-    await g.createCheckoutSession('u', 'a@b.com', 'annual', { collectTaxId: false });
+    const g = new StripeGatewayImpl({ secretKey: 'sk_test_x', webhookSecret: 'whsec_x', planPrices: { monthlyBase: 'price_mb', monthlyUnit: 'price_mu', yearlyBase: 'price_yb', yearlyUnit: 'price_yu' }, successUrl: 'http://s', cancelUrl: 'http://c', stripe });
+    await g.createCheckoutSession('u', 'a@b.com', 'monthly', M, { collectTaxId: false });
+    await g.createCheckoutSession('u', 'a@b.com', 'annual', M, { collectTaxId: false });
     await g.createTopUpCheckout('u', 'a@b.com', 'topup_15', 50);
     expect(calls).toHaveLength(3);
     for (const p of calls) expect(JSON.stringify(p)).not.toMatch(/automatic_tax|tax_rates|tax_id_collection|tax_behavior/);

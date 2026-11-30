@@ -214,6 +214,19 @@ export class PgAiAllowanceRepository implements AiAllowanceRepository {
     }
   }
 
+  async setPlanAllowance(userId: string, periodKey: string, allowanceAed: number, messagesAllowance: number): Promise<AiMonth | null> {
+    return withTenant(this.appPool, userId, async (c) => {
+      const { rows } = await c.query(
+        `UPDATE ai_usage_month SET
+           display_exhausted = CASE WHEN $4 > messages_allowance OR $3 > allowance_aed THEN false ELSE display_exhausted END,
+           allowance_aed = $3, messages_allowance = $4, updated_at = now()
+         WHERE user_id = $1 AND period_key = $2 RETURNING ${MONTH_COLS}`,
+        [userId, periodKey, allowanceAed, Math.floor(messagesAllowance)],
+      );
+      return rows[0] ? toMonth(rows[0] as unknown as MonthRow) : null;
+    });
+  }
+
   async topUp(userId: string, periodKey: string, addedAed: number, addedMessages = 0): Promise<void> {
     await withTenant(this.appPool, userId, async (c) => {
       await c.query(

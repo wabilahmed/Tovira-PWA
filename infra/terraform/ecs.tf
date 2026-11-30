@@ -84,6 +84,13 @@ resource "aws_ecs_task_definition" "api" {
       # assertDeployReady() on boot.
       { name = "ANTHROPIC_API_KEY", valueFrom = "${aws_secretsmanager_secret.app.arn}:ANTHROPIC_API_KEY::" },
       { name = "STRIPE_ANNUAL_PRICE_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:STRIPE_ANNUAL_PRICE_ID::" },
+      # [P96 · owner, Prompt 91] "Choose your messages": the base and the unit price, monthly and yearly. The owner put
+      # the four ids in the secret on 30 Nov; a key that is missing there stops the task from starting, so run the
+      # plan first. STRIPE_PRICE_ID and STRIPE_ANNUAL_PRICE_ID above are no longer read by the app.
+      { name = "STRIPE_MONTHLY_BASE_PRICE_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:STRIPE_MONTHLY_BASE_PRICE_ID::" },
+      { name = "STRIPE_MONTHLY_UNIT_PRICE_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:STRIPE_MONTHLY_UNIT_PRICE_ID::" },
+      { name = "STRIPE_YEARLY_BASE_PRICE_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:STRIPE_YEARLY_BASE_PRICE_ID::" },
+      { name = "STRIPE_YEARLY_UNIT_PRICE_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:STRIPE_YEARLY_UNIT_PRICE_ID::" },
       { name = "APP_BASE_URL", valueFrom = "${aws_secretsmanager_secret.app.arn}:APP_BASE_URL::" },
       { name = "EMAIL_SENDER", valueFrom = "${aws_secretsmanager_secret.app.arn}:EMAIL_SENDER::" },
       { name = "EMAIL_FROM", valueFrom = "${aws_secretsmanager_secret.app.arn}:EMAIL_FROM::" },

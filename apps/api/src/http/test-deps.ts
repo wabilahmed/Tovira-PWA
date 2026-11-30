@@ -265,7 +265,7 @@ export function buildInMemoryDeps(
   // [P24-2] delivered promises → To Confirm suggestions (never auto-done), same as index.ts.
   const keptSuggestionRepo = new InMemoryKeptSuggestionRepository();
   // [P47] a restricted person's promise never surfaces as a suggestion: promises are read through the restriction
-  const keptSuggestions = new KeptSuggestionService({ suggestions: keptSuggestionRepo, facts: restrictingFacts(facts, restriction, notes, clients), clients });
+  const keptSuggestions = new KeptSuggestionService({ suggestions: keptSuggestionRepo, facts: restrictingFacts(facts, restriction, notes, clients), clients, restriction, notes });
   // [P50-2] "same person?" questions, as in index.ts
   const personLinks = new InMemoryPersonLinkRepository();
   const samePerson = new SamePersonService({ links: personLinks, clients, notes, aliases: contactAliases, restriction });
@@ -340,6 +340,8 @@ export function buildInMemoryDeps(
     messagesAllowance: MONTHLY_MESSAGES,
     trialAllowanceAed: 30, // [P84-5] mirrors prod: a trial has 5,000 messages and an AED 30 gate
     trialMessagesAllowance: TRIAL_MESSAGES,
+    // [P96] mirrors index.ts: the rep's chosen plan and its AED gate (AED 6 per 1,000 messages)
+    planFor: async (uid) => { const e = await billing.entitlement(uid, Date.now()); return e.planMessages != null ? { messages: e.planMessages, aed: (e.planMessages * DEFAULT_MONTHLY_AI_ALLOWANCE_AED) / MONTHLY_MESSAGES } : null; },
     billingWindowFor: (uid) => billing.entitlement(uid, Date.now()).then((e) => ({ status: e.status, trialEndsAt: e.trialEndsAt, renewsAt: e.renewsAt, periodStart: e.periodStart })),
   });
   // [USAGE-ALLOWANCE · D12] credit a confirmed top-up to the rep's current window (mirrors index.ts).

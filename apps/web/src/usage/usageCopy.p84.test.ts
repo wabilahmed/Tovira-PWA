@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { resetDay, usedLine, warnMessage, runOutLine, exhaustedMessage } from './usageCopy.js';
+import { resetDay, usedLine, refillLine, warnMessage, runOutLine, exhaustedMessage } from './usageCopy.js';
 
 /**
  * [P84-5 / P84-8 · owner, 22 Nov] "Resets <date>" is the rep's own day (their time zone), and a trial reads in trial
@@ -14,9 +14,14 @@ describe('[P84-8] the reset day in the rep\'s own time zone', () => {
     expect(resetDay(RESET, 'America/New_York')).toBe('30 Nov');
     expect(resetDay(RESET, 'Asia/Dubai')).toBe('1 Dec');
   });
-  it('the run-out line and the meter line use it', () => {
+  // [P96 · owner, Prompt 91, 30 Nov] moved: the meter line is "7,660 of 10,000 plan messages left this month" and the day
+  // is on the refill line under it, in the rep's own time zone (it used to expect the meter line '2,340 of 10,000
+  // messages read this month · resets 30 Nov').
+  it('the run-out line and the meter\'s refill line use it', () => {
     expect(runOutLine({ ...sub, timeZone: 'America/New_York' })).toBe("You've read your 10,000 messages this month. Resets 30 Nov.");
-    expect(usedLine({ ...sub, messagesUsed: 2340, timeZone: 'America/New_York' })).toBe('2,340 of 10,000 messages read this month · resets 30 Nov');
+    expect(usedLine({ ...sub, messagesUsed: 2340, timeZone: 'America/New_York' })).toBe('7,660 of 10,000 plan messages left this month');
+    expect(refillLine({ ...sub, timeZone: 'America/New_York' })).toBe('Plan messages refill on 30 Nov. Unused ones do not carry over.');
+    expect(refillLine({ ...sub, timeZone: 'Asia/Dubai' })).toBe('Plan messages refill on 1 Dec. Unused ones do not carry over.');
   });
   it('NEGATIVE: no time zone known: the UTC day, as before', () => {
     expect(resetDay(RESET, null)).toBe('1 Dec');

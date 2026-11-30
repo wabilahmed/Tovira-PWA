@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { AllowanceStatus } from './allowanceClient.js';
 import type { CheckoutResult } from './allowanceClient.js';
-import { exhaustedAction, exhaustedMessage, warnMessage, extraLine, usedLine, addedLine, fractionRead } from './usageCopy.js';
+import { exhaustedAction, exhaustedMessage, warnMessage, extraLine, usedLine, addedLine, fractionRead, refillLine } from './usageCopy.js';
 import { PurchaseMessages } from './PurchaseMessages.js';
 import { SubscribeNow } from '../billing/SubscribeUpsell.js';
 import type { Plan } from '../billing/plans.js';
@@ -143,6 +143,7 @@ export function UsageMeter({
         ? <p data-testid="usage-updating" role="status">Updating your balance…</p>
         : <p data-testid="usage-used" className={s.exhausted ? 'ui-danger' : undefined}>{usedLine(s)}</p>}
       {!updating && s.packMessagesLeft > 0 && <p data-testid="usage-extra" className="tov-muted">{extraLine(s.packMessagesLeft)}</p>}
+      {!updating && !(s.trial ?? s.subscription === 'trialing') && <p data-testid="usage-refill" className="tov-muted">{refillLine(s)}</p>}
       {!updating && s.lastTopupMessages != null && <p data-testid="usage-added" className="tov-muted">{addedLine(s.lastTopupMessages)}</p>}
 
       {!updating && s.exhausted && (

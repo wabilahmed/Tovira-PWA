@@ -60,6 +60,36 @@ export function allowanceWindow(w: AllowanceWindowInput, nowMs: number): Allowan
   return { key: `${prefix}:${MONTH_KEY(y, m0)}`, startMs, endMs, anchorDay };
 }
 
+/** [P96 · owner, Prompt 91] A rep's chosen plan as the allowance sees it: its messages a month and its AED gate (AED 6
+ *  per 1,000 messages). */
+export interface PlanAllowance { messages: number; aed: number }
+
+/**
+ * [P96] Open (or read) a window with the right figures. A trial window has the trial's; any other has the rep's chosen
+ * plan when there is one (`planFor`), else the default. A window that is already open is brought to the chosen plan
+ * if it differs (a raise with "Start now"; a subscription whose first read came before its plan was stored): the set
+ * is absolute, so it is safe to repeat. A change set for later is not the plan yet, so the month keeps its number.
+ */
+export async function openAllowanceWindow(
+  repo: {
+    ensureMonth(userId: string, periodKey: string, periodStartMs: number, allowanceAed: number, messagesAllowance?: number): Promise<{ allowanceAed: number; messagesAllowance: number }>;
+    setPlanAllowance(userId: string, periodKey: string, allowanceAed: number, messagesAllowance: number): Promise<unknown>;
+  },
+  userId: string,
+  w: { key: string; startMs: number },
+  defaults: { aed: number; messages?: number },
+  trial: { aed?: number; messages?: number } | undefined,
+  planFor?: (userId: string) => Promise<PlanAllowance | null>,
+): Promise<void> {
+  const isTrial = w.key.startsWith('trial:');
+  const plan = !isTrial && planFor ? await planFor(userId) : null;
+  const a = plan ? { aed: plan.aed, messages: plan.messages } : windowAllowance(w.key, defaults, trial);
+  const row = await repo.ensureMonth(userId, w.key, w.startMs, a.aed, a.messages);
+  if (plan && (row.messagesAllowance !== plan.messages || Math.abs(row.allowanceAed - plan.aed) > 1e-9)) {
+    await repo.setPlanAllowance(userId, w.key, plan.aed, plan.messages);
+  }
+}
+
 /** [P84-5] The allowance a window opens with: a trial window (one per trial, keyed 'trial:…') has the trial's AED gate and
  *  messages; any other window has the plan's. */
 export function windowAllowance(key: string, plan: { aed: number; messages?: number }, trial?: { aed?: number; messages?: number }): { aed: number; messages: number | undefined } {

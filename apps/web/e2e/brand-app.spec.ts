@@ -183,7 +183,12 @@ test('receipts: every source message is a plain grey bubble until the rep taps o
   expect(await page.locator('.tov-marker--message').count()).toBeLessThanOrEqual(2);
   // [P95] one legend per group; "Where this came from" (a yellow dot, ink outline) only in the group that holds the mark
   expect(await page.locator('.tov-legend').count()).toBe(n);
-  expect(await page.locator('.tov-thread').evaluateAll((ts) => ts.map((t) => [...t.querySelectorAll('.tov-legend__item')].map((i) => i.textContent).join(' / ')))).toEqual(Array.from({ length: n }, (_, i) => (i === 2 ? 'Client / You / Where this came from' : 'Client / You')));
+  // (owner, Prompt 91, 30 Nov: the legend shows only the kinds present) each legend names the kinds its own bubbles
+  // hold, "Client" before "You"; the pin was 'Client / You' on every group. Pin moved.
+  const kinds = await page.locator('.tov-thread').evaluateAll((ts) => ts.map((t) => { const mine = [...t.querySelectorAll('.tov-bubble')].map((b) => b.getAttribute('data-mine') === 'true'); return [mine.includes(false) ? 'Client' : '', mine.includes(true) ? 'You' : ''].filter(Boolean).join(' / '); }));
+  expect(kinds.every((k) => k !== ''), 'every group holds a bubble').toBe(true);
+  expect(await page.locator('.tov-thread').evaluateAll((ts) => ts.map((t) => [...t.querySelectorAll('.tov-legend__item')].map((i) => i.textContent).join(' / ')))).toEqual(kinds.map((k, i) => (i === 2 ? `${k} / Where this came from` : k)));
+  expect(kinds[2], 'the marked group is a client message').toMatch(/^Client/);
   expect(await page.locator('.tov-legend__dot--marked').evaluate((e) => { const s = getComputedStyle(e); return `${s.backgroundColor} ${s.borderTopWidth} ${s.borderTopColor} ${e.getBoundingClientRect().width}`; })).toMatch(/^rgb\(255, 228, 92\) 1(\.5)?px rgb\(10, 10, 10\) 12$/); // 1.5px, drawn as 1px on a 1x screen
   expect((await audit(page)).bubbles).toEqual([]);
 });

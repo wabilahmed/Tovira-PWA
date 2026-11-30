@@ -28,10 +28,6 @@ const ALLOWED: Record<string, string> = {
   'services/import/bulk-import-service.ts#importConfirmed': 'one read per chat in the batch the rep just imported, once when the batch finishes',
   'http/bulk-import-routes.ts#handleBulkImportRoute': 'only when a batch has gone stale (a crashed worker): heals each unfinished chat once',
   'http/admin-free-access-routes.ts#adminFreeAccessRoute': 'operator page: one row per free-access grant (a handful)',
-  // Held, not bounded: these two sit in the extraction gate's import graph, and the owner asked that this change spend
-  // no AI money (24 Nov). Rewrite them with listForClients alongside the next change that runs the gate anyway.
-  'services/extraction/extraction-service.ts#detectAndStoreMisfile': 'HELD (gate graph): one notes read per other client after each extraction',
-  'services/recall/structured-recall.ts#forUser': 'HELD (gate graph): one notes read per in-scope client per structured recall',
   'services/media/audio-retention-service.ts#sweep': 'nightly retention: per rep, then one update per expired recording',
 };
 

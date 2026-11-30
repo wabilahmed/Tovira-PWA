@@ -14,8 +14,18 @@ import type { InvoiceTaxRepository } from '../../ports/invoice-tax-repository.js
 import type { VatPolicy } from './vat.js';
 import { normalizeTrialEmailKey } from './trial-email-key.js';
 import { allowanceWindow } from '../spend/ai-period.js';
+import type { PlanChangeTag, PlanInterval, SubscriptionRecord } from '../../ports/billing.js';
+import { currentPlan, pendingStarted, planOf, quotePlanChange, type PendingPlan, type PlanQuote, type PlanRefusal } from './plan-change.js';
+import { formatUsd, planMessagesCheck } from './prices.js';
 
 const DAY_MS = 24 * 60 * 60 * 1000;
+/** [P96] No change pending, no switch scheduled. */
+const CLEAR_PENDING = { pendingPlanMessages: null, pendingPlanInterval: null, pendingEffectiveAt: null, planScheduleId: null } as const;
+
+/** [P96] Thrown when an account that already has a subscription asks for a new checkout. */
+export class AlreadySubscribedError extends Error {
+  constructor() { super('This account already has a subscription. Change the plan instead.'); this.name = 'AlreadySubscribedError'; }
+}
 
 /**
  * Lifecycle-email hook the webhook fires (payment failed / subscription
@@ -52,7 +62,24 @@ export interface Entitlement {
   /** [P72-2] Set only while the account has free access from Admin (no Stripe subscription behind it): the
    *  Subscription page says "Free access from Tovira" and offers no renewal date, Manage or Subscribe. */
   freeAccess?: true;
+  /** [P96 · owner, Prompt 91] "Choose your messages": the messages a month this subscription has now and how it is
+   *  billed; null when it has no chosen number (a trial, free access, a subscription from before the change). */
+  planMessages?: number | null;
+  planInterval?: PlanInterval | null;
+  /** [P96] A change that has been set and has not started yet (a lower number, "Start next month", a switch to yearly). */
+  pendingPlan?: PendingPlan | null;
 }
+
+/** [P96] What changing a plan answered. 'changed' = done (and what was charged); 'none' = already on that plan. */
+export type PlanChangeResult =
+  | { status: 'changed'; quote: PlanQuote; chargedCents: number }
+  | { status: 'none' }
+  | { status: 'refused'; error: string; message: string }
+  | { status: 'charge_failed'; message: string }
+  | { status: 'in_progress'; message: string };
+
+/** How long a plan-change lock is honoured: a request that died holding it frees the account after this. */
+const PLAN_CHANGE_LOCK_MS = 2 * 60 * 1000;
 
 /**
  * Free trial + subscription state (P5-1/P5-2). Webhooks are the ONLY thing that
@@ -187,7 +214,8 @@ export class BillingService {
     }
     const renewsAt = s.currentPeriodEnd;
     const periodStart = s.currentPeriodStart;
-    const base = { trialEndsAt: s.trialEndsAt, renewsAt, periodStart, billingState: s.billingState, hostedInvoiceUrl: s.hostedInvoiceUrl };
+    const plan = currentPlan(s, nowMs); // [P96] the chosen number (a change that has started counts) and any change to come
+    const base = { trialEndsAt: s.trialEndsAt, renewsAt, periodStart, billingState: s.billingState, hostedInvoiceUrl: s.hostedInvoiceUrl, planMessages: plan?.messages ?? null, planInterval: plan?.interval ?? null, pendingPlan: plan?.pending ?? null };
     if (s.status === 'active') {
       // [BILLING-DUNNING] A paid account in the failed-payment lifecycle. payment_failed stays ENTITLED —
       // only the AI (model) paths are paused, by the server chokepoint, not here (ruling 4). suspended/
@@ -206,13 +234,17 @@ export class BillingService {
     return this.stripe.verifyPlanPrices();
   }
 
-  async checkout(userId: string, email: string, plan: Plan = 'monthly', details: CustomerDetails = {}): Promise<{ url: string }> {
+  async checkout(userId: string, email: string, plan: Plan, messages: number, details: CustomerDetails = {}): Promise<{ url: string }> {
+    // [P96 · owner, Prompt 91] An account with a live subscription changes its plan (changePlan); a second checkout
+    // would start a second subscription and charge twice.
+    const held = await this.subs.get(userId);
+    if (held && held.status === 'active' && held.stripeSubscriptionId && held.billingState !== 'ended') throw new AlreadySubscribedError();
     // Reuse an existing customer (a returning subscriber) so we don't orphan its metadata/history.
     const existingCustomerId = (await this.subs.get(userId))?.stripeCustomerId ?? undefined;
     // [VAT-INVOICE] collect the customer's tax id (TRN) ONLY when VAT is on — deliberately off until
     // registration, so we never ask for a TRN we can't put on a (non-existent) tax invoice.
     const collectTaxId = this.vat?.registered === true;
-    const session = await this.stripe.createCheckoutSession(userId, email, plan, { ...details, existingCustomerId, collectTaxId });
+    const session = await this.stripe.createCheckoutSession(userId, email, plan, messages, { ...details, existingCustomerId, collectTaxId });
     // Persist the customer id + name now (before the webhook lands) so a Settings change can sync.
     await this.subs.update(userId, {
       ...(session.customerId ? { stripeCustomerId: session.customerId } : {}),
@@ -246,6 +278,8 @@ export class BillingService {
           billingState: 'active',
           ...(info.customerId ? { stripeCustomerId: info.customerId } : {}),
           ...(info.subscriptionId ? { stripeSubscriptionId: info.subscriptionId } : {}),
+          // [P96] the plan that was paid for (the session's own metadata), so the first month opens with its number
+          ...(info.planMessages !== undefined && info.planInterval ? { planMessages: info.planMessages, planInterval: info.planInterval, ...CLEAR_PENDING } : {}),
         });
       }
     }
@@ -325,6 +359,113 @@ export class BillingService {
     return { currentPeriodStart: p.start, currentPeriodEnd: p.end };
   }
 
+  // ───────────────────────── [P96 · owner, Prompt 91] choose your messages ─────────────────────────
+
+  /** A pending change whose month has begun becomes the plan (durably), and the schedule behind a switch that has
+   *  happened is let go, so the subscription is an ordinary yearly one from then on. Safe to call at any time. */
+  private async promotePending(userId: string): Promise<SubscriptionRecord | null> {
+    const s = await this.subs.get(userId);
+    if (!s || !pendingStarted(s, this.now())) return s;
+    const scheduleId = s.planScheduleId ?? null;
+    await this.subs.update(userId, { planMessages: s.pendingPlanMessages!, planInterval: s.pendingPlanInterval ?? s.planInterval ?? null, ...CLEAR_PENDING });
+    if (scheduleId) await this.stripe.releaseSchedule(scheduleId).catch((err: unknown) => console.warn(`[billing][P96] schedule ${scheduleId} not released: ${err instanceof Error ? err.message : String(err)}`));
+    return this.subs.get(userId);
+  }
+
+  /** May this account change its plan, and from what? Refused (with a plain reason) for anything but a healthy
+   *  subscription that has a chosen number. */
+  private async changeable(userId: string): Promise<{ ok: true; s: SubscriptionRecord; plan: NonNullable<ReturnType<typeof currentPlan>> } | PlanRefusal> {
+    const s = await this.promotePending(userId);
+    if (!s || s.status !== 'active' || !s.stripeSubscriptionId || !s.stripeCustomerId) return { ok: false, error: 'no_subscription', message: 'Subscribe first, then you can change your plan.' };
+    if (s.billingState !== 'active') return { ok: false, error: 'payment_due', message: 'Your last payment failed. Update your card first, then you can change your plan.' };
+    const plan = currentPlan(s, this.now());
+    if (!plan) return { ok: false, error: 'legacy_plan', message: 'Your plan is from before our new prices. Write to hello@tovira.io and we will move you to a plan with your own number of messages.' };
+    if (s.currentPeriodStart == null || s.currentPeriodEnd == null) return { ok: false, error: 'period_unknown', message: 'We are still confirming your subscription. Please try again in a minute.' };
+    return { ok: true, s, plan };
+  }
+
+  /** What a change would do, before the rep confirms: the same numbers changePlan charges and stores. */
+  async quotePlan(userId: string, to: { messages: number; interval: PlanInterval }, startNow: boolean): Promise<PlanQuote | PlanRefusal> {
+    const c = await this.changeable(userId);
+    if (!c.ok) return c;
+    if (c.s.planScheduleId && !(to.interval === 'month' && to.messages === c.plan.messages)) {
+      return { ok: false, error: 'switch_pending', message: 'You are switching to a yearly plan at the end of this month. You can change your number after that, or keep your monthly plan instead.' };
+    }
+    return quotePlanChange({ current: c.plan, hasPending: c.plan.pending !== null, periodStart: c.s.currentPeriodStart!, periodEnd: c.s.currentPeriodEnd!, nowMs: this.now(), to, startNow });
+  }
+
+  /**
+   * Change the plan. `expectChargeCents` is the amount the confirm button named: if the server's amount differs (the
+   * month turned over meanwhile), nothing is charged and the rep is asked to look again. One change at a time per
+   * account (a second tap is turned away while the first is in flight, and finds nothing left to do afterwards).
+   * A payment that fails changes nothing.
+   */
+  async changePlan(userId: string, to: { messages: number; interval: PlanInterval }, startNow: boolean, expectChargeCents: number): Promise<PlanChangeResult> {
+    const first = await this.quotePlan(userId, to, startNow);
+    if (!first.ok) return { status: 'refused', error: first.error, message: first.message };
+    if (first.kind === 'none') return { status: 'none' };
+    const now = this.now();
+    if (!(await this.subs.beginPlanChange(userId, now, now - PLAN_CHANGE_LOCK_MS))) return { status: 'in_progress', message: 'Your plan change is already being made. Please wait a moment.' };
+    try {
+      // Quoted again now that this request holds the lock: a second tap that waited behind the first finds the plan
+      // already changed (nothing left to do) and can never charge on a stale quote.
+      const q = await this.quotePlan(userId, to, startNow);
+      if (!q.ok) return { status: 'refused', error: q.error, message: q.message };
+      if (q.kind === 'none') return { status: 'none' };
+      if (q.chargeNowCents !== expectChargeCents) return { status: 'refused', error: 'quote_changed', message: 'The amount has changed since you opened this screen. Please check it and confirm again.' };
+      const s = (await this.subs.get(userId))!;
+      const subscriptionId = s.stripeSubscriptionId!;
+      const plan = planOf(q.interval);
+      if (q.kind === 'switch_to_yearly') {
+        const sched = await this.stripe.scheduleSwitchToYearly(subscriptionId, q.toMessages);
+        await this.subs.update(userId, { pendingPlanMessages: q.toMessages, pendingPlanInterval: 'year', pendingEffectiveAt: sched.effectiveAt || q.messagesFrom!, planScheduleId: sched.scheduleId });
+        return { status: 'changed', quote: q, chargedCents: 0 };
+      }
+      if (q.kind === 'keep') {
+        // back to the plan as it is now: undo a scheduled switch, or put Stripe's next renewal back to this number
+        if (s.planScheduleId) await this.stripe.releaseSchedule(s.planScheduleId);
+        else await this.stripe.setPlanQuantity(subscriptionId, plan, q.toMessages);
+        await this.subs.update(userId, CLEAR_PENDING);
+        return { status: 'changed', quote: q, chargedCents: 0 };
+      }
+      if (q.chargeNowCents > 0) {
+        const change: PlanChangeTag = { userId, toMessages: q.toMessages, interval: q.interval, start: q.kind === 'raise_now' ? 'now' : 'next', ...(q.kind === 'raise_next' && q.messagesFrom ? { effectiveAt: q.messagesFrom } : {}) };
+        const description = `Tovira: ${q.toMessages.toLocaleString('en-US')} messages a month (was ${q.fromMessages.toLocaleString('en-US')})`;
+        const charge = await this.stripe.chargePlanChange({ customerId: s.stripeCustomerId!, subscriptionId, amountCents: q.chargeNowCents, description, change });
+        if (charge.status === 'failed') {
+          const why = charge.reason === 'authentication_required' ? 'Your bank needs to approve this payment and we could not complete it.' : charge.reason === 'no_card' ? 'We could not find a card for your subscription.' : `Your card was declined for ${formatUsd(q.chargeNowCents)}.`;
+          return { status: 'charge_failed', message: `${why} Nothing has changed. You can update your card in Manage subscription and try again${q.interval === 'month' ? ', or choose Start next month' : ''}.` };
+        }
+        await this.applyPaidRaise(charge.invoiceId, change);
+        return { status: 'changed', quote: q, chargedCents: q.chargeNowCents };
+      }
+      // No charge now (a lower number, "Start next month", or a yearly raise in the year's last month): Stripe bills the
+      // new number from the next renewal; the account keeps its current number until the change starts.
+      await this.stripe.setPlanQuantity(subscriptionId, plan, q.toMessages);
+      await this.subs.update(userId, { pendingPlanMessages: q.toMessages, pendingPlanInterval: null, pendingEffectiveAt: q.messagesFrom! });
+      return { status: 'changed', quote: q, chargedCents: 0 };
+    } finally {
+      await this.subs.endPlanChange(userId);
+    }
+  }
+
+  /** Apply a PAID raise, once per invoice: Stripe bills the new number from the next renewal, and the account has it
+   *  now ('now') or from the next monthly refill ('next'). Called by the request that charged it and by the invoice's
+   *  webhook; the writes are absolute (never "add"), so a repeat can never credit twice. */
+  private async applyPaidRaise(invoiceId: string, change: PlanChangeTag): Promise<void> {
+    if (await this.events.seen(`planchange:${invoiceId}`)) return;
+    const s = await this.subs.get(change.userId);
+    if (!s || !s.stripeSubscriptionId) throw new Error(`plan change ${invoiceId}: no subscription for ${change.userId}`);
+    if (!planMessagesCheck(change.toMessages).ok) throw new Error(`plan change ${invoiceId}: ${change.toMessages} is not a plan`);
+    await this.stripe.setPlanQuantity(s.stripeSubscriptionId, planOf(change.interval), change.toMessages);
+    if (change.start === 'next' && change.effectiveAt !== undefined && change.effectiveAt > this.now()) {
+      await this.subs.update(change.userId, { pendingPlanMessages: change.toMessages, pendingPlanInterval: null, pendingEffectiveAt: change.effectiveAt });
+    } else {
+      await this.subs.update(change.userId, { planMessages: change.toMessages, planInterval: change.interval, ...CLEAR_PENDING });
+    }
+    await this.events.record(`planchange:${invoiceId}`);
+  }
+
   /** Process a Stripe webhook. Returns the HTTP status to reply with. */
   async handleWebhook(payload: string, signature: string): Promise<number> {
     const event = this.stripe.constructEvent(payload, signature);
@@ -348,6 +489,27 @@ export class BillingService {
       return 200;
     }
 
+    // [P96 · owner, Prompt 91] The one-off invoice of a plan raise. It is not a renewal: it never moves the billing
+    // period, and its failure never starts the failed-payment clock (the raise simply did not happen). When it is paid
+    // the raise is applied here too, once, in case the request that charged it died before applying it; a failure to
+    // apply throws, so Stripe retries.
+    if (event.planChange) {
+      if ((event.type === 'invoice.paid' || event.type === 'invoice.payment_succeeded') && event.invoiceId) {
+        await this.applyPaidRaise(event.invoiceId, event.planChange);
+        if (!(await this.events.seen(`rev:${event.invoiceId}`))) {
+          await this.events.record(`rev:${event.invoiceId}`);
+          const uid = event.planChange.userId;
+          if (event.invoiceTotalFils !== undefined && event.invoiceCurrency) {
+            await this.recordRevenue(async () => ({
+              stripeId: event.invoiceId!, userId: uid, kind: 'subscription', amountFils: event.invoiceTotalFils!,
+              currency: event.invoiceCurrency!.toLowerCase(), paidAt: event.invoiceIssuedAtMs ?? this.now(), periodKey: await this.revenue!.periodKeyFor(uid),
+            }));
+          }
+        }
+      }
+      return 200;
+    }
+
     // Generic dedupe for subscription/invoice events. (FIX5 note: this path still records-before-process;
     // left as-is because wrapping each subscription write + the event record in one tx is not a contained
     // change — listed in the batch report. Top-ups, where a lost credit = a lost payment, are fixed above.)
@@ -365,6 +527,9 @@ export class BillingService {
         billingState: 'active', // a fresh subscription starts clean (no failed-payment clock)
         stripeCustomerId: event.customerId ?? null,
         stripeSubscriptionId: event.subscriptionId ?? null,
+        // [P96] the plan the checkout was opened for; a new subscription starts with no change pending
+        ...(event.planMessages !== undefined && event.planInterval ? { planMessages: event.planMessages, planInterval: event.planInterval } : {}),
+        ...CLEAR_PENDING,
         // Only stamp the period when Stripe says what it is — never invented (P5-2 / BILLING-PERIOD). [P44-3] It is
         // the subscription's own period. A plan change issues a NEW period; stamping its start rolls the spend-cap
         // bucket forward cleanly (old spend stays in the old bucket, the new period starts at zero).
@@ -396,6 +561,7 @@ export class BillingService {
           endedAt: null,
           ...period, // [P44-3] the subscription's period (a renewal moves it forward exactly one cycle)
         });
+        await this.promotePending(s.userId); // [P96] a change set for this renewal is now the plan
         await this.recordInvoiceTax(event, s.userId);
         if (event.invoiceId && event.invoiceTotalFils !== undefined && !event.invoiceCurrency) console.warn(`[cost-report] invoice ${event.invoiceId} has no currency: revenue not recorded`);
         if (event.invoiceId && event.invoiceTotalFils !== undefined && event.invoiceCurrency) {
@@ -417,6 +583,7 @@ export class BillingService {
       if (s) {
         const period = this.periodPatch(s, await this.resolvePeriod(event));
         if (period.currentPeriodStart !== undefined) await this.subs.update(s.userId, period);
+        await this.promotePending(s.userId); // [P96]
       }
     } else if (event.type === 'customer.subscription.deleted' && event.customerId) {
       const s = await this.subs.findByCustomerId(event.customerId);
@@ -429,7 +596,7 @@ export class BillingService {
           console.warn(`[billing] customer.subscription.deleted for ${s.userId} arrived before day 30 (billing_state=${s.billingState}) — NOT ending; alerting ops`);
           if (this.opsAlert) await this.notify(() => Promise.resolve(this.opsAlert!('stripe_cancelled_before_day30', { userId: s.userId, billingState: s.billingState, firstFailedAt: s.firstFailedAt })));
         } else {
-          await this.subs.update(s.userId, { status: 'canceled' });
+          await this.subs.update(s.userId, { status: 'canceled', ...CLEAR_PENDING }); // [P96] a change set for later lapses with the subscription
           if (this.emailHook) await this.notify(() => this.emailHook!.subscriptionCanceled(s.userId, event.id));
         }
       }

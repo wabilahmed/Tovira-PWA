@@ -16,6 +16,9 @@ import type { AllowanceStatus } from './allowanceClient.js';
  * [P83 · owner, 21 Nov] Pins moved by the owner's decision to messages: "Add messages" (was "Buy more usage"), packs
  * "+1,500 messages · AED 50.00" on the purchase screen, "Extra messages: 1,500 left (never expire)", the run-out line
  * "You've read your 10,000 messages this month. Resets 5 Nov." then the three packs and "Choose your own amount".
+ *
+ * [P96 · owner, Prompt 91, 30 Nov] moved: the pack line is "1,500 extra messages (these carry over)" (it used to expect
+ * "Extra messages: 1,500 left (never expire)"), and a trial that runs out gets one "Choose your plan" action.
  */
 const PACKS = [{ id: 'topup_50', label: '+1,500 messages', messages: 1500, priceCents: 1400 }, { id: 'topup_100', label: '+3,000 messages', messages: 3000, priceCents: 2700 }, { id: 'topup_150', label: '+5,000 messages', messages: 5000, priceCents: 4100 }];
 // [P92 · owner, Prompt 89, 28 Nov] moved: packs in US dollars (USD 14 / 27 / 41; they were AED 50 / 100 / 150)
@@ -67,16 +70,25 @@ describe('[P37 → P83] Settings → Subscription: Add messages', () => {
     }
   }
 
-  it('the unused pack messages: "Extra messages: 1,500 left (never expire)"', async () => {
+  // [P96 · owner, Prompt 91, 30 Nov] moved: "1,500 extra messages (these carry over)", with the plan messages on their own
+  // lines (it used to expect 'Extra messages: 1,500 left (never expire)').
+  it('the unused pack messages: "1,500 extra messages (these carry over)"', async () => {
     render(<UsageMeter api={api(s({ messagesTotal: 11_500, packMessagesLeft: 1500 }))} />);
-    expect(await screen.findByTestId('usage-extra')).toHaveTextContent('Extra messages: 1,500 left (never expire)');
+    expect((await screen.findByTestId('usage-extra')).textContent).toBe('1,500 extra messages (these carry over)');
+    expect(screen.getByTestId('usage-used').textContent).toBe('10,000 of 10,000 plan messages left this month');
+    expect(screen.getByTestId('usage-refill').textContent).toBe('Plan messages refill on 5 Nov. Unused ones do not carry over.');
   });
 
   // [P84-5 · owner, 22 Nov] pin moved: a trial has 5,000 messages and names them
   it('a trial that runs out: "You\'ve read your 5,000 trial messages. Subscribe to keep importing." with Subscribe', async () => {
     render(<UsageMeter api={api(s({ subscription: 'trialing', trial: true, canTopUp: false, options: [], custom: null, ...at(100), messagesAllowance: 5000 }))} onSubscribe={vi.fn()} />);
     expect(await screen.findByTestId('usage-paused')).toHaveTextContent("You've read your 5,000 trial messages. Subscribe to keep importing.");
-    expect(screen.getByTestId('subscribe-monthly')).toBeInTheDocument();
+    // [P96 · owner, Prompt 91, 30 Nov] moved: one "Choose your plan" action with "From $22 a month" (it used to expect a
+    // subscribe-monthly button); a trial has no refill line
+    expect(screen.getByRole('button', { name: 'Choose your plan' })).toBe(screen.getByTestId('subscribe-choose'));
+    expect(screen.getByTestId('subscribe-from')).toHaveTextContent('From $22 a month');
+    expect(screen.queryByTestId('subscribe-monthly')).toBeNull();
+    expect(screen.queryByTestId('usage-refill')).toBeNull();
   });
 
   it('a failed payment at 100%: "Update your card" opens the billing portal', async () => {
@@ -94,7 +106,8 @@ describe('[P37 → P83] Settings → Subscription: Add messages', () => {
     expect(screen.queryByTestId('usage-paused')).toBeNull(); // no stale 100% while it lands
     credited = true;
     await waitFor(() => expect(screen.queryByTestId('usage-updating')).toBeNull());
-    expect(screen.getByTestId('usage-extra')).toHaveTextContent('1,500 left');
+    // [P96 · owner, Prompt 91, 30 Nov] moved: "1,500 extra messages (these carry over)" (it used to expect '1,500 left')
+    expect(screen.getByTestId('usage-extra')).toHaveTextContent('1,500 extra messages (these carry over)');
     expect(screen.getByTestId('usage-added')).toHaveTextContent('+1,500 messages added');
   });
 

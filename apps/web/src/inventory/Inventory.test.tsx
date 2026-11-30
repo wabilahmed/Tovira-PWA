@@ -98,7 +98,10 @@ describe('<Inventory>', () => {
 
   it('a lapsed trial (402 → LOCKED) shows the Locked card but keeps the add form usable', async () => {
     render(<Inventory api={makeApi({ list: vi.fn().mockResolvedValue(LOCKED) })} onSubscribe={vi.fn()} />);
-    await waitFor(() => expect(screen.getByTestId('subscribe-annual')).toBeInTheDocument()); // Locked card's plan buttons
+    // [P96 · owner, Prompt 91, 30 Nov] moved: the Locked card's one "Choose your plan" action (it used to wait for a subscribe-annual button)
+    await waitFor(() => expect(screen.getByTestId('subscribe-choose')).toBeInTheDocument());
+    expect(screen.getByTestId('subscribe-choose')).toHaveTextContent('Choose your plan');
+    expect(screen.queryByTestId('subscribe-annual')).toBeNull();
     // [P46-1 · owner] the add form is the "+ Add item" sheet
     await userEvent.click(screen.getByRole('button', { name: '+ Add item' }));
     expect(screen.getByLabelText('Title')).toBeInTheDocument();

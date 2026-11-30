@@ -66,6 +66,19 @@ details[open] .t2-plus{transform:rotate(45deg)}
 .after{padding:clamp(64px,10vw,120px) 20px;text-align:center;display:flex;flex-direction:column;align-items:center;gap:20px;border-top:1px solid var(--line)}
 .after p{margin:0;color:var(--soft);font-size:17px}
 @media (max-width:640px){.t2-grid2{grid-template-columns:1fr !important}}
+.pk-plans{display:flex;gap:4px;padding:4px;border-radius:999px;background:#F2F2F2}
+.pk-plans button{min-height:44px;padding:0 18px;border:0;border-radius:999px;background:none;color:#5A5A5F;font:inherit;font-size:15px;font-weight:600;cursor:pointer}
+.pk-plans button span{font-weight:400}
+.pk-plans button[aria-checked="true"]{background:#FFFFFF;color:#0A0A0A;box-shadow:0 1px 2px rgba(10,10,10,.12)}
+.pk-dial{display:flex;flex-wrap:wrap;gap:12px 8px;width:100%;align-items:center;justify-content:center}
+.pk-count{order:-1;flex:0 0 100%;display:flex;flex-direction:column;align-items:center;gap:4px;font-size:15px;color:#6B6B70}
+.pk-number{width:100%;box-sizing:border-box;min-height:44px;padding:0;border:0;border-bottom:1px solid #CFCFCF;border-radius:0;background:none;color:#0A0A0A;text-align:center;font:inherit;font-weight:600;font-size:clamp(44px,9vw,60px);line-height:1.06;letter-spacing:-0.03em;font-variant-numeric:tabular-nums}
+.pk-steps{display:flex;gap:8px;justify-content:center}
+.pk-steps button{min-width:64px;min-height:44px;padding:0 12px;border:1px solid #CFCFCF;border-radius:999px;background:#FFFFFF;color:#0A0A0A;font:inherit;font-size:15px;font-weight:600;font-variant-numeric:tabular-nums;white-space:nowrap;cursor:pointer}
+.pk-steps button:disabled{color:#6B6B70;cursor:not-allowed}
+.pk-more{font-size:15px;color:#5A5A5F}.pk-more a{color:#0A0A0A}
+.pk-price{font-size:clamp(28px,5vw,36px);font-weight:600;line-height:1.1;letter-spacing:-0.02em}
+.pk button:focus-visible,.pk-number:focus-visible{outline:2px solid var(--ink);outline-offset:3px}
 #b2,#b4,#b5{opacity:0}
 @media (max-width:640px){.col:nth-child(3){display:none}}
 @media (prefers-reduced-motion:reduce){.scene{height:auto}.stage{position:static;height:auto;padding:110px 0 60px;display:flex;flex-direction:column;gap:72px}.cols,.veil{display:none}.beat{position:static;transform:none;margin:0 auto}#b2,#b4,#b5{opacity:1}.big .stroke{transform:scaleX(1) rotate(-1deg)}}
@@ -279,11 +292,17 @@ details[open] .t2-plus{transform:rotate(45deg)}
 <section id="pricing" class="t2-sec" style="scroll-margin-top: 70px">
 <div class="t2-in" style="display: flex; flex-direction: column; align-items: center; gap: 28px; text-align: center">
 <h2 class="t2-h2">One plan. Everything in it.</h2>
-<div class="t2-card" style="width: 100%; max-width: 440px; padding: 32px; display: flex; flex-direction: column; align-items: center; gap: 16px; border-color: #CFCFCF">
-<div style="font-family: Geist, Inter, system-ui, sans-serif; font-size: 60px; line-height: 1">$69</div>
-<div style="font-size: 15px; color: #6B6B70">a month · or $690 a year</div>
-<div style="display: flex; flex-direction: column; gap: 8px; font-size: 16px; color: #5A5A5F"><span>10,000 messages a month</span><span>14 days free with 5,000 messages. No card.</span><span>Cancel any time</span></div>
+<div class="t2-card pk" data-pricing data-picker style="width: 100%; max-width: 560px; padding: 32px 24px; display: flex; flex-direction: column; align-items: center; gap: 18px; border-color: #CFCFCF">
+<div class="pk-plans" role="radiogroup" aria-label="How you pay"><button type="button" role="radio" aria-checked="true" data-plan="monthly">Monthly</button><button type="button" role="radio" aria-checked="false" data-plan="annual">Yearly <span>2 months free</span></button></div>
+<div class="pk-dial">
+<div class="pk-steps"><button type="button" data-step="-1000" aria-label="Remove 1,000 messages">−1,000</button><button type="button" data-step="-500" aria-label="Remove 500 messages">−500</button><button type="button" data-step="-100" aria-label="Remove 100 messages">−100</button></div>
+<div class="pk-count"><input class="pk-number" data-messages inputmode="numeric" autocomplete="off" aria-label="Messages a month" value="10,000"><span>messages a month</span></div>
+<div class="pk-steps"><button type="button" data-step="100" aria-label="Add 100 messages">+100</button><button type="button" data-step="500" aria-label="Add 500 messages">+500</button><button type="button" data-step="1000" aria-label="Add 1,000 messages">+1,000</button></div>
+</div>
+<div class="pk-price" data-price aria-live="polite">$49 a month</div>
+<div style="font-size: 15px; color: #6B6B70">Not sure? Start with 10,000. You can change it any time.</div>
 <a class="t2-cta" href="#start" style="margin-top: 6px; background: #0A0A0A; color: #FAFAFA; text-decoration: none; font-weight: 600; font-size: 17px; padding: 15px 28px; border-radius: 999px">Start free</a>
+<div style="display: flex; flex-direction: column; gap: 8px; font-size: 16px; color: #5A5A5F"><span>14 days free with 5,000 messages. No card.</span><span>Cancel any time</span></div>
 </div>
 </div>
 </section>

@@ -47,7 +47,8 @@ describe('[P51] no "UAE" on the landing page', () => {
   // [P92 · owner, Prompt 89, 28 Nov] moved: prices are in US dollars, so no dirham price stays (this pinned "AED prices stay")
   it('NEGATIVE: no other country is named instead, and the price is in dollars', () => {
     expect(html).not.toMatch(/\b(Saudi|KSA|Qatar|Oman|Bahrain|Kuwait|India|Pakistan|GCC|Middle East)\b/);
-    expect(html).toContain('>$69<');
+    // [P96 · owner, Prompt 91, 30 Nov] moved: the price as served is "$49 a month", the picker at 10,000 messages (this expected '>$69<')
+    expect(html).toContain('>$49 a month<');
     expect(html).not.toMatch(/\bAED\b/);
   });
 });

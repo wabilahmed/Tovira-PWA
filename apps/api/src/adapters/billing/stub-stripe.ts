@@ -1,5 +1,5 @@
-import type { CheckoutSessionInfo, CustomerDetails, Plan, PlanPriceCheck, StripeCheckout, StripeGateway, StripeWebhookEvent } from '../../ports/billing.js';
-import { PLAN_PRICES, PRICE_CURRENCY } from '../../services/billing/prices.js';
+import type { CheckoutSessionInfo, CustomerDetails, Plan, PlanChangeTag, PlanPriceCheck, StripeCheckout, StripeGateway, StripeWebhookEvent } from '../../ports/billing.js';
+import { PLAN_PRICING, PRICE_CURRENCY, planPriceCents, planUnits } from '../../services/billing/prices.js';
 
 /**
  * Local stand-in for Stripe (test mode). Checkout returns a fake URL; webhook
@@ -25,20 +25,55 @@ export class StubStripeGateway implements StripeGateway {
   /** Recorded so a test can assert TRN collection is gated on VAT registration. */
   readonly taxIdCollected: boolean[] = [];
 
-  async createCheckoutSession(userId: string, _email: string, plan: Plan = 'monthly', details: CustomerDetails & { existingCustomerId?: string; collectTaxId?: boolean } = {}): Promise<StripeCheckout> {
+  /** [P96] Recorded so a test can assert what a plan checkout asked Stripe to charge: the two quantities and the total. */
+  readonly checkouts: Array<{ userId: string; plan: Plan; messages: number; units: number; cents: number }> = [];
+  /** [P96] The plan each stub checkout was opened for, so the success confirmation can answer like Stripe does. */
+  private readonly sessionPlans = new Map<string, { planMessages: number; planInterval: 'month' | 'year' }>();
+
+  async createCheckoutSession(userId: string, _email: string, plan: Plan, messages: number, details: CustomerDetails & { existingCustomerId?: string; collectTaxId?: boolean } = {}): Promise<StripeCheckout> {
+    const units = planUnits(messages); // throws for a number that may not be sold, like the real gateway
     const customerId = details.existingCustomerId ?? `cus_test_${userId}`;
     if (!details.existingCustomerId) this.customers.push({ userId, details: { name: details.name, company: details.company } });
     this.taxIdCollected.push(details.collectTaxId === true);
-    return { url: `https://checkout.stripe.test/session?ref=${userId}&plan=${plan}`, sessionId: `cs_test_${userId}`, customerId };
+    this.checkouts.push({ userId, plan, messages, units, cents: planPriceCents(plan, messages) });
+    this.sessionPlans.set(`cs_test_${userId}`, { planMessages: messages, planInterval: plan === 'annual' ? 'year' : 'month' });
+    return { url: `https://checkout.stripe.test/session?ref=${userId}&plan=${plan}&messages=${messages}`, sessionId: `cs_test_${userId}`, customerId };
   }
 
-  // [PAY-04] The stub carries no real Stripe prices — report both plans healthy so dev/test never
-  // trips the interval guard. The real gateway does the live check.
+  // [PAY-04] The stub carries no real Stripe prices: report all four healthy so dev/test never trips the guard.
   async verifyPlanPrices(): Promise<PlanPriceCheck[]> {
-    return [
-      { plan: 'monthly', priceId: 'stub_monthly', expected: 'month', interval: 'month', intervalCount: 1, currency: PRICE_CURRENCY, unitAmount: PLAN_PRICES.monthly.cents, expectedCurrency: PRICE_CURRENCY, expectedUnitAmount: PLAN_PRICES.monthly.cents, livemode: false, ok: true },
-      { plan: 'annual', priceId: 'stub_annual', expected: 'year', interval: 'year', intervalCount: 1, currency: PRICE_CURRENCY, unitAmount: PLAN_PRICES.annual.cents, expectedCurrency: PRICE_CURRENCY, expectedUnitAmount: PLAN_PRICES.annual.cents, livemode: false, ok: true },
-    ];
+    const row = (plan: Plan, part: 'base' | 'unit', setting: string): PlanPriceCheck => {
+      const interval = PLAN_PRICING[plan].interval;
+      const cents = part === 'base' ? PLAN_PRICING[plan].baseCents : PLAN_PRICING[plan].unitCents;
+      return { plan, part, setting, priceId: `stub_${plan}_${part}`, expected: interval, interval, intervalCount: 1, currency: PRICE_CURRENCY, unitAmount: cents, expectedCurrency: PRICE_CURRENCY, expectedUnitAmount: cents, livemode: false, usageType: 'licensed', ok: true };
+    };
+    return [row('monthly', 'base', 'STRIPE_MONTHLY_BASE_PRICE_ID'), row('monthly', 'unit', 'STRIPE_MONTHLY_UNIT_PRICE_ID'), row('annual', 'base', 'STRIPE_YEARLY_BASE_PRICE_ID'), row('annual', 'unit', 'STRIPE_YEARLY_UNIT_PRICE_ID')];
+  }
+
+  /** [P96] Recorded plan changes, and a programmable outcome for the raise charge (paid unless a test says otherwise). */
+  readonly quantities: Array<{ subscriptionId: string; plan: Plan; messages: number }> = [];
+  readonly planCharges: Array<{ customerId: string; subscriptionId: string; amountCents: number; description: string; change: PlanChangeTag }> = [];
+  planChargeOutcome: (amountCents: number) => 'paid' | 'declined' | 'authentication_required' | 'no_card' = () => 'paid';
+  readonly schedules: Array<{ scheduleId: string; subscriptionId: string; messages: number; released: boolean }> = [];
+  async setPlanQuantity(subscriptionId: string, plan: Plan, messages: number): Promise<void> {
+    planUnits(messages);
+    this.quantities.push({ subscriptionId, plan, messages });
+  }
+  async chargePlanChange(input: { customerId: string; subscriptionId: string; amountCents: number; description: string; change: PlanChangeTag }): Promise<{ status: 'paid'; invoiceId: string } | { status: 'failed'; reason: 'declined' | 'authentication_required' | 'no_card' }> {
+    if (!Number.isInteger(input.amountCents) || input.amountCents <= 0) throw new Error(`plan change: bad amount ${input.amountCents}`);
+    const outcome = this.planChargeOutcome(input.amountCents);
+    if (outcome !== 'paid') return { status: 'failed', reason: outcome };
+    this.planCharges.push(input);
+    return { status: 'paid', invoiceId: `in_planchange_${this.planCharges.length}` };
+  }
+  async scheduleSwitchToYearly(subscriptionId: string, messages: number): Promise<{ scheduleId: string; effectiveAt: number }> {
+    const scheduleId = `sub_sched_${this.schedules.length + 1}`;
+    this.schedules.push({ scheduleId, subscriptionId, messages, released: false });
+    return { scheduleId, effectiveAt: this.periods.get(subscriptionId)?.end ?? 0 };
+  }
+  async releaseSchedule(scheduleId: string): Promise<void> {
+    const s = this.schedules.find((x) => x.scheduleId === scheduleId);
+    if (s) s.released = true;
   }
 
   /** Recorded so a test can assert the top-up amount + option sent to Stripe. */
@@ -84,7 +119,7 @@ export class StubStripeGateway implements StripeGateway {
   // is unknown (null). User ids are UUIDs (no underscores), so the greedy captures are unambiguous.
   async retrieveCheckoutSession(sessionId: string): Promise<CheckoutSessionInfo | null> {
     let m = /^cs_test_(.+)$/.exec(sessionId);
-    if (m) return { userId: m[1]!, paid: true, mode: 'subscription', customerId: `cus_test_${m[1]}`, subscriptionId: `sub_test_${m[1]}` };
+    if (m) return { userId: m[1]!, paid: true, mode: 'subscription', customerId: `cus_test_${m[1]}`, subscriptionId: `sub_test_${m[1]}`, ...(this.sessionPlans.get(sessionId) ?? {}) };
     m = /^cs_topup_([^_]+)_(.+)$/.exec(sessionId);
     if (m) return { userId: m[1]!, paid: true, mode: 'payment', customerId: `cus_test_${m[1]}`, subscriptionId: null, topUpOptionId: m[2]! };
     m = /^cs_unpaid_(.+)$/.exec(sessionId);

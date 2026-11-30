@@ -10,6 +10,10 @@ import type { AllowanceStatus } from './allowanceClient.js';
  * messages this month. Resets 5 Dec." then the three packs and "Choose your own amount". This is the purchase screen:
  * the one place (with checkout) a price appears. The custom amount is priced live as the rep types; the server sets the
  * price at checkout.
+ *
+ * [P96 · owner, Prompt 91, 30 Nov] moved: the meter line is "7,660 of 10,000 plan messages left this month", with "Plan
+ * messages refill on 5 Dec. Unused ones do not carry over." under it (it used to expect "2,340 of 10,000 messages read
+ * this month · resets 5 Dec"); the run-out line is unchanged.
  */
 const OPTIONS = [
   { id: 'topup_50', label: '+1,500 messages', messages: 1500, priceCents: 1400 },
@@ -38,18 +42,26 @@ function makeApi(s: AllowanceStatus, over: Partial<UsageMeterApi> = {}): UsageMe
 beforeEach(() => { try { localStorage.clear(); } catch { /* ignore */ } });
 
 describe('<UsageMeter> in messages', () => {
-  it('shows messages read and the reset day; no price, no percentage, no tokens while nothing is being bought', async () => {
+  // [P96 · owner, Prompt 91, 30 Nov] moved: "7,660 of 10,000 plan messages left this month" and, on its own line, "Plan
+  // messages refill on 5 Dec. Unused ones do not carry over." (it used to expect the one line '2,340 of 10,000 messages
+  // read this month · resets 5 Dec').
+  it('shows the plan messages left and the refill day; no price, no percentage, no tokens while nothing is being bought', async () => {
     render(<UsageMeter api={makeApi(status())} />);
-    expect(await screen.findByTestId('usage-used')).toHaveTextContent('2,340 of 10,000 messages read this month · resets 5 Dec');
+    expect((await screen.findByTestId('usage-used')).textContent).toBe('7,660 of 10,000 plan messages left this month');
+    expect(screen.getByTestId('usage-refill').textContent).toBe('Plan messages refill on 5 Dec. Unused ones do not carry over.');
+    expect(screen.queryByTestId('usage-extra')).toBeNull(); // no pack messages, no pack line
     expect(screen.getByTestId('usage-bar')).toHaveAttribute('aria-valuenow', '2340');
     expect(screen.getByTestId('usage-bar')).toHaveAttribute('aria-valuemax', '10000');
     const body = screen.getByTestId('usage-meter').textContent ?? '';
     expect(body).not.toMatch(/AED|\$|USD|%|token|cost/i);
   });
 
-  it('unused pack messages: "Extra messages: 1,500 left (never expire)"; the last pack: "+1,500 messages added"', async () => {
+  // [P96 · owner, Prompt 91, 30 Nov] moved: "1,500 extra messages (these carry over)", apart from the plan messages (it
+  // used to expect 'Extra messages: 1,500 left (never expire)').
+  it('unused pack messages: "1,500 extra messages (these carry over)"; the last pack: "+1,500 messages added"', async () => {
     render(<UsageMeter api={makeApi(status({ messagesTotal: 11_500, packMessagesLeft: 1500, lastTopupMessages: 1500 }))} />);
-    expect(await screen.findByTestId('usage-extra')).toHaveTextContent('Extra messages: 1,500 left (never expire)');
+    expect((await screen.findByTestId('usage-extra')).textContent).toBe('1,500 extra messages (these carry over)');
+    expect(screen.getByTestId('usage-used').textContent).toBe('7,660 of 10,000 plan messages left this month'); // the pack is not counted as plan messages
     expect(screen.getByTestId('usage-added')).toHaveTextContent('+1,500 messages added');
   });
 
@@ -97,8 +109,15 @@ describe('<UsageMeter> in messages', () => {
     render(<UsageMeter api={makeApi(status({ ...OUT, canTopUp: false, options: [], custom: null, subscription: 'trialing', trial: true, messagesAllowance: 5000 }))} onSubscribe={onSubscribe} />);
     expect(await screen.findByTestId('usage-paused')).toHaveTextContent("You've read your 5,000 trial messages. Subscribe to keep importing.");
     expect(screen.queryByTestId('topup-sheet')).toBeNull();
-    await userEvent.click(screen.getByTestId('subscribe-monthly'));
+    // [P96 · owner, Prompt 91, 30 Nov] moved: one "Choose your plan" action with "From $22 a month" (it used to click a
+    // subscribe-monthly button); a trial has no refill line
+    expect(screen.queryByTestId('subscribe-monthly')).toBeNull();
+    expect(screen.queryByTestId('subscribe-annual')).toBeNull();
+    expect(screen.getByTestId('subscribe-from')).toHaveTextContent('From $22 a month');
+    expect(screen.queryByTestId('usage-refill')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Choose your plan' }));
     expect(onSubscribe).toHaveBeenLastCalledWith('monthly');
+    expect(onSubscribe).toHaveBeenCalledTimes(1);
   });
 
   it('buying a fixed pack redirects to its checkout', async () => {

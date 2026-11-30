@@ -63,6 +63,7 @@ describe('[P70-3→P89] the game is frozen; the Marker reference and the page na
     }
     // [P92 · owner, Prompt 89, 28 Nov] moved: prices are in US dollars; no dirham price stays (this pinned "AED stays")
     expect(html).not.toMatch(/\bAED\b/);
-    expect(html).toContain('>$69<');
+    // [P96 · owner, Prompt 91, 30 Nov] moved: the price as served is "$49 a month", the picker at 10,000 messages (this expected '>$69<')
+    expect(html).toContain('>$49 a month<');
   });
 });

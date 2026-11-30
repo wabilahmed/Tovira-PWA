@@ -106,6 +106,7 @@ describe('[P93] the tokens are plan/brand-tokens.json, value for value', () => {
     expect(T['--font-arabic']).toMatch(/^'IBM Plex Sans Arabic'/); // Geist has no Arabic letters
     const S = vars(systemCss);
     expect(S['--text-title-size']).toBe('1.625rem'); // display-md 26px
+    expect([S['--text-display-size'], S['--text-display-weight']]).toEqual(['3.25rem', '600']); // [P96] display-lg 52px: the picker's number
     expect(S['--text-body-size']).toBe('1rem');
     expect(S['--text-secondary-size']).toBe('0.875rem');
     expect([S['--text-label-size'], S['--text-label-weight']]).toEqual(['0.75rem', '600']);
@@ -266,7 +267,8 @@ describe('[P94, P95] one status colour: alert, for what is wrong or cannot be un
     for (const bg of ['#FFFFFF', T['--ground']!, T['--surface']!, T['--surface-sunk']!]) expect(ratio(ALERT, bg), bg).toBeGreaterThanOrEqual(4.5);
     // [P95 · owner] alert widened: "Alert now means 'something is wrong or cannot be undone'". Pin moved from "used only
     // for overdue items and failed payments".
-    expect(read('plan/brand.md')).toMatch(/`alert` is a deep red \(6\.5:1 on white\) that means "something is wrong or cannot be undone": overdue items, failed payments, error messages on any screen, "Delete my account" and its confirm button \(alert text and border on a white button, never a red fill\), a used-up messages bar and its label, and a negative margin in the admin cost report\./);
+    // (owner, Prompt 91, 30 Nov: Delete on a single promise or meeting is alert too.) Pin moved to the new line.
+    expect(read('plan/brand.md')).toMatch(/`alert` is a deep red \(6\.5:1 on white\) that means "something is wrong or cannot be undone": overdue items, failed payments, error messages on any screen, "Delete my account" and its confirm button, and Delete on a single promise or meeting \(alert text and border on a white button, never a red fill\), a used-up messages bar and its label, and a negative margin in the admin cost report\./);
     expect(read('plan/brand.md')).toMatch(/Every other state \(silent days, a recording, done, cold, won, to confirm\) is `ink` or `muted` text/);
   });
   it('the dark green and the brown are gone: every colour token is neutral, but the marker and alert', () => {
@@ -325,7 +327,7 @@ describe('[P94, P95] one status colour: alert, for what is wrong or cannot be un
         if (/tone[=:]\s*\{?["']alert["']/.test(line)) { expect(line, `${f}: an alert badge says Overdue`).toMatch(/Overdue/); where.overdue!.push(short); }
         if (/tov-overdue/.test(line)) { expect(line, `${f}: tov-overdue is for an overdue item`).toMatch(/\.overdue \? 'tov-overdue'/); where.overdue!.push(short); }
         if (/\bui-alert\b/.test(line)) { expect(line, `${f}: ui-alert is for a failed payment`).toMatch(/payment failed/i); where.payment!.push(short); }
-        if (/ui-btn--delete/.test(line)) where.delete!.push(short);
+        if (/ui-btn--delete/.test(line)) { expect(line, `${f}: the delete button deletes an account, a promise or a meeting`).toMatch(/Delete my account|doDelete\(\)|onDelete|remove\(m\.id\)/); where.delete!.push(short); }
         if (/ui-meter-used/.test(line)) { expect(line, `${f}: only a used-up bar`).toMatch(/s\.exhausted/); where.meter!.push(short); }
         // what stays ink or muted, by what the line says
         if (ALERT_CLASS.test(line)) expect(line, `${f}: stays ink or muted`).not.toMatch(/silent |rec-elapsed|Stop &amp; save|>Done<|To confirm|to confirm|lead-|Cold|Won\b/);
@@ -334,7 +336,9 @@ describe('[P94, P95] one status colour: alert, for what is wrong or cannot be un
       }
     }
     expect(where).toEqual({
-      delete: ['account/AccountControls.tsx', 'account/AccountControls.tsx'], // "Delete my account" and its confirm
+      // "Delete my account" and its confirm; and (owner, Prompt 91, 30 Nov: Delete on a single promise or meeting is
+      // alert too) the button that deletes one meeting and the Delete in a promise's sheet. Pin moved.
+      delete: ['account/AccountControls.tsx', 'account/AccountControls.tsx', 'meetings/Meetings.tsx', 'promises/PromisesTracker.tsx'],
       meter: ['usage/UsageMeter.tsx'],
       overdue: ['clients/page/Sections.tsx', 'find/Find.tsx', 'hero/HeroInsights.tsx', 'promises/PromisesTracker.tsx'],
       payment: ['billing/Billing.tsx'],

@@ -51,11 +51,18 @@ describe('<BulkImportResult>', () => {
   it('a trial sees Subscribe now + the allowance-reset line on the result, not top-ups', async () => {
     const onSubscribe = vi.fn();
     render(<BulkImportResult jobs={jobs} upsell={{ shortfall: true, n: 2, canTopUp: false, recommendedOptionId: null, options: [] }} onSubscribe={onSubscribe} />);
-    expect(screen.getByTestId('subscribe-upsell')).toHaveTextContent('Subscribing gives you 10,000 messages a month.'); // [P37 · owner] was "…to the full AED 60."; [P83] in messages
-    await userEvent.click(screen.getByTestId('subscribe-annual'));
-    expect(onSubscribe).toHaveBeenLastCalledWith('annual');
-    await userEvent.click(screen.getByTestId('subscribe-monthly'));
+    // [P96 · owner, Prompt 91, 30 Nov] moved: "From $22 a month. You choose how many messages you get each month." and one
+    // "Choose your plan" action (it used to expect 'Subscribing gives you 10,000 messages a month.' and two buttons,
+    // subscribe-annual and subscribe-monthly, each calling onSubscribe with its plan). Earlier: [P37 · owner] "…to the
+    // full AED 60."; [P83] in messages.
+    expect(screen.getByTestId('subscribe-upsell')).toHaveTextContent('From $22 a month. You choose how many messages you get each month.');
+    expect(screen.queryByTestId('subscribe-annual')).toBeNull();
+    expect(screen.queryByTestId('subscribe-monthly')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Choose your plan' }));
     expect(onSubscribe).toHaveBeenLastCalledWith('monthly');
+    expect(onSubscribe).toHaveBeenCalledTimes(1);
+    // NEGATIVE: the only price is the "From" price
+    expect((screen.getByTestId('subscribe-upsell').textContent ?? '').match(/\$[\d,.]*\d/g)).toEqual(['$22']);
   });
 
   it('an interrupted chat reads the re-upload copy (FIX 3)', () => {

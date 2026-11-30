@@ -7,6 +7,7 @@ import type {
   RequirementStatus,
   SimilarRequirement,
 } from '../../ports/requirement-repository.js';
+import { groupByClient } from '../../services/notes/list-for-clients.js';
 
 /** In-memory requirements spine, mirroring the RLS isolation contract — retains vectors (unlike the
  *  inventory in-memory adapter) so the reverse match direction can search them. For tests. */
@@ -49,6 +50,13 @@ export class InMemoryRequirementRepository implements RequirementRepository {
 
   async listByClient(userId: string, clientId: string): Promise<RequirementRecord[]> {
     return this.rows.filter((r) => r.userId === userId && r.clientId === clientId).sort((a, b) => b.createdAt - a.createdAt).map((r) => this.view(r));
+  }
+
+  /** [P96] listByClient for many clients in one call, as the Postgres repository has (P86): the same order per
+   *  client, every requested id present (an empty list when it has none). */
+  async listByClients(userId: string, clientIds: string[]): Promise<Map<string, RequirementRecord[]>> {
+    const rows = this.rows.filter((r) => r.userId === userId).sort((a, b) => b.createdAt - a.createdAt).map((r) => this.view(r));
+    return groupByClient(rows, clientIds);
   }
 
   async listOpenByUser(userId: string): Promise<RequirementRecord[]> {

@@ -9,11 +9,13 @@
  *     It reads a non-secret hint the app writes on auth; the real session cookie stays HttpOnly.
  *  3. [P89 · owner, Prompt 86] The game moved to /game: an old /#game link goes there.
  *  4. The cookieless page view, the scroll scene (./scene.ts) and its counts (./landing-track.ts).
+ *  5. [P96 · owner, Prompt 91] The pricing section's picker (./picker.ts).
  */
 import './ref.js';
 import { sendVisit } from './visit.js';
 import { mountScene } from './scene.js';
 import { beatSink, trackClicks } from './landing-track.js';
+import { mountPicker } from './picker.js';
 
 const AUTH_HINT = 'tovira.authed';
 
@@ -41,6 +43,7 @@ if (!left && typeof location !== 'undefined' && (location.pathname === '/' || lo
 function mountLanding(): void {
   trackClicks(document, '/');
   mountScene(document, window, beatSink('/'));
+  mountPicker(document); // [P96] the pricing section's picker
 }
 if (!left && typeof document !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountLanding);

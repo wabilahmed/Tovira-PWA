@@ -913,7 +913,7 @@ export function createBillingService(config: AppConfig, pool?: Pool, emailHook?:
     events = new InMemoryWebhookEventRepository();
   }
   const stripe: StripeGateway = config.stripeSecretKey
-    ? new StripeGatewayImpl({ secretKey: config.stripeSecretKey, webhookSecret: config.stripeWebhookSecret, priceId: config.stripePriceId, annualPriceId: config.stripeAnnualPriceId, successUrl: config.stripeSuccessUrl, cancelUrl: config.stripeCancelUrl })
+    ? new StripeGatewayImpl({ secretKey: config.stripeSecretKey, webhookSecret: config.stripeWebhookSecret, planPrices: config.stripePlanPrices, successUrl: config.stripeSuccessUrl, cancelUrl: config.stripeCancelUrl })
     : new StubStripeGateway(config.stripeWebhookSecret);
   // [VAT-READY] the policy is built from config (OFF by default); the frozen invoice-tax store
   // records each paid invoice's treatment at issue. Both wired always — the policy simply treats
@@ -931,7 +931,7 @@ export function createBillingDunningService(config: AppConfig, pool: Pool | unde
     ? new PgSubscriptionRepository(pool!)
     : new InMemorySubscriptionRepository();
   const stripe: StripeGateway = config.stripeSecretKey
-    ? new StripeGatewayImpl({ secretKey: config.stripeSecretKey, webhookSecret: config.stripeWebhookSecret, priceId: config.stripePriceId, annualPriceId: config.stripeAnnualPriceId, successUrl: config.stripeSuccessUrl, cancelUrl: config.stripeCancelUrl })
+    ? new StripeGatewayImpl({ secretKey: config.stripeSecretKey, webhookSecret: config.stripeWebhookSecret, planPrices: config.stripePlanPrices, successUrl: config.stripeSuccessUrl, cancelUrl: config.stripeCancelUrl })
     : new StubStripeGateway(config.stripeWebhookSecret);
   return new BillingDunningService({ subs, stripe, emailHook });
 }

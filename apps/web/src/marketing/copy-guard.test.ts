@@ -10,8 +10,11 @@ import { LINES } from './scene.js';
  * [P89 · owner, Prompt 86] The copy rules, which fail the build if broken (plan/brand.md "Words"):
  *  - no country, city or district names and no people's names in public copy;
  *  - usage in messages, never in currency: currency only in the pricing section;
- *  - the price is $69 a month or $690 a year ([P92 · owner, Prompt 89, 28 Nov]; it was AED 299 a month), 10,000 messages a month,
- *    14 days free (5,000 messages), no card; no dirham price anywhere in public copy;
+ *  - the price is chosen in the pricing card's picker ([P96 · owner, Prompt 91, 30 Nov] "choose your messages"; it was
+ *    $69 a month or $690 a year for 10,000 messages, and AED 299 a month before that): as served the card shows
+ *    10,000 messages and its one price, "$49 a month"; the yearly price shows only once the visitor chooses Yearly;
+ *    outside the card the only price a public page may state is "From $22 a month"; 14 days free (5,000 messages),
+ *    no card; no dirham price anywhere in public copy;
  *  - WhatsApp wording is accurate: reps send chats to Tovira; Tovira never logs in, never sends as them, never messages
  *    their clients; never "no connection to WhatsApp"; and no copy tells visitors to send chats to a WhatsApp number
  *    while that number is limited to the owner's account (owner, 27 Nov: "Export a chat" and "upload" are fine);
@@ -39,6 +42,11 @@ const PUBLIC = `${LANDING_TEXT} \n ${GAME_PAGE_TEXT}`;
 
 const PLACES = /\b(UAE|U\.A\.E|Emirates|Dubai|Abu Dhabi|Sharjah|Ajman|Ras Al Khaimah|Fujairah|Umm Al Quwain|Al Ain|Riyadh|Jeddah|Dammam|Doha|Muscat|Manama|Kuwait|Cairo|Beirut|Amman|Istanbul|London|Paris|Berlin|Munich|Madrid|Rome|Milan|Geneva|Zurich|New York|Singapore|Hong Kong|Mumbai|Delhi|Bangalore|Karachi|Lahore|Dhaka|Saudi|KSA|Qatar|Oman|Bahrain|Egypt|Lebanon|Jordan|Turkey|India|Pakistan|Bangladesh|UK|USA|America|Canada|Germany|France|Spain|Italy|Switzerland|China|Japan|Russia|Australia|Marina|Downtown|JLT|JBR|JVC|Jumeirah|Palm|Deira|Bur Dubai|Business Bay|Mirdif|Arabian Ranches|Al Barsha|Saadiyat|Yas|Reem|Khalifa|Sheikh Zayed|SZR|Al Reem|Al Raha|Middle East|GCC)\b/;
 const NAMES = /\b(Sara|Sarah|Aisha|Fatima|Mariam|Noor|Layla|Huda|Hana|Priya|Anita|Neha|Pooja|Sana|Zara|Emma|Olivia|Sophie|Anna|Maria|Laura|Ahmed|Ahmad|Mohammed|Muhammad|Mohamed|Omar|Ali|Hassan|Khalid|Khaled|Yousef|Youssef|Rashid|Faisal|Tariq|Imran|Iqbal|Khan|Rahul|Raj|Rajesh|Amit|Arjun|Vikram|Ravi|Sanjay|John|James|David|Michael|Peter|Paul|Mark|Tom|Chris|Daniel|Alex|Ben|Sam|Max|Jack|Wabil|Bhavesh)\b/;
+/** [P96 · owner, Prompt 91, 30 Nov] "'From $22 a month' is the only fixed price that may appear outside the picker." */
+const FROM = 'From $22 a month';
+const withoutFrom = (s: string) => s.split(FROM).join(' ');
+/** Anything that reads as a price: a currency sign or code with a number, or a number priced by the month or year. */
+const PRICE = /[$€£₹]\s?\d|\b(AED|USD|EUR|GBP|INR)\s?\d|\d\s?(AED|USD|dollars?|dirhams?)\b|\b\d[\d,.]*\s?(a|per|\/)\s?(month|year|mo|yr)\b/i;
 const CURRENCY = /\bAED\b|\bUSD\b|\bEUR\b|\bGBP\b|\bINR\b|\bdirhams?\b|\bdh\b|[$€£₹]|\bfils\b/i;
 
 describe('[P89] copy rules: places and people', () => {
@@ -58,29 +66,62 @@ describe('[P89] copy rules: messages, never money (currency only in the pricing 
   it('the landing outside its pricing card names no currency; the pricing card holds the one price', () => {
     const outside = landing.body.cloneNode(true) as HTMLElement;
     outside.querySelector('[data-pricing]')!.remove();
-    expect(norm(outside.textContent).match(CURRENCY)?.[0] ?? null).toBeNull();
-    expect(metas(landing).match(CURRENCY)?.[0] ?? null).toBeNull();
+    // [P96 · owner, Prompt 91, 30 Nov] moved: outside the card "From $22 a month" is allowed, and nothing else that names money (this allowed nothing at all)
+    expect(withoutFrom(norm(outside.textContent)).match(CURRENCY)?.[0] ?? null).toBeNull();
+    expect(withoutFrom(metas(landing)).match(CURRENCY)?.[0] ?? null).toBeNull();
     // [P92 · owner, Prompt 89, 28 Nov] moved: the two dollar prices, and nothing else that names money (was the one price, AED 299)
-    expect(norm(landing.querySelector('[data-pricing]')!.textContent).match(/\$[\d,.]+/g)).toEqual(['$69', '$690']);
+    // [P96 · owner, Prompt 91, 30 Nov] moved: as served the card holds one price, "$49" (10,000 messages a month); this expected ['$69', '$690']
+    expect(norm(landing.querySelector('[data-pricing]')!.textContent).match(/\$[\d,.]+/g)).toEqual(['$49']);
     expect(norm(landing.querySelector('[data-pricing]')!.textContent).replace(/\$[\d,.]+/g, '').match(CURRENCY)?.[0] ?? null).toBeNull();
+  });
+  // [P96 · owner, Prompt 91, 30 Nov] new rule: "'From $22 a month' is the only fixed price that may appear outside the picker."
+  it('NEGATIVE: outside the pricing card the only price on a public page is "From $22 a month"', () => {
+    const outside = landing.body.cloneNode(true) as HTMLElement;
+    outside.querySelector('[data-pricing]')!.remove();
+    const attrs = [...outside.querySelectorAll('[alt], [aria-label], [title]')].map((e) => `${e.getAttribute('alt') ?? ''} ${e.getAttribute('aria-label') ?? ''} ${e.getAttribute('title') ?? ''}`).join(' \n ');
+    for (const [name, txt] of [['landing', `${norm(outside.textContent)} \n ${attrs}`], ['landing meta', metas(landing)], ['scene lines', LINES.join(' \n ')], ['game pages', GAME_PAGE_TEXT]] as const) {
+      expect(withoutFrom(txt).match(PRICE)?.[0] ?? null, name).toBeNull();
+      expect(withoutFrom(txt).match(CURRENCY)?.[0] ?? null, name).toBeNull();
+    }
+    // the old fixed prices are nowhere, the card included
+    expect(PUBLIC).not.toMatch(/\$69\b|\$690\b/);
+  });
+  it('the price guard catches a planted price and lets only the exact "From" line through (it is not vacuous)', () => {
+    expect(withoutFrom('Plans. From $22 a month. Start free').match(PRICE)).toBeNull();
+    expect(withoutFrom('Plans. From $22 a month. Start free').match(CURRENCY)).toBeNull();
+    for (const planted of ['$49 a month', 'From $19 a month', 'From $22 a year', 'from $22 a month', 'only $ 22', 'USD 22', '22 dollars', '49 a month', '490 per year', 'AED 81'])
+      expect(withoutFrom(`Plans. ${planted}. Start free`).match(PRICE)?.[0] ?? null, planted).not.toBeNull();
   });
   it('NEGATIVE: the game pages and the game name no currency', () => {
     expect(GAME_PAGE_TEXT.match(CURRENCY)?.[0] ?? null).toBeNull();
     expect(GAME_CONTENT.match(CURRENCY)?.[0] ?? null).toBeNull();
   });
   // [P92 · owner, Prompt 89, 28 Nov] moved: "$69 a month" and "$690 a year", the annual line added back (was AED 299 a month)
-  it('the price: $69 a month or $690 a year, 10,000 messages a month, 14 days free with 5,000 messages, no card', () => {
-    const plan = norm(landing.querySelector('[data-pricing]')!.textContent);
-    for (const s of ['$69 a month · or $690 a year', '10,000 messages a month', '14 days free with 5,000 messages. No card.', 'Cancel any time']) expect(plan).toContain(s);
+  // [P96 · owner, Prompt 91, 30 Nov] moved: the card is the picker: as served, 10,000 messages a month for "$49 a month", with a Monthly / Yearly switch
+  // (this expected '$69 a month · or $690 a year' and the fixed line '10,000 messages a month')
+  it('the price: the picker starts at 10,000 messages a month for $49 a month, 14 days free with 5,000 messages, no card', () => {
+    const card = landing.querySelector('[data-pricing]')!;
+    const plan = norm(card.textContent);
+    expect(card.hasAttribute('data-picker')).toBe(true);
+    expect(card.querySelector<HTMLInputElement>('[data-messages]')!.getAttribute('value')).toBe('10,000');
+    expect(norm(card.querySelector('[data-price]')!.textContent)).toBe('$49 a month');
+    expect([...card.querySelectorAll('[role="radio"]')].map((b) => [norm(b.textContent), b.getAttribute('aria-checked')])).toEqual([['Monthly', 'true'], ['Yearly 2 months free', 'false']]);
+    for (const s of ['messages a month', '$49 a month', 'Not sure? Start with 10,000. You can change it any time.', 'Start free', '14 days free with 5,000 messages. No card.', 'Cancel any time']) expect(plan).toContain(s);
     expect(LANDING_TEXT).toContain('14 days free · No card needed');
   });
   // [P92 · owner, Prompt 89, 28 Nov] moved: the yearly price is verified in production and back on the page, in the pricing card only
   // (this was "no annual price until annual checkout is proven").
-  it('NEGATIVE: the yearly price appears once, in the pricing card; no dirham price anywhere in public copy', () => {
+  // [P96 · owner, Prompt 91, 30 Nov] moved: the served page states no yearly price at all: it shows only after the visitor chooses Yearly. "Yearly" and
+  // "2 months free" are the words in the card's switch, once each (this expected "a year" once, in the card).
+  it('NEGATIVE: no yearly price in the served page (Yearly is a choice in the card); no dirham price anywhere in public copy', () => {
     const outside = landing.body.cloneNode(true) as HTMLElement;
     outside.querySelector('[data-pricing]')!.remove();
-    expect(`${norm(outside.textContent)} \n ${metas(landing)} \n ${GAME_PAGE_TEXT}`).not.toMatch(/2,990|690|a year|per year|annual|yearly/i);
-    expect(norm(landing.querySelector('[data-pricing]')!.textContent).match(/a year/g)).toEqual(['a year']);
+    expect(`${norm(outside.textContent)} \n ${metas(landing)} \n ${GAME_PAGE_TEXT}`).not.toMatch(/2,990|690|490|a year|per year|annual|yearly|months free/i);
+    const card = norm(landing.querySelector('[data-pricing]')!.textContent);
+    expect(card.match(/a year|per year|annual/gi)).toBeNull();
+    expect(card).not.toMatch(/690|490/);
+    expect(card.match(/yearly/gi)).toEqual(['Yearly']);
+    expect(card.match(/2 months free/g)).toEqual(['2 months free']);
     expect(`${PUBLIC} \n ${metas(landing)}`).not.toMatch(/\bAED\b|dirham|\b299\b|2,990/i);
   });
 });

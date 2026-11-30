@@ -6,7 +6,7 @@ import { fileURLToPath } from 'node:url';
 import { SamePersonService } from './services/clients/same-person.js';
 import { extractionAliasesFor } from './services/clients/extraction-aliases.js';
 import { dirname, resolve } from 'node:path';
-import { loadConfig, assertDeployReady, describeAdapters, emailConfigSummary, opsSurfaceWarning, TOP_UP_OPTIONS } from './config.js';
+import { loadConfig, assertDeployReady, describeAdapters, emailConfigSummary, opsSurfaceWarning, TOP_UP_OPTIONS, planGateAed } from './config.js';
 import { ClientOverviewService } from './services/clients/client-overview.js';
 import { TourService } from './services/tour/tour-service.js';
 import { PgTourFunnelRepository } from './adapters/tour/pg-tour-funnel-repository.js';
@@ -305,7 +305,13 @@ async function main(): Promise<void> {
   const spend = new SpendService(spendLedger, spendPeriodFor, { capAed: config.spendCapAed, trialCapAed: config.trialSpendCapAed, warnFraction: config.spendWarnFraction }, () => Date.now(), (u, pk) => spendOverrides.effectiveCap(u, pk), onSpendWarn,
     // [P83] the failsafe matches the gate: AED 60 plus the AED headroom this window's packs added (allowanceStatus is
     // built below; this runs only at call time)
-    async (u) => (await allowanceStatus.status(u)).topupAed);
+    async (u) => (await allowanceStatus.status(u)).topupAed,
+    // [P96 · owner, Prompt 91] and scales with the plan the rep chose: AED 6 per 1,000 messages a month, times twelve
+    // for a yearly period (the ledger's period is the whole year)
+    async (u) => {
+      const e = await billing.entitlement(u, Date.now());
+      return e.planMessages != null ? planGateAed(e.planMessages, config.monthlyAiAllowanceAed, config.monthlyMessages) * (e.planInterval === 'year' ? 12 : 1) : null;
+    });
   setSpendSink(spend); // every metered model call now records its AED against the rep's period
   // [SPEND-INSTRUMENT] Per-call event log alongside the ledger: class/model/tokens/cache/cost per call
   // (system calls recorded account-less). Cross-tenant ops accounting → the root pool.
@@ -326,12 +332,18 @@ async function main(): Promise<void> {
   const aiAlertSender = createEmailSender(config);
   const aiBillingWindowFor = (uid: string) =>
     billing.entitlement(uid, Date.now()).then((e) => ({ status: e.status, trialEndsAt: e.trialEndsAt, renewsAt: e.renewsAt, periodStart: e.periodStart }));
+  // [P96 · owner, Prompt 91] the rep's chosen plan: its messages a month and its AED gate (AED 6 per 1,000 messages)
+  const planFor = async (uid: string): Promise<{ messages: number; aed: number } | null> => {
+    const e = await billing.entitlement(uid, Date.now());
+    return e.planMessages != null ? { messages: e.planMessages, aed: planGateAed(e.planMessages, config.monthlyAiAllowanceAed, config.monthlyMessages) } : null;
+  };
   const aiGate = new AiGate({
     allowance: aiAllowance,
     allowanceAed: config.monthlyAiAllowanceAed,
     messagesAllowance: config.monthlyMessages, // [P84-5] a window the gate opens first gets the same figures as the status
     trialAllowanceAed: config.trialAiAllowanceAed,
     trialMessagesAllowance: config.trialMessages,
+    planFor,
     alertThresholdAed: config.aiSpendAlertAed,
     billingWindowFor: aiBillingWindowFor,
     isPaused: () => pauseFlag.paused(),
@@ -350,7 +362,7 @@ async function main(): Promise<void> {
   // [USAGE-ALLOWANCE · D4] The rep-facing status + the pre-call "is AI stopped?" check used by import,
   // questions, and the scheduled AI jobs so they refuse/skip up front instead of calling a model to
   // discover it.
-  const allowanceStatus = new AllowanceStatusService({ allowance: aiAllowance, allowanceAed: config.monthlyAiAllowanceAed, messagesAllowance: config.monthlyMessages, trialAllowanceAed: config.trialAiAllowanceAed, trialMessagesAllowance: config.trialMessages, billingWindowFor: aiBillingWindowFor }); // [P84-5] a trial: 5,000 messages, AED 30
+  const allowanceStatus = new AllowanceStatusService({ allowance: aiAllowance, allowanceAed: config.monthlyAiAllowanceAed, messagesAllowance: config.monthlyMessages, trialAllowanceAed: config.trialAiAllowanceAed, trialMessagesAllowance: config.trialMessages, planFor, billingWindowFor: aiBillingWindowFor }); // [P84-5] a trial: 5,000 messages, AED 30
   // [P83 · owner] A chat's messages (stripped) are counted once, against the month and then the packs, before it is read.
   // Not enough left → it waits, unread. Notes and voice notes have no messages, so they never count.
   const chargeChatMessages = async (u: string, id: string): Promise<boolean> =>
@@ -408,7 +420,7 @@ async function main(): Promise<void> {
   const restriction = createRestrictionService(erasureRequestRepo);
   // [P24-2] delivered promises become To Confirm suggestions — never auto-completed.
   // [P47] a restricted person's promise never surfaces as a suggestion: promises are read through the restriction
-  const keptSuggestions = new KeptSuggestionService({ suggestions: createKeptSuggestionRepository(config, appPool), facts: restrictingFacts(facts, restriction, notes, clients), clients });
+  const keptSuggestions = new KeptSuggestionService({ suggestions: createKeptSuggestionRepository(config, appPool), facts: restrictingFacts(facts, restriction, notes, clients), clients, restriction, notes });
   // [P50-2] "Is 'Khalid' the same person as Khalid Al Mansoori?": asked after extraction, answered in Needs your answer
   const samePerson = new SamePersonService({ links: createPersonLinkRepository(config, appPool), clients, notes, aliases: contactAliases, restriction });
   const extraction = createExtractionService(config, clients, notes, facts, extractionLogs, repGlossary, modelRouter, extractionLimiter, meetings, (userId) => auth.timezoneFor(userId), requirements, matching, importCost, aiExhausted, extractionAliasesFor(contactAliases), extractionHealth, verifiedGate, clientPointers, restriction, keptSuggestions, samePerson);

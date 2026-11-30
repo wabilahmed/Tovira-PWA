@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest';
 import { render, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { SubscribeNow, ALLOWANCE_RESET_LINE } from './SubscribeUpsell.js';
-import { PLANS } from './plans.js';
+import { FROM_PRICE, PLAN_MESSAGES, planPriceLabel } from './plans.js';
 
 // [P91 · owner, 28 Nov] The annual tests moved to monthly in P90-3 are restored as they were, and run with the annual
 // switch turned on here, so the annual path stays covered whatever the app shows. The hidden state is pinned in
@@ -10,29 +10,44 @@ import { PLANS } from './plans.js';
 vi.mock('./plans.js', async (importOriginal) => ({ ...(await importOriginal<typeof import('./plans.js')>()), ANNUAL_AVAILABLE: true }));
 
 describe('<SubscribeNow>', () => {
-  it('offers both plans, each starting checkout for the right plan, with the reset line', async () => {
+  // [P96 · owner, Prompt 91, 30 Nov] moved: one action, "Choose your plan", which opens the plans (it used to expect two
+  // buttons, "$690 a year · save $138" as the primary one and "$69 a month", each starting checkout for its own plan,
+  // and the line "Subscribing gives you 10,000 messages a month.").
+  it('offers one action, "Choose your plan", that opens the plans, with the line about choosing your messages', async () => {
     const onSubscribe = vi.fn();
     render(<SubscribeNow onSubscribe={onSubscribe} />);
 
-    // [P92 · owner, Prompt 89, 28 Nov] moved: "$690 a year · save $138" and "$69 a month" (was AED 2,990 / year · save AED 598, AED 299 / month)
-    const yearly = screen.getByRole('button', { name: '$690 a year · save $138' });
-    const monthly = screen.getByRole('button', { name: '$69 a month' });
-    // the yearly plan is the visually primary action
-    expect(yearly).toHaveClass('tov-primary');
-    expect(monthly).not.toHaveClass('tov-primary');
-    expect(screen.getByTestId('subscribe-upsell')).toHaveTextContent(ALLOWANCE_RESET_LINE);
+    const choose = screen.getByRole('button', { name: 'Choose your plan' });
+    expect(choose).toBe(screen.getByTestId('subscribe-choose'));
+    // the one action is the visually primary one
+    expect(choose).toHaveClass('tov-primary');
+    expect(ALLOWANCE_RESET_LINE).toBe('You choose how many messages you get each month.');
+    expect(screen.getByTestId('subscribe-upsell')).toHaveTextContent('From $22 a month. You choose how many messages you get each month.');
 
-    await userEvent.click(yearly);
-    expect(onSubscribe).toHaveBeenLastCalledWith('annual');
-    await userEvent.click(monthly);
+    await userEvent.click(choose);
     expect(onSubscribe).toHaveBeenLastCalledWith('monthly');
+    expect(onSubscribe).toHaveBeenCalledTimes(1);
+
+    // NEGATIVE: no plan is chosen here, so there is no button per plan and no other button at all
+    expect(screen.getAllByRole('button')).toHaveLength(1);
+    expect(screen.queryByTestId('subscribe-annual')).toBeNull();
+    expect(screen.queryByTestId('subscribe-monthly')).toBeNull();
+    expect(onSubscribe).not.toHaveBeenCalledWith('annual');
   });
 
-  it('shows the prices from the shared PLANS source (no divergent hardcoded numbers)', () => {
+  // [P96 · owner, Prompt 91, 30 Nov] moved: the one price is "From $22 a month", from the shared source (it used to expect
+  // PLANS.monthly.price, PLANS.annual.price and PLANS.annual.save to be '$69 a month', '$690 a year' and 'save $138',
+  // each on a button; PLANS no longer exists).
+  it('shows its one price from the shared plans source (no divergent hardcoded numbers)', () => {
     render(<SubscribeNow onSubscribe={vi.fn()} />);
-    // [P92 · owner, Prompt 89, 28 Nov] a dollar sign is not a pattern: the names are matched as plain text
-    expect(screen.getByRole('button', { name: (n) => n === PLANS.monthly.price })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: (n) => n.startsWith(PLANS.annual.price) })).toBeInTheDocument();
-    expect([PLANS.monthly.price, PLANS.annual.price, PLANS.annual.save]).toEqual(['$69 a month', '$690 a year', 'save $138']);
+    // a dollar sign is not a pattern: the price is matched as plain text
+    expect(screen.getByTestId('subscribe-from').textContent).toBe(FROM_PRICE);
+    expect(FROM_PRICE).toBe(`From ${planPriceLabel('monthly', PLAN_MESSAGES.min)}`);
+    expect([FROM_PRICE, PLAN_MESSAGES.min]).toEqual(['From $22 a month', 1000]);
+    // NEGATIVE: no other price, no old price, no dirhams, no yearly figure, no saving
+    const text = screen.getByTestId('subscribe-upsell').textContent ?? '';
+    expect(text.match(/\$[\d,.]*\d/g)).toEqual(['$22']);
+    expect(text).not.toMatch(/AED|\$69|690|a year|save/i);
+    expect(screen.getByRole('button').textContent).not.toMatch(/\$|\d/);
   });
 });

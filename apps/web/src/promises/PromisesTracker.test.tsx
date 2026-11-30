@@ -265,6 +265,23 @@ describe('[P46-6b] the Promises screen', () => {
     expect(within(sheet).getByRole('button', { name: /delete promise/i })).toHaveClass('ui-btn--danger');
   });
 
+  // [P96-6A · owner, Prompt 91, 30 Nov] "Delete" on a single promise is alert: alert text and border on a white
+  // button, the same treatment as "Delete my account" (the class ui-btn--delete).
+  it('[P96-6A] Delete on a single promise carries the delete class (alert text and border on white)', async () => {
+    render(<PromisesTracker api={api()} now={NOW} />);
+    await openRow('Introduce him to the finance team');
+    const del = within(screen.getByRole('dialog')).getByRole('button', { name: /delete promise/i });
+    expect(del).toHaveClass('ui-btn--delete');
+    expect(del).toHaveTextContent('Delete');
+  });
+  it('[P96-6A] NEGATIVE: no other button in the promise sheet is alert', async () => {
+    render(<PromisesTracker api={api()} now={NOW} />);
+    await openRow('Introduce him to the finance team');
+    const others = within(screen.getByRole('dialog')).getAllByRole('button').filter((b) => !/delete promise/i.test(b.getAttribute('aria-label') ?? ''));
+    expect(others.length).toBeGreaterThan(2);
+    for (const b of others) expect(b.className, b.textContent ?? '').not.toMatch(/ui-btn--delete/);
+  });
+
   it('NEGATIVE: a promise with a date has no "when is it due?" answer', async () => {
     render(<PromisesTracker api={api()} now={NOW} />);
     await openRow('Send the revised proposal');

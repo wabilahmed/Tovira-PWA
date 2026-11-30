@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, waitFor } from '@testing-library/react';
+import { render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { Billing, type BillingApi } from './Billing.js';
 import type { Entitlement } from './billingClient.js';
@@ -12,27 +12,52 @@ vi.mock('./plans.js', async (importOriginal) => ({ ...(await importOriginal<type
 const NOW = Date.parse('2026-07-15T00:00:00Z');
 const DAY = 24 * 60 * 60 * 1000;
 
+// [P96 · owner, Prompt 91, 30 Nov] moved: the api also quotes and makes a plan change (it used to be status, checkout and
+// portal only). Nothing in this file changes a plan, so both refuse; billing/choose-your-messages.test.tsx covers them.
 function makeApi(status: Entitlement | null, url: string | null = 'https://checkout.test/x', portalUrl: string | null = 'https://portal.test/x'): BillingApi {
-  return { status: vi.fn().mockResolvedValue(status), checkout: vi.fn().mockResolvedValue(url), portal: vi.fn().mockResolvedValue(portalUrl) };
+  return {
+    status: vi.fn().mockResolvedValue(status),
+    checkout: vi.fn().mockResolvedValue(url),
+    portal: vi.fn().mockResolvedValue(portalUrl),
+    quotePlan: vi.fn().mockResolvedValue({ ok: false, message: 'not used here' }),
+    changePlan: vi.fn().mockResolvedValue({ ok: false, message: 'not used here' }),
+  };
 }
 
 describe('<Billing>', () => {
-  it('shows trial days remaining and monthly + annual Subscribe buttons', async () => {
+  // [P96 · owner, Prompt 91, 30 Nov] moved: the picker, with Monthly and Yearly to choose between and one "Subscribe"
+  // button (it used to expect two buttons, "Subscribe monthly" and "Subscribe annually").
+  it('shows trial days remaining and the picker: Monthly and Yearly, and one Subscribe button', async () => {
     render(<Billing api={makeApi({ entitled: true, status: 'trialing', trialEndsAt: NOW + 3 * DAY })} now={NOW} />);
     expect(await screen.findByTestId('trial-status')).toHaveTextContent(/3 days left/i);
-    expect(screen.getByRole('button', { name: /subscribe monthly/i })).toBeInTheDocument();
-    expect(screen.getByRole('button', { name: /subscribe annually/i })).toBeInTheDocument();
+    const picker = within(screen.getByTestId('plan-picker'));
+    expect(picker.getByRole('radio', { name: 'Monthly' })).toHaveAttribute('aria-checked', 'true');
+    expect(picker.getByRole('radio', { name: /Yearly/ })).toHaveAttribute('aria-checked', 'false');
+    expect((screen.getByTestId('plan-messages') as HTMLInputElement).value).toBe('10,000');
+    expect(screen.getByTestId('plan-price')).toHaveTextContent('$49 a month');
+    expect(screen.getAllByRole('button', { name: /subscribe/i })).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Subscribe' })).toBe(screen.getByTestId('plan-submit'));
+    expect(screen.queryByRole('button', { name: /subscribe monthly|subscribe annually/i })).toBeNull();
   });
 
   // [P5-5] the annual price is shown as a yearly charge, never as a monthly one.
+  // [P96 · owner, Prompt 91, 30 Nov] moved: "$490 a year" in the picker once Yearly is chosen, beside "2 months free", and
+  // "$49 a month" on Monthly (it used to expect the buttons "Subscribe annually: $690 a year (2 months free)" and
+  // "Subscribe monthly: $69 a month"). Earlier: [P92] "$690 a year" (was AED 2,990 / year).
   it('shows the annual price as yearly, never as a monthly charge', async () => {
+    const user = userEvent.setup();
     render(<Billing api={makeApi({ entitled: false, status: 'none', trialEndsAt: 0 })} now={NOW} />);
-    const annual = await screen.findByRole('button', { name: /subscribe annually/i });
-    // [P92 · owner, Prompt 89, 28 Nov] moved: "$690 a year" (was AED 2,990 / year)
-    expect(annual).toHaveTextContent('Subscribe annually: $690 a year (2 months free)');
-    expect(annual).not.toHaveTextContent(/690 a month|690 \/ month/);
-    expect(screen.getByRole('button', { name: /subscribe monthly/i })).toHaveTextContent('Subscribe monthly: $69 a month');
-    expect(document.body.textContent).not.toMatch(/AED|2,990|\b299\b/);
+    const price = await screen.findByTestId('plan-price');
+    expect(price.textContent).toBe('$49 a month');
+    expect(document.body.textContent).not.toMatch(/a year/); // on Monthly no yearly price is shown at all
+    const yearly = screen.getByRole('radio', { name: 'Yearly 2 months free' });
+    await user.click(yearly);
+    expect(yearly).toHaveAttribute('aria-checked', 'true');
+    expect(price.textContent).toBe('$490 a year');
+    expect(document.body.textContent).not.toMatch(/490 a month|490 \/ month|\$49 a month/);
+    await user.click(screen.getByRole('radio', { name: 'Monthly' }));
+    expect(price.textContent).toBe('$49 a month');
+    expect(document.body.textContent).not.toMatch(/AED|2,990|\b299\b|\$69|\b690\b/);
   });
 
   it('shows the subscribed state and hides Subscribe when active', async () => {
@@ -73,15 +98,23 @@ describe('<Billing>', () => {
   });
 
   // POSITIVE: each plan starts checkout for that plan and redirects.
+  // [P96 · owner, Prompt 91, 30 Nov] moved: one Subscribe button, checkout for the plan chosen in the picker and its number
+  // of messages (it used to expect checkout('monthly') from "Subscribe monthly" and checkout('annual') from "Subscribe
+  // annually", with no number).
   it('starts monthly and annual checkout for the chosen plan', async () => {
     const user = userEvent.setup();
     const onRedirect = vi.fn();
     const api = makeApi({ entitled: true, status: 'trialing', trialEndsAt: NOW + DAY }, 'https://checkout.test/go');
     render(<Billing api={api} now={NOW} onRedirect={onRedirect} />);
-    await user.click(await screen.findByRole('button', { name: /subscribe monthly/i }));
-    await waitFor(() => expect(api.checkout).toHaveBeenCalledWith('monthly'));
-    await user.click(screen.getByRole('button', { name: /subscribe annually/i }));
-    await waitFor(() => expect(api.checkout).toHaveBeenCalledWith('annual'));
+    await user.click(await screen.findByRole('button', { name: 'Subscribe' }));
+    await waitFor(() => expect(api.checkout).toHaveBeenCalledWith('monthly', 10_000));
+    await waitFor(() => expect(onRedirect).toHaveBeenCalledTimes(1));
+    expect(api.checkout).toHaveBeenCalledTimes(1);
+    await user.click(screen.getByRole('radio', { name: /Yearly/ }));
+    expect(api.checkout).toHaveBeenCalledTimes(1); // choosing a plan starts nothing by itself
+    await user.click(screen.getByRole('button', { name: 'Subscribe' }));
+    await waitFor(() => expect(api.checkout).toHaveBeenLastCalledWith('annual', 10_000));
+    expect(api.checkout).toHaveBeenCalledTimes(2);
     expect(onRedirect).toHaveBeenCalledWith('https://checkout.test/go');
   });
 
@@ -119,7 +152,8 @@ describe('<Billing>', () => {
     const user = userEvent.setup();
     const onRedirect = vi.fn();
     render(<Billing api={makeApi({ entitled: true, status: 'trialing', trialEndsAt: NOW + DAY }, null)} now={NOW} onRedirect={onRedirect} />);
-    await user.click(await screen.findByRole('button', { name: /subscribe monthly/i }));
+    // [P96 · owner, Prompt 91, 30 Nov] moved: the picker's one "Subscribe" button (it used to click "Subscribe monthly")
+    await user.click(await screen.findByRole('button', { name: 'Subscribe' }));
     expect(await screen.findByRole('alert')).toBeInTheDocument();
     expect(onRedirect).not.toHaveBeenCalled();
   });

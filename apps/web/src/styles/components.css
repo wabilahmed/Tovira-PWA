@@ -108,6 +108,31 @@ button.ui-btn--delete:hover:not(:disabled) { border-color: var(--color-alert); }
 .ui-tab[aria-selected='true'] { background: var(--color-raised); color: var(--color-text); box-shadow: var(--elev-1); }
 .ui-tab:hover:not(:disabled) { border-color: transparent; }
 
+/* ---- Plan picker [P96 · owner, Prompt 91]: a large number, minus and plus steps, Monthly / Yearly, the price ---- */
+.ui-picker { display: flex; flex-direction: column; align-items: center; gap: var(--space-4); padding: var(--space-5); border: var(--border-1); border-radius: var(--radius-3); background: var(--color-raised); text-align: center; min-width: 0; }
+.ui-picker__plans { display: flex; gap: var(--space-1); padding: var(--space-1); border-radius: var(--radius-pill); background: var(--color-sunken); }
+.ui-picker__plan, button.ui-picker__plan { min-height: var(--touch); padding: 0 var(--space-4); border: none; border-radius: var(--radius-pill); background: none; color: var(--color-muted); font: inherit; font-size: var(--text-secondary-size); font-weight: 600; cursor: pointer; }
+.ui-picker__plan[aria-checked='true'] { background: var(--color-raised); color: var(--color-text); box-shadow: var(--elev-1); }
+.ui-picker__plan:disabled { cursor: not-allowed; }
+.ui-picker__note { font-weight: 400; }
+.ui-picker__dial { display: flex; flex-wrap: wrap; gap: var(--space-3) var(--space-2); width: 100%; align-items: center; justify-content: center; }
+.ui-picker__count { display: flex; flex-direction: column; align-items: center; gap: var(--space-1); order: -1; min-width: 0; flex: 0 0 100%; }
+.ui-picker__number { width: 100%; max-width: 100%; box-sizing: border-box; min-height: var(--touch); padding: 0; border: none; border-bottom: 1px solid var(--color-border-control); border-radius: 0; background: none; color: var(--color-text); text-align: center; font-family: var(--font-display); font-size: var(--text-display-size); font-weight: var(--text-display-weight); line-height: var(--text-display-lh); font-variant-numeric: tabular-nums; }
+.ui-picker__number:focus { outline: var(--border-2); outline-offset: var(--space-1); }
+.ui-picker__steps { display: flex; gap: var(--space-2); justify-content: center; flex-wrap: nowrap; }
+.ui-picker__step, button.ui-picker__step { min-width: var(--space-7); min-height: var(--touch); padding: 0 var(--space-3); border: 1px solid var(--color-border-control); border-radius: var(--radius-pill); background: var(--color-raised); color: var(--color-text); font: inherit; font-size: var(--text-secondary-size); font-weight: 600; font-variant-numeric: tabular-nums; cursor: pointer; white-space: nowrap; }
+.ui-picker__step:disabled { color: var(--color-faint); cursor: not-allowed; }
+.ui-picker__price { margin: 0; font-family: var(--font-display); font-size: var(--text-title-size); font-weight: var(--text-title-weight); line-height: var(--text-title-lh); color: var(--color-text); }
+/* The review of a plan change: the plan now, the plan after, the one sentence, the choice of when, the confirm. */
+.ui-change { display: flex; flex-direction: column; gap: var(--space-4); padding: var(--space-5); border: var(--border-1); border-radius: var(--radius-3); background: var(--color-raised); min-width: 0; }
+.ui-change__rows { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: var(--space-2) var(--space-4); margin: 0; }
+.ui-change__rows dt { font-size: var(--text-secondary-size); line-height: var(--text-secondary-lh); color: var(--color-muted); }
+.ui-change__rows dd { margin: 0; font-weight: 600; }
+.ui-change__when { display: flex; flex-wrap: wrap; gap: var(--space-4); border: none; padding: 0; margin: 0; }
+.ui-change__when input { accent-color: var(--color-text); }
+.ui-picker, .ui-change { margin-top: var(--space-4); margin-bottom: var(--space-4); }
+.ui-change__when label { display: inline-flex; align-items: center; gap: var(--space-2); min-height: var(--touch); cursor: pointer; }
+
 /* ---- Inputs --------------------------------------------------------------------------------- */
 .ui-field { display: flex; flex-direction: column; gap: var(--space-2); }
 .ui-field__label { font-size: var(--text-secondary-size); font-weight: 600; line-height: var(--text-secondary-lh); color: var(--color-text); }

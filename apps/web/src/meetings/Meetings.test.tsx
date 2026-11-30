@@ -153,6 +153,18 @@ describe('<Meetings>', () => {
     await waitFor(() => expect(screen.queryByTestId('meeting')).toBeNull());
     expect(api.remove).toHaveBeenCalledWith('m1');
   });
+
+  // [P96-6A · owner, Prompt 91, 30 Nov] deleting a single meeting is alert, as "Delete my account" is: alert text and
+  // border on a white button (the class ui-btn--delete). The button's word, "Remove", is unchanged.
+  it('[P96-6A] the button that deletes a single meeting carries the delete class', async () => {
+    render(<Meetings api={makeApi({ list: vi.fn().mockResolvedValue([meeting]) })} clients={clients} />);
+    expect(await screen.findByRole('button', { name: /remove/i })).toHaveClass('ui-btn--delete');
+  });
+  it('[P96-6A] NEGATIVE: Confirm on an unconfirmed meeting is not alert', async () => {
+    render(<Meetings api={makeApi({ list: vi.fn().mockResolvedValue([{ ...meeting, confirmed: false }]) })} clients={clients} />);
+    expect(await screen.findByRole('button', { name: /remove/i })).toHaveClass('ui-btn--delete');
+    expect(screen.getByRole('button', { name: /^confirm$/i }).className).not.toMatch(/ui-btn--delete/);
+  });
 });
 
 describe('[AUDIT item 2] inline meeting reschedule', () => {

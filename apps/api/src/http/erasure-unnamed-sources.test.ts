@@ -25,6 +25,7 @@ import type { StubPushSender } from '../adapters/push/stub-sender.js';
  * had the same rule) and the daily digest's count (it counted a cached Today item the restriction withholds). All now
  * use the same rule as Today and notifications. Push and the Monday Statement already held (they read the restricted
  * views when they are built); their tests pin it.
+ * Stores it reaches (restriction-registry.ts): daily_priorities (the cached Today list), client_pointers, notifications.
  */
 const MARK = 'LANTERNFJORD';
 const DAY = 86_400_000;

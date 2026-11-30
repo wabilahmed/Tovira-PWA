@@ -5,6 +5,7 @@ import type { ImportedMessage } from '../../ports/note-repository.js';
 import type { ExtractedPromise } from '../extraction/types.js';
 import { deliveryFor } from '../extraction/windowed.js';
 import { promiseDedupeKey } from '../facts/promise-identity.js';
+import { factWithholder, type RestrictionSource, type NoteLister } from '../erasure/surface-filter.js';
 
 /**
  * [P24-2] Kept promises are a SUGGESTION, never an automatic completion. After a chat is extracted (single
@@ -52,6 +53,10 @@ export class KeptSuggestionService {
     facts: Pick<FactsRepository, 'listPromisesByUser' | 'markPromiseDone' | 'reopenPromise'>;
     clients: Pick<ClientRepository, 'listByUser'>;
     now?: () => number;
+    /** [P88-2] The erasure restriction and the raw notes it reads: a suggestion whose delivery message is the restricted
+     *  person's is withheld, even when the promise is someone else's (the promise is withheld through `facts`). */
+    restriction?: RestrictionSource;
+    notes?: NoteLister;
   }) {}
 
   /** After a chat's extraction is saved: suggest each delivered promise once per delivery message. */
@@ -80,10 +85,12 @@ export class KeptSuggestionService {
   async listOpen(userId: string): Promise<KeptSuggestionView[]> {
     const [rows, clients] = await Promise.all([this.deps.suggestions.listOpen(userId), this.deps.clients.listByUser(userId)]);
     const nameOf = new Map(clients.map((c) => [c.id, c.name]));
+    const withheld = this.deps.notes ? await factWithholder(userId, this.deps.restriction, this.deps.notes, (id) => nameOf.get(id)) : null;
     const out: KeptSuggestionView[] = [];
     for (const r of rows) {
       const p = await this.currentPromise(userId, r.clientId, r.promiseKey);
       if (!p) continue;
+      if (withheld && ((await withheld({ clientId: r.clientId, noteId: r.noteId || null, quote: r.deliveryBody })) || (await withheld({ clientId: r.clientId, noteId: r.noteId || null, quote: r.promiseSpan })))) continue; // [P88-2]
       const clientName = nameOf.get(r.clientId) ?? 'your client';
       out.push({
         id: r.id, promiseId: p.id, clientId: r.clientId, clientName,

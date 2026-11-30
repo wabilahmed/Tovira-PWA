@@ -112,10 +112,13 @@ describe('[P83] the custom pack checkout', () => {
     expect((await status(token)).messagesTotal).toBe(10_000);
   });
 
-  it('a custom checkout opened before the change and paid in dirhams afterwards is still credited (AED 150.00 for 5,000)', async () => {
+  // [P96 · owner, Prompt 91, 30 Nov] moved: "removing the old dirham plan and pack numbers". The old dirham price of a
+  // custom pack is gone with them (a checkout lasts a day; none opened before 28 Nov is left), so a dirham payment is
+  // no longer credited. This test used to expect AED 150.00 for 5,000 to be credited.
+  it('NEGATIVE: a custom pack paid in dirhams at its old price is not credited', async () => {
     const { token, userId } = await subscriber('custom-legacy@example.com');
     await paid('evt_custom_legacy', userId, 'custom_5000', 15_000, 'aed');
-    expect(await status(token)).toMatchObject({ messagesTotal: 15_000, lastTopupMessages: 5000 });
+    expect(await status(token)).toMatchObject({ messagesTotal: 10_000, lastTopupMessages: null });
   });
 
   it('a fixed pack adds its messages after the webhook (+1,500 for USD 14, +3,000 for USD 27, +5,000 for USD 41)', async () => {

@@ -1,26 +1,59 @@
 import { describe, it, expect } from 'vitest';
 import {
-  PRICE_CURRENCY, PLAN_PRICES, PLAN_RATE_CENTS_PER_1000, PACK_PRICES, CUSTOM_PACK_BANDS, customPackPriceCents,
-  customPackRateCentsPer1000, packPriceCents, legacyPackPriceFils, planPriceLabel, formatUsd,
+  PRICE_CURRENCY, PLAN_PRICING, PLAN_MESSAGES, PLAN_RATE_CENTS_PER_1000, PACK_PRICES, CUSTOM_PACK_BANDS, customPackPriceCents,
+  customPackRateCentsPer1000, packPriceCents, planPriceLabel, planPriceCents, planUnits, planMessagesCheck, snapPlanMessages, formatUsd,
 } from './prices.js';
-import { CUSTOM_PACK, MONTHLY_MESSAGES, TOP_UP_PACKS, customPackCheck } from '../../config.js';
+import { CUSTOM_PACK, TOP_UP_PACKS, customPackCheck } from '../../config.js';
 
 /**
  * [P92 · owner, Prompt 89, 28 Nov] "Monthly is USD 69. Yearly is USD 690." "Message packs move to US dollars. These are
  * my prices; do not round or adjust them." This file is the one place a price is set: the checkout guard, the pack
  * checkout, the screens and the health view all read it.
  */
-describe('[P92] the plan prices', () => {
-  it('USD 69.00 every month, USD 690.00 every year', () => {
+// [P96 · owner, Prompt 91, 30 Nov] "The fixed $69 plan is replaced. Under the new model 10,000 messages costs $49 a
+// month." The pins below moved from USD 69 / USD 690 / USD 6.90 per 1,000 with that instruction.
+describe('[P96] choose your messages: the plan price', () => {
+  it('monthly = USD 19.00 + USD 0.30 per 100 messages; yearly = USD 190.00 + USD 3.00 per 100 (ten times monthly)', () => {
     expect(PRICE_CURRENCY).toBe('usd');
-    expect(PLAN_PRICES.monthly).toEqual({ cents: 6900, interval: 'month' });
-    expect(PLAN_PRICES.annual).toEqual({ cents: 69000, interval: 'year' });
-    expect(planPriceLabel('monthly')).toBe('$69 a month');
-    expect(planPriceLabel('annual')).toBe('$690 a year');
+    expect(PLAN_PRICING.monthly).toEqual({ baseCents: 1900, unitCents: 30, interval: 'month' });
+    expect(PLAN_PRICING.annual).toEqual({ baseCents: 19000, unitCents: 300, interval: 'year' });
+    expect(PLAN_MESSAGES).toEqual({ min: 1000, max: 50_000, step: 100, default: 10_000 });
   });
-  it('the plan is USD 6.90 per 1,000 messages', () => {
-    expect(PLAN_RATE_CENTS_PER_1000).toBe(690);
-    expect((PLAN_PRICES.monthly.cents * 1000) / MONTHLY_MESSAGES).toBe(690);
+  it("the owner's examples: 1,000 = $22, 5,000 = $34, 10,000 = $49, 25,000 = $94, 50,000 = $169; yearly at 10,000 = $490", () => {
+    expect([1000, 5000, 10_000, 25_000, 50_000].map((n) => planPriceCents('monthly', n))).toEqual([2200, 3400, 4900, 9400, 16_900]);
+    expect(planPriceCents('annual', 10_000)).toBe(49_000);
+    expect(planPriceLabel('monthly', 10_000)).toBe('$49 a month');
+    expect(planPriceLabel('annual', 10_000)).toBe('$490 a year');
+    expect(planPriceLabel('monthly', 1000)).toBe('$22 a month');
+    expect(planPriceLabel('monthly', 1100)).toBe('$22.30 a month');
+  });
+  it('every level from 1,000 to 50,000: a whole number of cents, the yearly price exactly ten times the monthly', () => {
+    let levels = 0;
+    for (let n = PLAN_MESSAGES.min; n <= PLAN_MESSAGES.max; n += PLAN_MESSAGES.step) {
+      const m = planPriceCents('monthly', n);
+      expect(Number.isInteger(m)).toBe(true);
+      expect(m).toBe(1900 + (n / 100) * 30);
+      expect(planPriceCents('annual', n)).toBe(m * 10);
+      expect(planUnits(n)).toBe(n / 100);
+      levels += 1;
+    }
+    expect(levels).toBe(491);
+  });
+  it('NEGATIVE: 999, 1,050, 50,100, a fraction and a non-number are refused, never rounded by the server', () => {
+    for (const bad of [999, 1050, 50_100, 0, -1000, 1000.5, Number.NaN, Infinity, '10000', null, undefined]) {
+      expect(planMessagesCheck(bad).ok).toBe(false);
+      expect(() => planPriceCents('monthly', bad as number)).toThrow();
+    }
+    expect((planMessagesCheck(50_100) as { message: string }).message).toContain('hello@tovira.io');
+    for (const good of [1000, 1100, 7500, 50_000]) expect(planMessagesCheck(good)).toEqual({ ok: true });
+  });
+  it('the picker snaps a typed number to the nearest 100 and keeps it between 1,000 and 50,000', () => {
+    expect([1050, 1049, 999, 12, 50_100, 7449, 7450, 99_999].map(snapPlanMessages)).toEqual([1100, 1000, 1000, 1000, 50_000, 7400, 7500, 50_000]);
+    expect(snapPlanMessages(Number.NaN)).toBe(10_000);
+  });
+  it('the rate for more messages is USD 3.00 per 1,000', () => {
+    expect(PLAN_RATE_CENTS_PER_1000).toBe(300);
+    expect(planPriceCents('monthly', 2000) - planPriceCents('monthly', 1000)).toBe(PLAN_RATE_CENTS_PER_1000);
   });
 });
 
@@ -70,7 +103,7 @@ describe('[P92] the message packs', () => {
     expect(packPriceCents('custom_2000')).toBe(1800);
     expect(packPriceCents('custom_10000')).toBe(8200);
   });
-  // The rule kept from P83: "a pack is never cheaper per message than the plan. The plan is now USD 6.90 per 1,000."
+  // The rule kept from P83: "a pack is never cheaper per message than the plan. The plan is now USD 6.90 per 1,000." [P96] now USD 3.00 per 1,000.
   it('RULE: no pack, fixed or custom, is ever cheaper per message than the plan', () => {
     for (const p of PACK_PRICES) expect((p.cents * 1000) / p.messages).toBeGreaterThanOrEqual(PLAN_RATE_CENTS_PER_1000);
     for (const b of CUSTOM_PACK_BANDS) expect(b.centsPer1000).toBeGreaterThanOrEqual(PLAN_RATE_CENTS_PER_1000);
@@ -78,18 +111,14 @@ describe('[P92] the message packs', () => {
       expect((customPackPriceCents(n) * 1000) / n).toBeGreaterThanOrEqual(PLAN_RATE_CENTS_PER_1000);
     }
   });
-  it('a custom checkout opened before the change (in dirhams) keeps its old price, so it can still be credited', () => {
-    expect(legacyPackPriceFils('custom_2000')).toBe(6600);
-    expect(legacyPackPriceFils('custom_10000')).toBe(30_000);
-    expect(legacyPackPriceFils('custom_1250')).toBeNull();
-    expect(legacyPackPriceFils('topup_50')).toBeNull();
-  });
+  // [P96 · owner, Prompt 91] the dirham numbers are removed: a checkout lasts a day, so none opened before 28 Nov is left.
 });
 
 describe('[P92] dollars as shown', () => {
   it('whole dollars for a plan, always two decimals for a pack', () => {
-    expect(formatUsd(6900, { whole: true })).toBe('$69');
-    expect(formatUsd(69000, { whole: true })).toBe('$690');
+    expect(formatUsd(4900, { whole: true })).toBe('$49');
+    expect(formatUsd(49000, { whole: true })).toBe('$490');
+    expect(formatUsd(2230, { whole: true })).toBe('$22.30');
     expect(formatUsd(1400)).toBe('$14.00');
     expect(formatUsd(4510)).toBe('$45.10');
     expect(formatUsd(4_100_000)).toBe('$41,000.00');

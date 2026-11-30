@@ -15,9 +15,17 @@ describe('<Locked>', () => {
     const onSubscribe = vi.fn();
     render(<Locked onSubscribe={onSubscribe} />);
     expect(screen.getByRole('status')).toHaveTextContent(/your trial has ended\. subscribe to reopen your book\./i);
-    expect(screen.getByTestId('subscribe-upsell')).toHaveTextContent('Subscribing gives you 10,000 messages a month.'); // [P37 · owner] was "…to the full AED 60."; [P83] in messages
-    await userEvent.click(screen.getByTestId('subscribe-annual'));
-    expect(onSubscribe).toHaveBeenLastCalledWith('annual');
+    // [P96 · owner, Prompt 91, 30 Nov] moved: "From $22 a month. You choose how many messages you get each month." and one
+    // "Choose your plan" action (it used to expect 'Subscribing gives you 10,000 messages a month.' and a
+    // subscribe-annual button calling onSubscribe('annual')). Earlier: [P37 · owner] "…to the full AED 60."; [P83] in messages.
+    expect(screen.getByTestId('subscribe-upsell')).toHaveTextContent('From $22 a month. You choose how many messages you get each month.');
+    expect(screen.queryByTestId('subscribe-annual')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Choose your plan' }));
+    expect(onSubscribe).toHaveBeenLastCalledWith('monthly');
+    expect(onSubscribe).toHaveBeenCalledTimes(1);
+    // NEGATIVE: no price but the one "From" price, and no dirhams
+    expect((screen.getByRole('status').textContent ?? '').match(/\$[\d,.]*\d/g)).toEqual(['$22']);
+    expect(screen.getByRole('status')).not.toHaveTextContent(/AED|10,000/);
   });
 
   // [P16-3a] An account that never had a trial (status 'none') must NOT be told its trial "ended".

@@ -1,3 +1,5 @@
+import type { PlanQuote } from './planCopy.js';
+
 /** Client for the trial + subscription (P5-1/P5-2). Webhooks are the server's
  *  source of truth — this only reads status and starts checkout. */
 
@@ -13,7 +15,18 @@ export interface Entitlement {
   hostedInvoiceUrl?: string | null;
   /** [P72-2] free access given in Admin (no Stripe subscription behind it) */
   freeAccess?: boolean;
+  /** [P96 · owner, Prompt 91] The messages a month the subscription has now, and how it is billed; null when it has no
+   *  chosen number (a trial, free access, a subscription from before the change). */
+  planMessages?: number | null;
+  planInterval?: 'month' | 'year' | null;
+  /** [P96] A change that has been set and has not started yet. */
+  pendingPlan?: { messages: number; interval: 'month' | 'year'; effectiveAt: number } | null;
 }
+
+/** [P96] What the server answered to a plan question: its quote, or its plain reason for refusing. */
+export type QuoteResult = { ok: true; quote: PlanQuote } | { ok: false; message: string };
+export type ChangeResult = { ok: true; quote: PlanQuote | null; chargedCents: number } | { ok: false; message: string };
+const TRY_AGAIN = 'Something went wrong. Nothing has changed. Please try again.';
 
 // [TRIAL-14] The usage-gated trial-extension incentive is removed — the trial is a flat 14 days, so
 // there is no "earn more days" state to render and no /billing/incentive endpoint to read.
@@ -45,14 +58,37 @@ export class BillingClient {
     }
   }
 
-  /** Start Stripe Checkout for the chosen plan; returns the URL to send the rep to. */
-  async checkout(plan: 'monthly' | 'annual' = 'monthly'): Promise<string | null> {
+  /** [P96] What a plan change would do: the server's quote (amount today, messages now, dates), or why it is refused. */
+  async quotePlan(plan: 'monthly' | 'annual', messages: number, startNow: boolean): Promise<QuoteResult> {
+    try {
+      const res = await fetch(`${this.baseUrl}/billing/plan/quote`, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan, messages, startNow }) });
+      const body = (await res.json().catch(() => ({}))) as PlanQuote & { message?: string };
+      return res.status === 200 ? { ok: true, quote: body } : { ok: false, message: body.message ?? TRY_AGAIN };
+    } catch {
+      return { ok: false, message: TRY_AGAIN };
+    }
+  }
+
+  /** [P96] Make the change. `expectChargeCents` is the amount the confirm button named; the server charges only that. */
+  async changePlan(plan: 'monthly' | 'annual', messages: number, startNow: boolean, expectChargeCents: number): Promise<ChangeResult> {
+    try {
+      const res = await fetch(`${this.baseUrl}/billing/plan/change`, { method: 'POST', credentials: 'include', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ plan, messages, startNow, expectChargeCents }) });
+      const body = (await res.json().catch(() => ({}))) as { status?: string; quote?: PlanQuote; chargedCents?: number; message?: string };
+      if (res.status !== 200) return { ok: false, message: body.message ?? TRY_AGAIN };
+      return { ok: true, quote: body.quote ?? null, chargedCents: body.chargedCents ?? 0 };
+    } catch {
+      return { ok: false, message: TRY_AGAIN };
+    }
+  }
+
+  /** Start Stripe Checkout for the chosen plan and number of messages; returns the URL to send the rep to. */
+  async checkout(plan: 'monthly' | 'annual', messages: number): Promise<string | null> {
     try {
       const res = await fetch(`${this.baseUrl}/billing/checkout`, {
         method: 'POST',
         credentials: 'include',
         headers: { 'content-type': 'application/json' },
-        body: JSON.stringify({ plan }),
+        body: JSON.stringify({ plan, messages }),
       });
       if (res.status !== 200) return null;
       return ((await res.json()) as { url: string }).url;

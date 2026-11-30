@@ -17,7 +17,8 @@ import { HttpReceiptsClient, type Bubble, type ReceiptRef, type ReceiptSource, t
  *  - [P95 · owner] three kinds of bubble, under one legend per group: the client's (grey, left; white with a line on a
  *    grey panel), the rep's own message or note, voice notes too (ink, white text, right), and the message Tovira took
  *    a detail from (the Marker: only a client's, only once the rep has opened or tapped it, one on a screen). The
- *    legend: a grey dot "Client", a black dot "You", and a yellow dot "Where this came from" only while one is marked;
+ *    legend: a grey dot "Client", a black dot "You" (each only when a bubble of that kind is shown, P96-6B), and a
+ *    yellow dot "Where this came from" only while one is marked;
  *  - compact (cards, list lines): only the source bubble; "Show the conversation" opens up to 3 either side,
  *    then "Show full conversation";
  *  - long text clamped to ~4 lines with "Read more" (CSS, so never cut inside a word or a timestamp);
@@ -68,12 +69,17 @@ export function clearMark(): void { setActiveReceipt(null); }
 
 /** [P95 · owner] "Wherever one or more bubbles appear, show a small legend above them: a grey dot 'Client', a black dot
  *  'You', and a yellow dot 'Where this came from' only when a bubble is marked. Show it once per group of bubbles."
- *  A key for the eye: each bubble keeps its own label for a screen reader, so the legend is hidden from one. */
-function Legend({ marked }: { marked: boolean }): JSX.Element {
+ *  A key for the eye: each bubble keeps its own label for a screen reader, so the legend is hidden from one.
+ *  [P96-6B · owner, Prompt 91, 30 Nov] The legend shows only the kinds present in its group: no "You" when no bubble
+ *  shown is the rep's (a chat where the rep was never identified puts everyone on the client's side), no "Client" when
+ *  none is the client's. */
+function Legend({ bubbles, marked }: { bubbles: readonly Bubble[]; marked: boolean }): JSX.Element {
+  const you = bubbles.some(isRepBubble);
+  const client = bubbles.some((b) => !isRepBubble(b));
   return (
     <div className="tov-legend" data-testid="bubble-legend" aria-hidden="true">
-      <span className="tov-legend__item"><span className="tov-legend__dot tov-legend__dot--client" />Client</span>
-      <span className="tov-legend__item"><span className="tov-legend__dot tov-legend__dot--you" />You</span>
+      {client && <span className="tov-legend__item"><span className="tov-legend__dot tov-legend__dot--client" />Client</span>}
+      {you && <span className="tov-legend__item"><span className="tov-legend__dot tov-legend__dot--you" />You</span>}
       {marked && <span className="tov-legend__item" data-testid="legend-marked"><span className="tov-legend__dot tov-legend__dot--marked" />Where this came from</span>}
     </div>
   );
@@ -153,7 +159,7 @@ function SourceThread({ refInfo, compact = true, emptyText, alsoOnExpand }: Rece
 
   return (
     <div className="tov-thread" data-testid="receipt-thread" role="figure" aria-label="Receipt" ref={rootRef}>
-      <Legend marked={list.some((b) => isMarked(b, active))} />
+      <Legend bubbles={list} marked={list.some((b) => isMarked(b, active))} />
       <div className="tov-thread__list">
         {list.map((b, i) => {
           const prev = list[i - 1];
@@ -231,7 +237,7 @@ function ConversationThread({ noteId }: { noteId: string }): JSX.Element {
     <div className="tov-thread tov-thread--conversation" data-testid="receipt-thread" role="figure" aria-label="Conversation">
       {failed ? <p className="tov-thread__empty">This conversation couldn't be loaded. Try again later.</p> : (
         <>
-        {bubbles.length > 0 && <Legend marked={false} />}
+        {bubbles.length > 0 && <Legend bubbles={bubbles} marked={false} />}
         <div className="tov-thread__list tov-thread__list--scroll" ref={listRef}>
           <div ref={topRef} aria-hidden="true" />
           {hasMore && from !== null && (

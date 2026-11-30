@@ -123,7 +123,7 @@ describe('[P5-2] billing via webhooks (source of truth)', () => {
   it('activates only on the webhook, not on a client success redirect', async () => {
     const { billing } = make();
     await billing.onSignup('u', 'rep@x.com', NOW);
-    await billing.checkout('u', 'rep@x.com'); // client would be redirected here
+    await billing.checkout('u', 'rep@x.com', 'monthly', 10_000); // client would be redirected here
     // No webhook yet → still just trialing, NOT active.
     expect((await billing.entitlement('u', NOW)).status).toBe('trialing');
 
@@ -196,7 +196,7 @@ describe('[P14-2] confirmCheckoutSession — server-side success confirmation', 
   it('activates from a PAID session belonging to the user, even if the webhook never arrived', async () => {
     const { billing, stripe } = make();
     await billing.onSignup('u', 'rep@x.com', NOW);
-    const { sessionId } = await stripe.createCheckoutSession('u', 'rep@x.com', 'monthly');
+    const { sessionId } = await stripe.createCheckoutSession('u', 'rep@x.com', 'monthly', 10_000);
     const r = await billing.confirmCheckoutSession('u', sessionId);
     expect(r.paid).toBe(true);
     expect(r.entitlement.status).toBe('active');
@@ -204,7 +204,7 @@ describe('[P14-2] confirmCheckoutSession — server-side success confirmation', 
 
   it('works even with no subscription row (creates it) — the exact missed-webhook + pre-P14-0 case', async () => {
     const { billing, stripe } = make();
-    const { sessionId } = await stripe.createCheckoutSession('u', 'rep@x.com', 'monthly');
+    const { sessionId } = await stripe.createCheckoutSession('u', 'rep@x.com', 'monthly', 10_000);
     const r = await billing.confirmCheckoutSession('u', sessionId);
     expect(r.paid).toBe(true);
     expect(r.entitlement.status).toBe('active');
@@ -212,7 +212,7 @@ describe('[P14-2] confirmCheckoutSession — server-side success confirmation', 
 
   it('NEVER activates or claims payment for a session belonging to ANOTHER user', async () => {
     const { billing, stripe } = make();
-    const other = await stripe.createCheckoutSession('attacker', 'a@x.com', 'monthly');
+    const other = await stripe.createCheckoutSession('attacker', 'a@x.com', 'monthly', 10_000);
     const r = await billing.confirmCheckoutSession('victim', other.sessionId);
     expect(r.paid).toBe(false);
     expect(r.entitlement.status).toBe('none'); // victim is untouched
@@ -234,7 +234,7 @@ describe('[P14-2] confirmCheckoutSession — server-side success confirmation', 
 
   it('is idempotent — repeated confirms keep the account active', async () => {
     const { billing, stripe } = make();
-    const { sessionId } = await stripe.createCheckoutSession('u', 'rep@x.com', 'monthly');
+    const { sessionId } = await stripe.createCheckoutSession('u', 'rep@x.com', 'monthly', 10_000);
     await billing.confirmCheckoutSession('u', sessionId);
     const r = await billing.confirmCheckoutSession('u', sessionId);
     expect(r.paid).toBe(true);
@@ -324,7 +324,7 @@ describe('[INVOICE-DATA] the app supplies customer name + traceable metadata', (
   it('checkout creates a customer carrying the name (and stores it + the customer id)', async () => {
     const { billing, subs, stripe } = make();
     await billing.onSignup('u', 'rep@x.com', NOW);
-    await billing.checkout('u', 'rep@x.com', 'monthly', { name: 'Ahmed Kareem', company: 'Kareem Realty' });
+    await billing.checkout('u', 'rep@x.com', 'monthly', 10_000, { name: 'Ahmed Kareem', company: 'Kareem Realty' });
     expect(stripe.customers).toHaveLength(1);
     expect(stripe.customers[0]).toMatchObject({ userId: 'u', details: { name: 'Ahmed Kareem', company: 'Kareem Realty' } });
     const s = await subs.get('u');
@@ -335,7 +335,7 @@ describe('[INVOICE-DATA] the app supplies customer name + traceable metadata', (
   it('a name change in Settings syncs to the Stripe customer', async () => {
     const { billing, stripe } = make();
     await billing.onSignup('u', 'rep@x.com', NOW);
-    await billing.checkout('u', 'rep@x.com', 'monthly', { name: 'Ahmed' }); // establishes the customer
+    await billing.checkout('u', 'rep@x.com', 'monthly', 10_000, { name: 'Ahmed' }); // establishes the customer
     await billing.setBillingName('u', { name: 'Ahmed Al Habtoor', company: 'Al Habtoor Group' });
     expect(stripe.updates.at(-1)).toEqual({ customerId: 'cus_test_u', details: { name: 'Ahmed Al Habtoor', company: 'Al Habtoor Group' } });
   });
@@ -368,19 +368,19 @@ describe('[VAT-READY] VAT off by default; on, date-driven; the boundary is immut
   it('collects the customer TRN at checkout ONLY when VAT is registered', async () => {
     const off = makeVat({ registered: false });
     await off.billing.onSignup('u', 'r@x.com', NOW);
-    await off.billing.checkout('u', 'r@x.com', 'monthly');
+    await off.billing.checkout('u', 'r@x.com', 'monthly', 10_000);
     expect(off.stripe.taxIdCollected.at(-1)).toBe(false);
 
     const on = makeVat({ registered: true, from: REG });
     await on.billing.onSignup('u', 'r@x.com', NOW);
-    await on.billing.checkout('u', 'r@x.com', 'monthly');
+    await on.billing.checkout('u', 'r@x.com', 'monthly', 10_000);
     expect(on.stripe.taxIdCollected.at(-1)).toBe(true);
   });
 
   it('records a UAE invoice after registration as an inclusive tax invoice (284.76 + 14.24)', async () => {
     const { billing } = makeVat({ registered: true, from: REG });
     await billing.onSignup('u', 'r@x.com', NOW);
-    await billing.checkout('u', 'r@x.com', 'monthly'); // establishes customer cus_test_u
+    await billing.checkout('u', 'r@x.com', 'monthly', 10_000); // establishes customer cus_test_u
     await billing.handleWebhook(paidInvoice({ id: 'in_1', total: 29900, country: 'AE', at: afterReg, customerId: 'cus_test_u', eventId: 'e_inv1' }), 'whsec_test');
     const rec = await billing.invoiceTaxRecord('in_1');
     expect(rec).toMatchObject({ taxInvoice: true, zeroRated: false, netFils: 28476, vatFils: 1424, trn: '100xxxxxxxxxxxx' });
@@ -391,7 +391,7 @@ describe('[VAT-READY] VAT off by default; on, date-driven; the boundary is immut
   it('records a DISCOUNTED UAE invoice with VAT decomposed from the discounted total', async () => {
     const { billing } = makeVat({ registered: true, from: REG });
     await billing.onSignup('u', 'r@x.com', NOW);
-    await billing.checkout('u', 'r@x.com', 'monthly');
+    await billing.checkout('u', 'r@x.com', 'monthly', 10_000);
     // 44%-off forever coupon → Stripe sends total 16744 (post-discount).
     await billing.handleWebhook(paidInvoice({ id: 'in_disc', total: 16744, country: 'AE', at: afterReg, customerId: 'cus_test_u', eventId: 'e_disc' }), 'whsec_test');
     const rec = await billing.invoiceTaxRecord('in_disc');
@@ -402,7 +402,7 @@ describe('[VAT-READY] VAT off by default; on, date-driven; the boundary is immut
   it('an invoice dated BEFORE the registration date is a non-VAT invoice, even with VAT on', async () => {
     const { billing } = makeVat({ registered: true, from: REG });
     await billing.onSignup('u', 'r@x.com', NOW);
-    await billing.checkout('u', 'r@x.com', 'monthly');
+    await billing.checkout('u', 'r@x.com', 'monthly', 10_000);
     await billing.handleWebhook(paidInvoice({ id: 'in_old', total: 29900, country: 'AE', at: beforeReg, customerId: 'cus_test_u', eventId: 'e_old' }), 'whsec_test');
     expect(await billing.invoiceTaxRecord('in_old')).toMatchObject({ taxInvoice: false, vatFils: 0, netFils: 29900 });
   });
@@ -410,7 +410,7 @@ describe('[VAT-READY] VAT off by default; on, date-driven; the boundary is immut
   it('an invoice on the boundary date itself is a tax invoice', async () => {
     const { billing } = makeVat({ registered: true, from: REG });
     await billing.onSignup('u', 'r@x.com', NOW);
-    await billing.checkout('u', 'r@x.com', 'monthly');
+    await billing.checkout('u', 'r@x.com', 'monthly', 10_000);
     await billing.handleWebhook(paidInvoice({ id: 'in_b', total: 29900, country: 'AE', at: REG, customerId: 'cus_test_u', eventId: 'e_b' }), 'whsec_test');
     expect((await billing.invoiceTaxRecord('in_b'))?.taxInvoice).toBe(true);
   });
@@ -419,7 +419,7 @@ describe('[VAT-READY] VAT off by default; on, date-driven; the boundary is immut
     const store = new InMemoryInvoiceTaxRepository();
     const on = makeVat({ registered: true, from: REG }, store);
     await on.billing.onSignup('u', 'r@x.com', NOW);
-    await on.billing.checkout('u', 'r@x.com', 'monthly');
+    await on.billing.checkout('u', 'r@x.com', 'monthly', 10_000);
     await on.billing.handleWebhook(paidInvoice({ id: 'in_1', total: 29900, country: 'AE', at: afterReg, customerId: 'cus_test_u', eventId: 'e1' }), 'whsec_test');
     // Config flips off (a new process/config), SAME durable store.
     const off = makeVat({ registered: false }, store);
@@ -430,7 +430,7 @@ describe('[VAT-READY] VAT off by default; on, date-driven; the boundary is immut
   it('a re-delivered webhook never rewrites a frozen record (config change cannot mutate it)', async () => {
     const { billing } = makeVat({ registered: true, from: REG });
     await billing.onSignup('u', 'r@x.com', NOW);
-    await billing.checkout('u', 'r@x.com', 'monthly');
+    await billing.checkout('u', 'r@x.com', 'monthly', 10_000);
     await billing.handleWebhook(paidInvoice({ id: 'in_1', total: 29900, country: 'AE', at: afterReg, customerId: 'cus_test_u', eventId: 'e1' }), 'whsec_test');
     // A different event id (so idempotency doesn't short-circuit) re-delivering the same invoice with a
     // different country must NOT change the frozen treatment.

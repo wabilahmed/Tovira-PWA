@@ -10,6 +10,7 @@ import { listenForTest } from '../test-support/listen.js';
 // export is a surface like any other, so while the request is reviewed it carries what the rep's book shows: their
 // messages, the facts read from them, pointers and glossary entries naming them and Find turns about them are
 // withheld; the export says so; nothing is deleted, and withdrawing the request brings it all back.
+// Stores it covers (restriction-registry.ts): rep_glossary, client_aliases, client_name_history.
 
 let server: Server;
 let base: string;

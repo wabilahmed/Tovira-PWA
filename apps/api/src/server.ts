@@ -557,7 +557,7 @@ export function createApiServer(deps: ApiDeps): Server {
           glossary: deps.repGlossary,
           ledger: deps.ledger,
           meetings: readMeetings, // [P40-2]
-          notes: deps.notes,
+          notes: readNotes, // [P88-2] the "Move it?" cards, restricted like every other read
         })
       )
         return;

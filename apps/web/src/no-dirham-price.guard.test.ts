@@ -90,9 +90,16 @@ describe('[P92] no dirham price on any public page', () => {
   it('currency appears on the landing only inside the pricing card, and nowhere on a game page', () => {
     const d = new DOMParser().parseFromString(readFileSync(join(WEB, 'index.html'), 'utf8'), 'text/html');
     const card = d.querySelector('[data-pricing]')!;
-    expect(card.textContent).toMatch(/\$69/);
+    // [P96 · owner, Prompt 91, 30 Nov] moved: the card's one price as served is "$49 a month" (this expected /\$69/)
+    expect(card.textContent).toMatch(/\$49 a month/);
+    expect(card.textContent!.match(/\$[\d,.]+/g)).toEqual(['$49']);
     card.remove();
-    expect(pageText(d.documentElement.outerHTML).match(MONEY)?.[0] ?? null).toBeNull();
+    // [P96 · owner, Prompt 91, 30 Nov] moved: outside the card the one price allowed is "From $22 a month" (owner: "the only fixed price that may appear
+    // outside the picker"); this allowed no money at all outside the card
+    const outside = pageText(d.documentElement.outerHTML).split('From $22 a month').join(' ');
+    expect(outside.match(MONEY)?.[0] ?? null).toBeNull();
+    expect('Plans. From $22 a month.'.split('From $22 a month').join(' ').match(MONEY)).toBeNull();
+    expect('Plans. From $19 a month.'.split('From $22 a month').join(' ').match(MONEY)?.[0]).toBe('$1');
     for (const p of publicPages.filter((x) => x.startsWith('game/'))) expect(pageText(readFileSync(join(WEB, p), 'utf8')).match(MONEY)?.[0] ?? null, p).toBeNull();
   });
 });

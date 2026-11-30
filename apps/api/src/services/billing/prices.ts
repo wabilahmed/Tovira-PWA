@@ -1,22 +1,56 @@
-import { CUSTOM_PACK, customPackCheck, groupNumber, packPriceFils } from '../../config.js';
+import { CUSTOM_PACK, customPackCheck, groupNumber } from '../../config.js';
 
 /**
- * [P92 · owner, Prompt 89, 28 Nov] The prices, in US dollars. The ONE place a price is set:
- *  - the plan checkout refuses a Stripe price that does not match PLAN_PRICES (amount, currency, interval);
+ * [P92 · owner, Prompt 89, 28 Nov] The prices, in US dollars. The ONE place a price is set.
+ * [P96 · owner, Prompt 91, 30 Nov] "Choose your messages": the fixed $69 plan is replaced. A rep picks how many messages
+ * they want each month and the price follows:
+ *   monthly = USD 19.00 + USD 0.30 for every 100 messages
+ *   yearly  = USD 190.00 + USD 3.00 for every 100 messages (ten times monthly; the same messages every month)
+ * from 1,000 to 50,000 messages, in steps of 100. In Stripe a subscription is the base price (quantity 1) plus the unit
+ * price with quantity = messages / 100; the checkout refuses a Stripe price that departs from this table.
  *  - a pack is charged inline from PACK_PRICES / customPackPriceCents (the server sets the price, never the browser);
- *  - the screens show what this file says (the purchase screen reads it from the API; the web's plan labels are held
- *    to it by test/prices-match.test.ts).
- * Amounts are in cents. The messages a pack credits, and the custom pack's limits (1,000 to 50,000 in steps of 500),
- * stay in config.ts, unchanged.
+ *  - the screens show what this file says (the web's copy is held to it by test/prices-match.test.ts).
+ * Amounts are in cents.
  */
 export const PRICE_CURRENCY = 'usd';
 export type PricedPlan = 'monthly' | 'annual';
-export const PLAN_PRICES: Readonly<Record<PricedPlan, { cents: number; interval: 'month' | 'year' }>> = {
-  monthly: { cents: 6900, interval: 'month' },
-  annual: { cents: 69000, interval: 'year' },
+/** What a rep may choose: 1,000 to 50,000 messages a month, any multiple of 100. The picker opens on 10,000. */
+export const PLAN_MESSAGES = { min: 1000, max: 50_000, step: 100, default: 10_000 } as const;
+/** One Stripe unit is 100 messages. */
+export const MESSAGES_PER_UNIT = 100;
+export const PLAN_PRICING: Readonly<Record<PricedPlan, { baseCents: number; unitCents: number; interval: 'month' | 'year' }>> = {
+  monthly: { baseCents: 1900, unitCents: 30, interval: 'month' },
+  annual: { baseCents: 19000, unitCents: 300, interval: 'year' },
 };
-/** The plan's rate: USD 6.90 per 1,000 messages (USD 69 for 10,000). No pack is ever sold below it. */
-export const PLAN_RATE_CENTS_PER_1000 = 690;
+/** The plan's rate for more messages: USD 3.00 per 1,000 a month (USD 0.30 per 100). No pack is ever sold below it. */
+export const PLAN_RATE_CENTS_PER_1000 = 300;
+
+export type PlanMessagesCheck = { ok: true } | { ok: false; message: string };
+/** May a plan of this many messages be sold? A whole multiple of 100 from 1,000 to 50,000; anything else is refused
+ *  with a plain reason (the server never rounds what the browser sent). */
+export function planMessagesCheck(messages: unknown): PlanMessagesCheck {
+  if (typeof messages !== 'number' || !Number.isFinite(messages)) return { ok: false, message: `Choose how many messages you want, from ${groupNumber(PLAN_MESSAGES.min)} to ${groupNumber(PLAN_MESSAGES.max)}.` };
+  if (messages < PLAN_MESSAGES.min) return { ok: false, message: `The smallest plan is ${groupNumber(PLAN_MESSAGES.min)} messages a month.` };
+  if (messages > PLAN_MESSAGES.max) return { ok: false, message: `The largest plan is ${groupNumber(PLAN_MESSAGES.max)} messages a month. Need more? Contact our sales team at hello@tovira.io.` };
+  if (!Number.isInteger(messages) || messages % PLAN_MESSAGES.step !== 0) return { ok: false, message: `Choose a number in steps of ${PLAN_MESSAGES.step}.` };
+  return { ok: true };
+}
+/** What the picker does with a typed number: the nearest 100, kept between 1,000 and 50,000. */
+export function snapPlanMessages(n: number): number {
+  if (!Number.isFinite(n)) return PLAN_MESSAGES.default;
+  const snapped = Math.round(n / PLAN_MESSAGES.step) * PLAN_MESSAGES.step;
+  return Math.min(PLAN_MESSAGES.max, Math.max(PLAN_MESSAGES.min, snapped));
+}
+/** The Stripe quantity of the unit price: messages / 100. Throws for a number that may not be sold. */
+export function planUnits(messages: number): number {
+  const c = planMessagesCheck(messages);
+  if (!c.ok) throw new Error(c.message);
+  return messages / MESSAGES_PER_UNIT;
+}
+/** The price of a plan in cents, exact: the base plus the unit price for every 100 messages. */
+export function planPriceCents(plan: PricedPlan, messages: number): number {
+  return PLAN_PRICING[plan].baseCents + planUnits(messages) * PLAN_PRICING[plan].unitCents;
+}
 
 /** The owner's pack prices (Prompt 89): not rounded, not adjusted. The ids are the ones a checkout already carries. */
 export const PACK_PRICES: ReadonlyArray<{ id: string; messages: number; cents: number }> = [
@@ -56,18 +90,12 @@ export function packPriceCents(id: string): number | null {
   if (m && customPackCheck(Number(m[1])).ok) return customPackPriceCents(Number(m[1]));
   return null;
 }
-/** What a custom pack cost in dirhams before the change (fils), so a checkout opened then and paid afterwards is still
- *  credited. Nothing is sold at this price any more. */
-export function legacyPackPriceFils(id: string): number | null {
-  return /^custom_\d+$/.test(id) ? packPriceFils(id) : null;
-}
-
-/** "$69" (a plan: whole dollars) or "$14.00" (a pack: always two decimals). */
+/** "$49" (a plan: whole dollars when it is a whole number) or "$14.00" (a pack: always two decimals). */
 export function formatUsd(cents: number, opts: { whole?: boolean } = {}): string {
   const whole = opts.whole === true && cents % 100 === 0;
   return `$${(cents / 100).toLocaleString('en-US', { minimumFractionDigits: whole ? 0 : 2, maximumFractionDigits: whole ? 0 : 2 })}`;
 }
-/** "$69 a month" / "$690 a year". */
-export function planPriceLabel(plan: PricedPlan): string {
-  return `${formatUsd(PLAN_PRICES[plan].cents, { whole: true })} a ${PLAN_PRICES[plan].interval}`;
+/** "$49 a month" / "$490 a year": the price of a plan of this many messages. */
+export function planPriceLabel(plan: PricedPlan, messages: number): string {
+  return `${formatUsd(planPriceCents(plan, messages), { whole: true })} a ${PLAN_PRICING[plan].interval}`;
 }

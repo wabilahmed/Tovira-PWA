@@ -9,6 +9,7 @@ import type { ExtractedPerson, PersonalFact } from '../extraction/types.js';
 import type { UnansweredQuestion } from '../import/unanswered.js';
 import type { Restriction } from '../erasure/restriction.js';
 import { restrictNote } from '../erasure/restrict-note.js';
+import { listForClients } from '../notes/list-for-clients.js';
 import { queryTerms, termHits } from './query-terms.js';
 import { namesEqual } from '../text/normalize-name.js';
 
@@ -40,7 +41,7 @@ export interface StructuredRecallDeps {
   /** [P21-A1] Optional: open requirements across clients. */
   requirements?: Pick<RequirementRepository, 'listOpenByUser'>;
   /** [P21-A1] Optional: notes, for the people / personal facts / unanswered questions in their extraction. */
-  notes?: Pick<NoteRepository, 'listByClient'>;
+  notes?: Pick<NoteRepository, 'listByClient' | 'listByClients'>;
 }
 
 /** A structured receipt; `matched` = it shares content words with the question (rank it first). */
@@ -185,9 +186,11 @@ export class StructuredRecall {
 
     // [P21-A1] People, personal facts and unanswered client questions live in each note's extraction.
     if (this.deps.notes) {
-      for (const c of clients) {
-        if (!inScope(c.id)) continue;
-        for (const raw of await this.deps.notes.listByClient(userId, c.id)) {
+      // [P96] every in-scope client's notes in ONE read (was one read per client per structured recall)
+      const scoped = clients.filter((c) => inScope(c.id));
+      const notesOf = await listForClients(this.deps.notes, userId, scoped.map((c) => c.id));
+      for (const c of scoped) {
+        for (const raw of notesOf.get(c.id) ?? []) {
           if (raw.status === PENDING) continue;
           const n: NoteRecord = query.restriction?.active ? restrictNote(raw, query.restriction) : raw;
           rows.push(...noteRows(n, c.name));

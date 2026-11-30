@@ -72,7 +72,8 @@ describe('[P5-1/P5-2] trial + billing over HTTP', () => {
 
   it('returns a checkout url and requires auth for status', async () => {
     const { token } = await signup('checkout-http@example.com');
-    const url = (await (await fetch(`${base}/billing/checkout`, { method: 'POST', headers: { authorization: `Bearer ${token}` } })).json()) as { url: string };
+    // [P96 · owner, Prompt 91, 30 Nov] moved: a checkout is for the number of messages the rep chose
+    const url = (await (await fetch(`${base}/billing/checkout`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ messages: 10_000 }) })).json()) as { url: string };
     expect(url.url).toContain('checkout.stripe.test');
     expect((await fetch(`${base}/billing/status`)).status).toBe(401);
   });
@@ -81,10 +82,15 @@ describe('[P5-1/P5-2] trial + billing over HTTP', () => {
   it('starts an annual checkout when plan=annual, monthly by default', async () => {
     const { token } = await signup('annual@example.com');
     const auth = { authorization: `Bearer ${token}`, 'content-type': 'application/json' };
-    const annual = (await (await fetch(`${base}/billing/checkout`, { method: 'POST', headers: auth, body: JSON.stringify({ plan: 'annual' }) })).json()) as { url: string };
+    const annual = (await (await fetch(`${base}/billing/checkout`, { method: 'POST', headers: auth, body: JSON.stringify({ plan: 'annual', messages: 10_000 }) })).json()) as { url: string };
     expect(annual.url).toContain('plan=annual');
-    const monthly = (await (await fetch(`${base}/billing/checkout`, { method: 'POST', headers: auth, body: JSON.stringify({}) })).json()) as { url: string };
+    const monthly = (await (await fetch(`${base}/billing/checkout`, { method: 'POST', headers: auth, body: JSON.stringify({ messages: 7500 }) })).json()) as { url: string };
     expect(monthly.url).toContain('plan=monthly');
+    expect(monthly.url).toContain('messages=7500');
+    // [P96] NEGATIVE: no number, or one that may not be sold, opens no checkout
+    for (const body of [{}, { messages: 999 }, { messages: 1050 }, { messages: 50_100 }, { messages: '10000' }]) {
+      expect((await fetch(`${base}/billing/checkout`, { method: 'POST', headers: auth, body: JSON.stringify(body) })).status).toBe(400);
+    }
   });
 
   // [TASK 3] The Stripe Customer Portal (manage subscription) — only once there is a Stripe customer.
@@ -128,7 +134,7 @@ describe('[PAY-04] checkout refuses a mismatched price interval (no charge)', ()
     const b = `http://127.0.0.1:${(s.address() as AddressInfo).port}`;
     try {
       const token = ((await (await fetch(`${b}/auth/signup`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ email: 'pay04@example.com', password: 'password123' }) })).json()) as { token: string }).token;
-      const res = await fetch(`${b}/billing/checkout`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ plan: 'annual' }) });
+      const res = await fetch(`${b}/billing/checkout`, { method: 'POST', headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' }, body: JSON.stringify({ plan: 'annual', messages: 10_000 }) });
       expect(res.status).toBe(503);
       const body = (await res.json()) as { error: string; message: string };
       expect(body.error).toBe('billing_setup');

@@ -1,5 +1,5 @@
 import { packGateAed, packMessages } from '../../config.js';
-import { PRICE_CURRENCY, legacyPackPriceFils, packPriceCents } from './prices.js';
+import { PRICE_CURRENCY, packPriceCents } from './prices.js';
 import type { AiAllowanceRepository } from '../../ports/ai-allowance-repository.js';
 
 /**
@@ -7,8 +7,8 @@ import type { AiAllowanceRepository } from '../../ports/ai-allowance-repository.
  * messages come from the server-set pack id (a fixed pack, a retired pack, or `custom_<N>`), never from the browser.
  * A custom pack is credited only if Stripe's amount paid equals the server's price for N, so an altered checkout can
  * never buy messages below the price. [P92 · owner, Prompt 89] That price is in US dollars (prices.ts), and the currency
- * Stripe charged must be US dollars too; a custom checkout opened before the change and paid in dirhams is credited at
- * its old dirham price. Each pack also adds AED gate headroom at the plan's ratio (an internal cost limit, not a
+ * Stripe charged must be US dollars too. [P96 · owner, Prompt 91] The old dirham prices are removed (a checkout lasts a
+ * day; none opened before 28 Nov is left), so a dirham payment is no longer credited. Each pack also adds AED gate headroom at the plan's ratio (an internal cost limit, not a
  * price), so the money gate never stops a rep who still has paid messages.
  */
 export interface CreditPackDeps {
@@ -30,9 +30,7 @@ export function createPackCreditor(deps: CreditPackDeps) {
       const cur = currency?.toLowerCase();
       const price = packPriceCents(optionId);
       const paidInDollars = cur === PRICE_CURRENCY && price !== null && amountPaid === price;
-      const legacy = legacyPackPriceFils(optionId);
-      const paidBeforeTheChange = cur === 'aed' && legacy !== null && amountPaid === legacy;
-      if (!paidInDollars && !paidBeforeTheChange) {
+      if (!paidInDollars) {
         warn(`[packs] custom pack ${optionId} for ${userId}: paid ${amountPaid ?? 'unknown'} ${cur ?? 'unknown currency'}, price ${price ?? 'none'} ${PRICE_CURRENCY}: not credited`);
         return 'amount_mismatch';
       }

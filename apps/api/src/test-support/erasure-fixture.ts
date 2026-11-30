@@ -12,6 +12,12 @@ export interface PersonIds { clientId: string; noteId: string; replyNoteId: stri
  * built on their requirement (shared and the client Won), and a going-quiet alert that reached the rep followed by
  * their reply. Seeded once for the restricted person and once for someone who is not, so a surface that shows the
  * second but not the first is a fixture gap the guard can see.
+ * [P88-2 · owner, 26 Nov] Plus what is built from their words WITHOUT naming them, stored before any window opens: the
+ * note's own model output (summary, concerns, next steps, and its copies of the promise, key date, requirement, meeting
+ * and pointer, each quoting their message), a pointer whose receipt is their message, an alert keyed to their promise,
+ * and a "Move it?" card naming them. The P47 fixture named them in each, so the unnamed class went unseen.
+ * Stores it reaches (restriction-registry.ts): notes, promises, key_dates, requirements, meetings, client_pointers,
+ * notifications, promise_kept_suggestions, person_link_questions, inventory_matches, ledger_events, going_quiet_alerts.
  */
 export async function seedPerson(deps: TestDeps, u: string, p: { person: string; marker: string; clientName: string; base: string; token: string }): Promise<PersonIds> {
   const { person, marker: M } = p;
@@ -28,10 +34,14 @@ export async function seedPerson(deps: TestDeps, u: string, p: { person: string;
     ],
   } as never);
   await deps.notes.update(u, note.id, { extracted: {
-    summary: `${person} wants a villa.`, promises: [], requirements: [],
+    summary: `Wants a villa (${M}).`, concerns: [`${M} price is too high`], next_steps: [`${M} send the floor plan`],
+    promises: [{ text: `Send the ${M} passport copy`, owner: 'client', due_date: null, due_raw: 'by Sunday', confidence: 'high', source_span: S2, source_message_at: '2026-01-02T10:00' }],
+    requirements: [{ text: `4BR villa in ${M} Gardens`, requirement_raw: S1, confidence: 'high' }],
+    pointers: [{ section: 'relationship', text: `Pushes on price (${M})`, receipts: [{ source_span: S1, source_message_at: '2026-01-01T10:00' }] }],
     people: [{ name: person, role: `${M} buyer`, reports_to: null, decision_role: 'decision_maker', notes: M }],
     personal_facts: [{ subject: person, fact: `${M} collects watches`, category: 'background', source_span: S1, source_message_at: '2026-01-01T10:00' }],
-    key_dates: [], concerns: [], next_steps: [], meeting: null, unanswered_questions: [{ sender: person, question: `${M} can you send the floor plan?` }],
+    key_dates: [{ description: `${M} lease ends`, date: '2026-12-01', date_raw: '01/12/2026', type: 'deadline', source_span: S2, source_message_at: '2026-01-02T10:00' }],
+    meeting: { datetime: null, datetime_raw: `${M} viewing`, title: `${M} viewing`, source_span: S1 }, unanswered_questions: [{ sender: person, question: `${M} can you send the floor plan?` }],
   } as never, embedding: [1, 0, 0] });
   await deps.facts.saveExtraction(u, { noteId: note.id, clientId: c.id, promises: [
     // overdue by days, not months (a promise long overdue is stale and off the active lists)
@@ -44,7 +54,7 @@ export async function seedPerson(deps: TestDeps, u: string, p: { person: string;
   // [P50-2] a "same person?" card: a name in their chat that shares a word with the client, its receipt one of their messages
   await deps.samePerson.noteLookalikes(u, c.id, note.id, { people: [{ name: `${person} ${p.clientName.split(' ')[0]}`, source_span: S1, source_message_at: '2026-01-01T10:00' }] });
   const meeting = await deps.meetings.create(u, { clientId: c.id, datetime: '2026-02-10T11:00:00.000Z', datetimeRaw: `${M} viewing`, title: null, confirmed: true, noteId: note.id, sourceSpan: S1, sourceMessageAt: '2026-01-01T10:00', captureAt: '2026-01-03' });
-  await deps.clientPointers!.save(u, c.id, { pointers: [{ section: 'relationship', text: `${person} (${M}) pushes on price`, receipts: [] }], retrospectiveDisclosure: null }, Date.now());
+  await deps.clientPointers!.save(u, c.id, { pointers: [{ section: 'relationship', text: `${person} (${M}) pushes on price`, receipts: [] }, { section: 'close', text: `Wants the ${M} number in writing`, receipts: [{ source_span: S2, source_message_at: '2026-01-02T10:00' }] }], retrospectiveDisclosure: null }, Date.now());
   const held = await deps.askCapture!.capture(u, c.id, `${person} raised his budget to 3.2M`, '2026-01-04');
   const promise = (await deps.facts.listPromisesByUser(u)).find((x) => x.clientId === c.id && x.text.startsWith('Send the'))!;
   // a pasted chat still waiting for extraction (Needs your answer / pending notes)
@@ -52,6 +62,9 @@ export async function seedPerson(deps: TestDeps, u: string, p: { person: string;
   // "looks like you sent it": a later message of theirs says the promise was delivered
   await deps.keptSuggestionRepo.createIfAbsent(u, { clientId: c.id, noteId: note.id, promiseKey: promiseDedupeKey('client', `Send the ${M} passport copy`), promiseOwner: 'client', promiseText: `Send the ${M} passport copy`, promiseSpan: S2, promiseAt: '2026-01-02T10:00', deliveryAt: '2026-01-03T09:00', deliveryBody: `${M} here is the passport copy` });
   await deps.notifications.createIfAbsent(u, { type: 'overdue_promise', dedupeKey: `pre-window-${c.id}`, clientId: c.id, title: 'Overdue', body: `${person}: ${M} passport copy` });
+  await deps.notifications.createIfAbsent(u, { type: 'overdue_promise', dedupeKey: `promise:${promise.id}`, clientId: c.id, title: 'Overdue', body: `${M} passport copy is overdue` }); // [P88-2] does not name them
+  // [P88-2] a "Move it?" card: their name, read from the chat, matched another client's contact
+  await deps.notes.update(u, note.id, { moveSuggestion: { toClientId: null, toClientName: null, mentioned: [person], reason: `This note mentions ${person} (${M}), who are on another record. Move it?`, createdAt: Date.now() } });
   // an inventory suggestion built on their requirement, shared from the suggestion, and that deal Won. The Won is on a
   // SECOND client (their company's other account) so the main client stays open: Find, risk and the client rows skip a
   // closed client, and a guard fixture that closes it sees nothing there.

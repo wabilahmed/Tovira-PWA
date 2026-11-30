@@ -17,7 +17,8 @@ describe('[USAGE-ALLOWANCE] allowance default + derived top-ups', () => {
   // AED 50, +3,000 for AED 100, +5,000 for AED 150 (pin moved by the owner's decision; prices unchanged).
   it('each pack names its messages, at the owner prices, never hard-coded elsewhere', () => {
     expect(TOP_UP_OPTIONS.map((o) => o.messages)).toEqual([1500, 3000, 5000]);
-    expect(TOP_UP_OPTIONS.map((o) => o.priceAed)).toEqual([50, 100, 150]);
+    // [P96 · owner, Prompt 91, 30 Nov] the old dirham plan and pack numbers are removed from config.ts ("removing the old dirham plan and pack numbers"); the dollar prices are pinned in services/billing/prices.test.ts
+    expect(TOP_UP_OPTIONS.every((o) => !('priceAed' in o))).toBe(true);
     expect(TOP_UP_OPTIONS.map((o) => o.label)).toEqual(['+1,500 messages', '+3,000 messages', '+5,000 messages']);
   });
 });

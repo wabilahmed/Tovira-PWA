@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type { NewNote, NotePatch, NoteRecord, NoteRepository, SimilarNote } from '../../ports/note-repository.js';
 import { SETTLED_STATUSES } from '../../ports/note-repository.js';
+import { groupByClient } from '../../services/notes/list-for-clients.js';
 
 function cosine(a: number[], b: number[]): number {
   let dot = 0;
@@ -52,6 +53,15 @@ export class InMemoryNoteRepository implements NoteRepository {
     return [...this.byId.values()]
       .filter((n) => n.userId === userId && n.clientId === clientId && n.status !== 'pending_confirmation')
       .sort((a, b) => b.createdAt - a.createdAt);
+  }
+
+  /** [P96] listByClient for many clients in one call, as the Postgres repository has (P86): the same filter and
+   *  order per client, every requested id present (an empty list when it has no notes). */
+  async listByClients(userId: string, clientIds: string[]): Promise<Map<string, NoteRecord[]>> {
+    const rows = [...this.byId.values()]
+      .filter((n) => n.userId === userId && n.status !== 'pending_confirmation')
+      .sort((a, b) => b.createdAt - a.createdAt);
+    return groupByClient(rows, clientIds);
   }
 
   async listProcessingByUser(userId: string, settledSinceMs: number): Promise<NoteRecord[]> {

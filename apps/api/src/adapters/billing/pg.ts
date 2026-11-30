@@ -35,11 +35,19 @@ interface SubRow {
   ended_at: Date | null;
   free_access_since: Date | null;
   free_access_by: string | null;
+  plan_messages: number | null;
+  plan_interval: string | null;
+  pending_plan_messages: number | null;
+  pending_plan_interval: string | null;
+  pending_effective_at: Date | null;
+  plan_schedule_id: string | null;
+  plan_change_started_at: Date | null;
 }
 // [TRIAL-14] trial_extended is intentionally NOT selected/written — the usage-gated extension is gone
 // (flat 14-day trial). The column is left in the DB (orphaned, reported), so this list simply omits it.
-const SUB_COLS = 'user_id, status, trial_ends_at, stripe_customer_id, stripe_subscription_id, current_period_end, current_period_start, billing_name, billing_company, billing_state, first_failed_at, last_retry_at, open_invoice_id, hosted_invoice_url, hard_decline_count, auth_required_count, deletion_warned_30d, deletion_warned_7d, ended_at, free_access_since, free_access_by';
+const SUB_COLS = 'user_id, status, trial_ends_at, stripe_customer_id, stripe_subscription_id, current_period_end, current_period_start, billing_name, billing_company, billing_state, first_failed_at, last_retry_at, open_invoice_id, hosted_invoice_url, hard_decline_count, auth_required_count, deletion_warned_30d, deletion_warned_7d, ended_at, free_access_since, free_access_by, plan_messages, plan_interval, pending_plan_messages, pending_plan_interval, pending_effective_at, plan_schedule_id, plan_change_started_at';
 const ms = (d: Date | null): number | null => (d ? d.getTime() : null);
+const interval = (v: string | null): 'month' | 'year' | null => (v === 'month' || v === 'year' ? v : null);
 function toSub(r: SubRow): SubscriptionRecord {
   return {
     userId: r.user_id,
@@ -63,6 +71,13 @@ function toSub(r: SubRow): SubscriptionRecord {
     endedAt: ms(r.ended_at),
     freeAccessSince: ms(r.free_access_since),
     freeAccessBy: r.free_access_by,
+    planMessages: r.plan_messages === null ? null : Number(r.plan_messages),
+    planInterval: interval(r.plan_interval),
+    pendingPlanMessages: r.pending_plan_messages === null ? null : Number(r.pending_plan_messages),
+    pendingPlanInterval: interval(r.pending_plan_interval),
+    pendingEffectiveAt: ms(r.pending_effective_at),
+    planScheduleId: r.plan_schedule_id,
+    planChangeStartedAt: ms(r.plan_change_started_at),
   };
 }
 
@@ -115,6 +130,14 @@ export class PgSubscriptionRepository implements SubscriptionRepository {
     if (patch.endedAt !== undefined) push(patch.endedAt === null ? 'ended_at = $?' : 'ended_at = to_timestamp($? / 1000.0)', patch.endedAt);
     if (patch.freeAccessSince !== undefined) push(patch.freeAccessSince === null ? 'free_access_since = $?' : 'free_access_since = to_timestamp($? / 1000.0)', patch.freeAccessSince);
     if (patch.freeAccessBy !== undefined) push('free_access_by = $?', patch.freeAccessBy);
+    // [P96] the chosen plan, a change that has not started, and the switch schedule
+    if (patch.planMessages !== undefined) push('plan_messages = $?', patch.planMessages);
+    if (patch.planInterval !== undefined) push('plan_interval = $?', patch.planInterval);
+    if (patch.pendingPlanMessages !== undefined) push('pending_plan_messages = $?', patch.pendingPlanMessages);
+    if (patch.pendingPlanInterval !== undefined) push('pending_plan_interval = $?', patch.pendingPlanInterval);
+    if (patch.pendingEffectiveAt !== undefined) push(patch.pendingEffectiveAt === null ? 'pending_effective_at = $?' : 'pending_effective_at = to_timestamp($? / 1000.0)', patch.pendingEffectiveAt);
+    if (patch.planScheduleId !== undefined) push('plan_schedule_id = $?', patch.planScheduleId);
+    if (patch.planChangeStartedAt !== undefined) push(patch.planChangeStartedAt === null ? 'plan_change_started_at = $?' : 'plan_change_started_at = to_timestamp($? / 1000.0)', patch.planChangeStartedAt);
     if (sets.length === 0) return;
     params.push(userId);
     await this.pool.query(`UPDATE subscriptions SET ${sets.join(', ')} WHERE user_id = $${params.length}`, params);
@@ -140,6 +163,19 @@ export class PgSubscriptionRepository implements SubscriptionRepository {
   async listEnded(): Promise<SubscriptionRecord[]> {
     const { rows } = await this.pool.query<SubRow>(`SELECT ${SUB_COLS} FROM subscriptions WHERE billing_state = 'ended' AND free_access_since IS NULL`);
     return rows.map(toSub);
+  }
+
+  /** [P96] One conditional UPDATE: only one of two concurrent taps gets the lock. */
+  async beginPlanChange(userId: string, nowMs: number, staleBeforeMs: number): Promise<boolean> {
+    const { rowCount } = await this.pool.query(
+      `UPDATE subscriptions SET plan_change_started_at = to_timestamp($2 / 1000.0)
+        WHERE user_id = $1 AND (plan_change_started_at IS NULL OR plan_change_started_at <= to_timestamp($3 / 1000.0))`,
+      [userId, nowMs, staleBeforeMs],
+    );
+    return (rowCount ?? 0) > 0;
+  }
+  async endPlanChange(userId: string): Promise<void> {
+    await this.pool.query('UPDATE subscriptions SET plan_change_started_at = NULL WHERE user_id = $1', [userId]);
   }
 
   async listFreeAccess(): Promise<Array<{ userId: string; since: number; by: string }>> {

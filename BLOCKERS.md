@@ -159,12 +159,16 @@ the same rule as English (an observance is withheld; a time anchor, a trip and a
 
 ## [P88-2 → next gated deploy] Restriction registry and the unnamed-words fix, held (26 Nov)
 
+**CLOSED 30 Nov by [P96]:** shipped with the gated push of Prompt 91 (the branch's commit carried onto main; the registry now lists `game_events.route` and `place`, and the seven new `subscriptions` columns).
+
 Committed as 526a934 on the local branch `p88-2-restriction-registry`, not pushed: it changes `services/erasure/restrict-note.ts`, `services/erasure/surface-filter.ts` and `services/promises/kept-suggestion-service.ts`, which are in the extraction gate's import graph, so pushing it runs the gate (about AED 5 to 13). Full suite and Playwright green on the branch.
 - Live in prod until it ships, each only while an erasure request is open (prod has none, 26 Nov): a note's own model output read from the restricted person's messages (summary, concerns, next steps, and the note's copies of each promise, key date, requirement, meeting and pointer, which quote their message word for word) on the client page, the brief, the notes list, Today's "cares" line and the export; the "Move it?" card naming them; a kept-promise suggestion whose delivery message is theirs when the promise is someone else's; old Ask answers quoting them in the export.
 - Also on the branch: the restriction registry (`services/erasure/restriction-registry.ts`) and its guard, the P47 fixture carrying the unnamed class, and a CI step comparing the registry with a migrated real Postgres.
 - To ship: merge the branch into main and push with the next change that runs the gate anyway, or on its own with the owner's yes.
 
 ## [P86 → next gated deploy] Two N+1 loops held back because they sit in the extraction gate's import graph
+
+**CLOSED 30 Nov by [P96]:** both loops read once with `listForClients`, the in-memory note and requirement repositories have `listByClients`, the note port has it, and both HELD entries are off the guard's `ALLOWED` list.
 
 Ship both with the next change that runs the gate anyway (each spends a gate run on its own, about AED 5 to 13). Both are on the `ALLOWED` list in `db/n-plus-one.guard.test.ts`, marked HELD; remove them there when fixed.
 - `services/extraction/extraction-service.ts` `detectAndStoreMisfile`: reads each candidate client's notes one client at a time after every extraction. Fix: `listForClients` (services/notes/list-for-clients.ts).
@@ -243,13 +247,32 @@ The seven game pages are static files at `game/index.html` and `game/<industry>/
   2. Check the ops health view: the annual plan check must read `ok: true` with interval `year`.
   3. Then set `ANNUAL_AVAILABLE` to true, and separately restore the landing line ([P89-annual]).
 
+## [P96] Choose your messages: the rep picks a number, the price follows (owner, Prompt 91, 30 Nov)
+
+- **Owner step before anyone can subscribe in production:** the four price ids are in the secret, but the running task does not read them until the task definition maps them. `infra/terraform/ecs.tf` now does (four lines). Run `gh workflow run provision.yml -f action=plan`, check the plan adds only those four secrets, then `-f action=apply`, then redeploy. Until then every checkout and plan change answers "Billing is being set up" (503) and the health view and boot log name each id as NOT SET. If a name in the secret differs from `STRIPE_MONTHLY_BASE_PRICE_ID`, `STRIPE_MONTHLY_UNIT_PRICE_ID`, `STRIPE_YEARLY_BASE_PRICE_ID`, `STRIPE_YEARLY_UNIT_PRICE_ID`, the new task will not start (the old one keeps serving).
+- **Then:** read the health view. All four must be `ok`, `livemode: true`, `usageType: licensed`. A unit price created as metered or tiered is refused.
+- **The old prices:** `STRIPE_PRICE_ID` and `STRIPE_ANNUAL_PRICE_ID` are no longer read. Archive them in Stripe once the health view is green; leave the two keys in the secret until the two old lines are taken out of `ecs.tf` (a mapped key that is missing stops a task from starting).
+- **A subscription from before the change** (one old price, no chosen number) keeps 10,000 messages and its old price, cannot use Update plan, and is told to write to hello@tovira.io. Nothing moves it automatically.
+- **Decisions taken while building (say if any is wrong):**
+  - "Start now / Start next month" is two radio buttons, not one checkbox.
+  - Yearly "Start next month" is charged at once for the months after this one; the messages rise at the next monthly refill.
+  - Yearly to monthly is refused while a year is running; the rep cancels in Manage subscription and subscribes monthly when the year ends. There is no scheduled switch back.
+  - While a switch to yearly is waiting, the number cannot be changed; the rep can keep the monthly plan instead ("Keep my plan as it is").
+  - A card that needs the bank's approval (3DS) for a raise is treated as a failed payment: nothing changes, and the rep is pointed to Start next month.
+  - "Payments are not refunded." is shown on the plan-change review, before the confirm. It is NOT on the first-subscription screen, because Terms 6.5 still gives a 7-day refund of the first payment (lawyer).
+  - Every Subscribe prompt outside the Subscription screen is now one button, "Choose your plan", with "From $22 a month".
+  - The meter reads "6,200 of 10,000 plan messages left this month", "1,500 extra messages (these carry over)", and a third line with the refill day.
+- **The spending stop:** AED 6 per 1,000 messages entitled this month (plan plus packs); the ledger failsafe is the same line, times twelve for a yearly period. A rep CAN hit it while holding paid messages: see the report (notes, voice notes, Find and briefs cost AI money and use no messages).
+- **Lawyer:** the clauses the model makes wrong and the draft wording are in `~/Tovira-p96-2026-11-30/terms-review.md`. Terms and Privacy are untouched.
+- **Closed here:** [P88-2], the two [P86] loops, the dirham numbers in `config.ts` ([P92]), the unused font packages ([P93], [P94]), and Delete on a single promise ([P95]: it is alert now, with Remove on a meeting).
+
 ## [P95] Three kinds of bubble with a legend; alert widened; the yellow rule (owner, 30 Nov)
 - **Bubbles (replaces P94's "plain grey for everything"):** the client's is grey on the left (white with a 1px line on a grey panel); the rep's own message, note or voice note is ink with white text on the right; the marked one is yellow, only a client's, only once opened or tapped. The tight corner is the bottom one on the sender's side (it was the top corner of the first bubble in a run).
 - **Legend:** one above each group of bubbles: "Client", "You", and "Where this came from" only while a bubble in that group is marked. It is hidden from screen readers; each bubble keeps its own label.
 - **A chat where the import never identified the rep** puts everyone on the left in grey, so the legend's "You" has no bubble there.
 - **Grey panels that turn a client's bubble white:** `.tov-confirm-chit`, `.ui-card--warning`, the three banners, and anything with `.tov-on-grey`. A new grey panel that holds bubbles must join that list; the browser guard fails on a screen where one does not.
 - **Alert now means "something is wrong or cannot be undone":** overdue, failed payments, error messages everywhere (sign-in too), "Delete my account" and its confirm (alert text and border on white), a used-up messages bar and its label, a negative margin in the admin cost report. Also alert, as errors: a failed import row, "couldn't analyse" on a note, a failed delivery or "Over AED" badge in admin.
-- **Left ink, not on the list:** the Delete button on a single promise (it cannot be undone either). Say if it should be alert.
+- **Left ink, not on the list:** the Delete button on a single promise (it cannot be undone either). Say if it should be alert. **CLOSED 30 Nov by [P96]:** it is alert now.
 - **The yellow rule** in `plan/brand.md` is now "look here": one or two marks per screen, behind ink text or as a small dot with an ink outline, never a button fill or page background. The guard counts marks (the legend's dot is not one) and fails on a third. No mark was added to any screen.
 - **Still to do on the next gated push:** remove the unused font packages (see [P94]).
 
@@ -262,7 +285,8 @@ The seven game pages are static files at `game/index.html` and `game/<industry>/
 - **What turned ink or muted because it is neither overdue nor a failed payment:** every error line (sign-in, forms, imports, admin), "Delete my account" and its confirm button, the recording timer and "Stop & save", "silent N days" (Alerts, Book Scan, the Monday Statement), a used-up allowance bar, the Done badge, "to confirm" labels and the confirm tick, the Cold and Won status pills, a negative margin in the admin cost report. Say if any of these should count as overdue.
 - **Now alike:** the Warm and Won status pills and dots are both ink (told apart by their label); the danger, warning and success banners share one grey.
 - **The failed-payment strip** at the top of the app stays an ink strip with white text; alert is text only (the guard refuses it as a fill).
-- **NEXT GATED PUSH: remove the unused font packages.** `@fontsource-variable/fraunces`, Archivo, IBM Plex Sans and IBM Plex Mono are still in `apps/web/package.json`. Nothing imports them. Removing them changes `package-lock.json`, which is on the gate's fixed list, so do it on the next push that runs the gate anyway (owner, 30 Nov).
+- **CLOSED 30 Nov by [P96]:** Fraunces, Archivo, IBM Plex Sans and IBM Plex Mono are removed from `apps/web/package.json` and the lockfile. Three stylesheets nothing loads still name them (`marketing/fonts.css`, `marketing/landing-fonts.css`, `packages/brand/fonts.css`), kept because `legal-fonts.test.ts` reads them; they are not in any build.
+- ~~NEXT GATED PUSH: remove the unused font packages.~~ `@fontsource-variable/fraunces`, Archivo, IBM Plex Sans and IBM Plex Mono are still in `apps/web/package.json`. Nothing imports them. Removing them changes `package-lock.json`, which is on the gate's fixed list, so do it on the next push that runs the gate anyway (owner, 30 Nov).
 
 ## [P93] The signed-in app, the admin console and the emails in the Marker brand; one theme (owner, Prompt 90, 29 Nov)
 - **One theme:** Marker light. The Light and Dark palettes and the theme switch (Settings, "Appearance") are removed. A saved choice (`tovira.theme`) and the signed-in hint (`tovira.signedIn`) are deleted on boot; storage that throws is ignored.
@@ -280,7 +304,8 @@ The seven game pages are static files at `game/index.html` and `game/<industry>/
 - **Verified first (point 1):** after the deploy of 5bddebb, production's boot line read `monthly = USD 69.00 every month (live) ok | annual = USD 690.00 every year (live) ok`. Production Stripe is in **live mode**. The ops health view now carries the same facts (amount, currency, interval, count, mode, and what each must be); I read them from the service log because I do not hold the ops token.
 - **One price table:** `apps/api/src/services/billing/prices.ts`. The plan checkout refuses any Stripe price that is not exactly that amount, currency and interval. Packs are charged inline from it (no Stripe price ids to create). `test/prices-match.test.ts` fails if the screens and the table ever disagree.
 - **Annual is on:** `ANNUAL_AVAILABLE = true`. This closes [P89-annual], [P90-3] and [P91].
-- **HELD, gated file:** `apps/api/src/config.ts` still holds the old dirham numbers (`PLAN_PRICE_AED = 299`, `PLAN_RATE_AED_PER_1000 = 30`, the AED 50 / 100 / 150 packs, the AED 33 / 30 custom bands). Nothing charges from them any more. They are read in one place: a custom-pack checkout opened before this change and paid in dirhams afterwards is still credited at its old dirham price. Removing them touches a gated file, so it waits for a push that runs the gate anyway.
+- **CLOSED 30 Nov by [P96]:** the dirham plan and pack numbers are removed from `config.ts`; a dirham payment for a custom pack is no longer credited (a checkout lasts a day).
+- ~~HELD, gated file:~~ `apps/api/src/config.ts` still holds the old dirham numbers (`PLAN_PRICE_AED = 299`, `PLAN_RATE_AED_PER_1000 = 30`, the AED 50 / 100 / 150 packs, the AED 33 / 30 custom bands). Nothing charges from them any more. They are read in one place: a custom-pack checkout opened before this change and paid in dirhams afterwards is still credited at its old dirham price. Removing them touches a gated file, so it waits for a push that runs the gate anyway.
 - **HELD, lawyer:** Terms 6.1, 6.3 and 11.4 still state the dirham price (see the report). The copy guard exempts the Terms and Privacy pages and pins exactly those three clauses, so nothing new can join them.
 - **Open decision, the rep's own money:** the Ledger ("Deal value (AED)", "AED 12,500") and a client's budget on a card or in Find ("AED 2M to 5M") still say AED. Those are the rep's deals and their clients' budgets, not Tovira's prices (owner, P83: "their money, not Tovira usage"), and the budget wording comes from a gated file (`services/clients/requirement-summary.ts`). So "no screen shows dirhams" is true of every Tovira price, and not yet of these. Decide what currency a rep's own money should be shown in.
 - **Internal numbers left as they are (owner: "internal cost limits, not prices"):** the AED 60 monthly spending stop and the AED 30 trial stop. Against the new price (USD 69 = AED 253.40 at the fixed 3.6725): AED 60 is 23.7% of a monthly subscription (it was 20.1% of AED 299), and 28.4% of a yearly subscriber's month (USD 57.50 = AED 211.17). The trial stop is 11.8%.

@@ -28,7 +28,8 @@ const offences = (text: string) => FORBIDDEN.filter(([, re]) => re.test(text)).m
 
 const NOW = Date.parse('2026-07-15T00:00:00Z');
 const DAY = 24 * 60 * 60 * 1000;
-const billingApi = (status: Entitlement | null): BillingApi => ({ status: vi.fn().mockResolvedValue(status), checkout: vi.fn().mockResolvedValue(null), portal: vi.fn().mockResolvedValue(null) });
+// [P96 · owner, Prompt 91, 30 Nov] moved: the api also quotes and makes a plan change (it used to be status, checkout and portal only)
+const billingApi = (status: Entitlement | null): BillingApi => ({ status: vi.fn().mockResolvedValue(status), checkout: vi.fn().mockResolvedValue(null), portal: vi.fn().mockResolvedValue(null), quotePlan: vi.fn().mockResolvedValue({ ok: false, message: 'x' }), changePlan: vi.fn().mockResolvedValue({ ok: false, message: 'x' }) });
 // [P83] the packs and the custom amount, in messages
 // [P92 · owner, Prompt 89] moved: the packs in US dollars, as the server sends them (USD 14 / 27 / 41)
 const OPTIONS = [[1500, 50, 1400], [3000, 100, 2700], [5000, 150, 4100]].map(([m, id, cents]) => ({ id: `topup_${id}`, label: `+${m!.toLocaleString('en-US')} messages`, messages: m!, priceCents: cents! }));
@@ -43,8 +44,9 @@ describe('[P32] no VAT wording on rep-facing surfaces (VAT switch off)', () => {
     const metas = [...d.querySelectorAll('meta[content]')].map((m) => m.getAttribute('content') ?? '').join('\n');
     const text = `${d.body.textContent ?? ''}\n${metas}\n${d.title}`;
     // [P92 · owner, Prompt 89, 28 Nov] moved: the dollar prices, annual back (was AED 299, with AED 2,990 off the page)
-    expect(text).toMatch(/\$69/);
-    expect(text).toMatch(/\$690 a year/);
+    // [P96 · owner, Prompt 91, 30 Nov] moved: the price as served is "$49 a month" and no yearly price (this expected /\$69/ and /\$690 a year/)
+    expect(text).toMatch(/\$49 a month/);
+    expect(text).not.toMatch(/\$690|a year/);
     expect(text).not.toMatch(/AED/);
     expect(offences(text)).toEqual([]);
   });

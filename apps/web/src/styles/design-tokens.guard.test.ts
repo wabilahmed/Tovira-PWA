@@ -31,7 +31,9 @@ export function badSpacing(value: string): boolean {
   return /\d/.test(rest) || /var\(/.test(rest);
 }
 export function badFontSize(value: string): boolean {
-  return !/^(var\(--text-(title|section|body|secondary|label|caption)-size\)|inherit)$/.test(value);
+  // [P96 · owner, Prompt 91, 30 Nov] + display: "a large number showing the messages chosen" (the picker), the brand's
+  // display-lg 52px, pinned to the brand file in marker-app.guard.test.ts
+  return !/^(var\(--text-(display|title|section|body|secondary|label|caption)-size\)|inherit)$/.test(value);
 }
 export function badColor(value: string): boolean {
   return /#[0-9a-f]{3,8}\b|\brgba?\(|\bhsla?\(|\b(white|black|red|blue|green|gray|grey)\b/i.test(value.replace(/var\(--[a-z0-9-]+\)/g, ''));
@@ -86,6 +88,8 @@ describe('[P39] app CSS uses the design tokens only', () => {
     expect(badSpacing('0 auto')).toBe(false);
     expect(badFontSize('0.72rem')).toBe(true);
     expect(badFontSize('var(--text-body-size)')).toBe(false);
+    expect(badFontSize('var(--text-display-size)')).toBe(false);
+    expect(badFontSize('var(--text-huge-size)')).toBe(true);
     expect(badColor('#d14821')).toBe(true);
     expect(badColor('rgba(0,0,0,.4)')).toBe(true);
     expect(badColor('1px solid var(--color-border)')).toBe(false);

@@ -1,6 +1,6 @@
 import type { AiAllowanceRepository } from '../../ports/ai-allowance-repository.js';
 import type { AiPauseRepository } from '../../ports/ai-pause-repository.js';
-import { allowanceWindow, windowAllowance, type AllowanceWindowInput } from './ai-period.js';
+import { allowanceWindow, openAllowanceWindow, type AllowanceWindowInput, type PlanAllowance } from './ai-period.js';
 
 /**
  * [USAGE-ALLOWANCE · D14 runtime kill switch] Reads the DB pause flag with a cache of at most `ttlMs`
@@ -71,6 +71,8 @@ export interface AiGateDeps {
   messagesAllowance?: number;
   trialAllowanceAed?: number;
   trialMessagesAllowance?: number;
+  /** [P96 · owner, Prompt 91] The rep's chosen plan (messages and its AED gate), or null when they have none. */
+  planFor?: (userId: string) => Promise<PlanAllowance | null>;
   /** The global email-alert threshold (D13), in AED. */
   alertThresholdAed: number;
   /** The rep's billing window, to derive the monthly allowance period. */
@@ -119,8 +121,7 @@ export class AiGate {
     let reservationId: string | null = null;
     if (call.userId) {
       const w = allowanceWindow(await this.deps.billingWindowFor(call.userId), this.now());
-      const a = windowAllowance(w.key, { aed: this.deps.allowanceAed, messages: this.deps.messagesAllowance }, { aed: this.deps.trialAllowanceAed, messages: this.deps.trialMessagesAllowance });
-      await this.deps.allowance.ensureMonth(call.userId, w.key, w.startMs, a.aed, a.messages);
+      await openAllowanceWindow(this.deps.allowance, call.userId, w, { aed: this.deps.allowanceAed, messages: this.deps.messagesAllowance }, { aed: this.deps.trialAllowanceAed, messages: this.deps.trialMessagesAllowance }, this.deps.planFor);
       const r = await this.deps.allowance.reserve(call.userId, w.key, call.estimateAed, this.now() + (call.reservationTtlMs ?? this.ttl));
       if (!r.ok) {
         // [RULING 2] An already-started chat is never refused for the allowance. With no reservation

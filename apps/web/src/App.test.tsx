@@ -141,8 +141,13 @@ describe('<App> integration', () => {
 
   // [LOCKED-EMBEDDED] the embedded brief surface shows the shared Locked state on
   // a 402 (not empty/error), and its plan buttons start checkout.
+  // [P96 · owner, Prompt 91, 30 Nov] moved: the Locked card has one action, "Choose your plan", which opens the
+  // Subscription screen and its picker; checkout starts only from the picker's "Subscribe", for the plan and the number
+  // chosen (it used to expect subscribe-monthly and subscribe-annual buttons, and the annual one calling
+  // /billing/checkout straight away).
   it('renders <Locked> on the brief surface when the trial has lapsed', async () => {
     routeFetch([
+      ['/billing/status', () => json(200, { entitled: false, status: 'trial_expired', trialEndsAt: 0 })],
       ['/clients/c1/brief', () => json(402, { error: 'payment_required' })],
       ['/clients/c1/notes', () => json(200, { notes: [] })],
       ['/clients/c1/stakeholders', () => json(200, { people: [] })],
@@ -158,10 +163,24 @@ describe('<App> integration', () => {
     await user.click(await screen.findByRole('button', { name: /meridian/i })); // open the client
     await user.click(await screen.findByRole('button', { name: /pre-meeting brief/i }));
     expect(await screen.findByText(/your trial has ended/i)).toBeInTheDocument();
-    // The Locked card offers both plans; the annual button starts checkout.
-    expect(screen.getByTestId('subscribe-monthly')).toBeInTheDocument();
-    await user.click(screen.getByTestId('subscribe-annual'));
-    await waitFor(() => expect((globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.some((c) => String(c[0]).includes('/billing/checkout'))).toBe(true));
+    const checkouts = (): unknown[][] => (globalThis.fetch as unknown as { mock: { calls: unknown[][] } }).mock.calls.filter((c) => String(c[0]).includes('/billing/checkout'));
+    // The Locked card names one price, "From $22 a month", and offers no plan button of its own.
+    expect(screen.getByTestId('subscribe-from')).toHaveTextContent('From $22 a month');
+    expect(screen.queryByTestId('subscribe-monthly')).toBeNull();
+    expect(screen.queryByTestId('subscribe-annual')).toBeNull();
+    await user.click(screen.getByRole('button', { name: 'Choose your plan' }));
+    // It opens the Subscription screen and its picker; nothing has gone to Stripe yet.
+    const subscription = await screen.findByTestId('subscription');
+    expect(await within(subscription).findByTestId('plan-picker')).toBeInTheDocument();
+    expect((within(subscription).getByTestId('plan-messages') as HTMLInputElement).value).toBe('10,000');
+    expect(within(subscription).getByTestId('plan-price')).toHaveTextContent('$49 a month');
+    expect(checkouts()).toHaveLength(0);
+    // The picker's Subscribe starts checkout for the plan and the number chosen.
+    await user.click(within(subscription).getByRole('button', { name: 'Subscribe' }));
+    await waitFor(() => expect(checkouts()).toHaveLength(1));
+    const init = checkouts()[0]![1] as RequestInit;
+    expect(init.method).toBe('POST');
+    expect(JSON.parse(String(init.body))).toEqual({ plan: 'monthly', messages: 10_000 });
   });
 
   it('navigates to the Promises tracker and renders open promises (API integration)', async () => {

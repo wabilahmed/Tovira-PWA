@@ -3,8 +3,9 @@ import type { AuthService } from '../services/auth/auth-service.js';
 import type { BillingService } from '../services/billing/billing-service.js';
 import { extractToken, readJsonBody, readRawBody, sendJson } from './helpers.js';
 import { purchasableTopUp, customPackCheck, customPackId, groupNumber } from '../config.js';
-import { customPackPriceCents, packOptions, packPriceCents } from '../services/billing/prices.js';
+import { customPackPriceCents, packOptions, packPriceCents, planMessagesCheck } from '../services/billing/prices.js';
 import { PriceIntervalMismatchError } from '../ports/billing.js';
+import { AlreadySubscribedError } from '../services/billing/billing-service.js';
 
 export interface BillingRouteDeps {
   auth: AuthService;
@@ -35,7 +36,10 @@ export async function handleBillingRoute(
   const isCustomer = method === 'PATCH' && path === '/billing/customer';
   const isTopUp = method === 'POST' && path === '/billing/top-up';
   const isPortal = method === 'POST' && path === '/billing/portal';
-  if (!isCheckout && !isStatus && !isSuccess && !isCustomer && !isTopUp && !isPortal) return false;
+  // [P96 · owner, Prompt 91] changing a plan: what it would do (quote), and doing it (change)
+  const isPlanQuote = method === 'POST' && path === '/billing/plan/quote';
+  const isPlanChange = method === 'POST' && path === '/billing/plan/change';
+  if (!isCheckout && !isStatus && !isSuccess && !isCustomer && !isTopUp && !isPortal && !isPlanQuote && !isPlanChange) return false;
 
   const identity = await deps.auth.authenticate(extractToken(req));
   if (!identity) {
@@ -55,6 +59,37 @@ export async function handleBillingRoute(
   if (isSuccess) {
     const sessionId = new URL(req.url ?? '/', 'http://localhost').searchParams.get('session_id') ?? '';
     sendJson(res, 200, await deps.billing.confirmCheckoutSession(userId, sessionId)); // [P83] carries messagesAdded for a pack
+    return true;
+  }
+
+  // [P96 · owner, Prompt 91] Change the number of messages, or switch a monthly plan to yearly. The server works out
+  // every amount (the browser sends only the number, monthly or yearly, and the Start now choice); the change is made
+  // only if the amount the confirm button named is the server's amount.
+  if (isPlanQuote || isPlanChange) {
+    const body = (await readJsonBody(req).catch(() => ({}))) as { messages?: unknown; plan?: unknown; startNow?: unknown; expectChargeCents?: unknown };
+    const messages = typeof body.messages === 'number' ? body.messages : Number.NaN;
+    const to = { messages, interval: body.plan === 'annual' ? ('year' as const) : ('month' as const) };
+    const startNow = body.startNow !== false;
+    const refuse = (r: { error: string; message: string }): void => sendJson(res, r.error === 'validation' ? 400 : 409, { error: r.error, message: r.message });
+    try {
+      if (isPlanQuote) {
+        const q = await deps.billing.quotePlan(userId, to, startNow);
+        if (!q.ok) refuse(q); else sendJson(res, 200, q);
+        return true;
+      }
+      const expect = typeof body.expectChargeCents === 'number' && Number.isInteger(body.expectChargeCents) ? body.expectChargeCents : -1;
+      const r = await deps.billing.changePlan(userId, to, startNow, expect);
+      if (r.status === 'refused') refuse(r);
+      else if (r.status === 'charge_failed') sendJson(res, 402, { error: 'charge_failed', message: r.message });
+      else if (r.status === 'in_progress') sendJson(res, 409, { error: 'in_progress', message: r.message });
+      else sendJson(res, 200, r);
+    } catch (err) {
+      if (err instanceof PriceIntervalMismatchError) {
+        sendJson(res, 503, { error: 'billing_setup', message: 'Billing is being set up. Please try again shortly.' });
+        return true;
+      }
+      throw err;
+    }
     return true;
   }
 
@@ -117,19 +152,30 @@ export async function handleBillingRoute(
   }
 
   const user = await deps.auth.getPublicUser(userId);
-  const body = (await readJsonBody(req).catch(() => ({}))) as { plan?: unknown; name?: unknown; company?: unknown };
+  const body = (await readJsonBody(req).catch(() => ({}))) as { plan?: unknown; messages?: unknown; name?: unknown; company?: unknown };
   const plan = body.plan === 'annual' ? 'annual' : 'monthly';
+  // [P96 · owner, Prompt 91] the rep's chosen number: a multiple of 100 from 1,000 to 50,000, or no checkout opens
+  const check = planMessagesCheck(body.messages);
+  if (!check.ok) {
+    sendJson(res, 400, { error: 'validation', message: check.message });
+    return true;
+  }
+  const messages = body.messages as number;
   // Collect a name/company at checkout so the very first invoice carries them (INVOICE-DATA).
   const details: { name?: string; company?: string } = {};
   if (typeof body.name === 'string' && body.name.trim()) details.name = body.name.trim();
   if (typeof body.company === 'string' && body.company.trim()) details.company = body.company.trim();
   try {
-    sendJson(res, 200, await deps.billing.checkout(userId, user?.email ?? '', plan, details));
+    sendJson(res, 200, await deps.billing.checkout(userId, user?.email ?? '', plan, messages, details));
   } catch (err) {
     // [PAY-04] A price whose interval doesn't match the plan must never charge the rep. Refuse with a
     // calm, retryable message (the owner fixes the price id); the mismatch is already logged server-side.
     if (err instanceof PriceIntervalMismatchError) {
       sendJson(res, 503, { error: 'billing_setup', message: 'Billing is being set up. Please try again shortly.' });
+      return true;
+    }
+    if (err instanceof AlreadySubscribedError) {
+      sendJson(res, 409, { error: 'already_subscribed', message: 'You already have a subscription. Use Update plan to change it.' });
       return true;
     }
     throw err;

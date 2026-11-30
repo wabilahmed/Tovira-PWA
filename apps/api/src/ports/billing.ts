@@ -50,9 +50,31 @@ export interface SubscriptionRecord {
    *  Paid until revoked, with no Stripe subscription behind it; a paid, healthy Stripe subscription takes over. */
   freeAccessSince?: number | null;
   freeAccessBy?: string | null;
+  /** [P96 · owner, Prompt 91] "Choose your messages": the messages a month this subscription has NOW, and whether it is
+   *  billed every month or every year. Null/absent = no chosen number (a trial, free access, a subscription from
+   *  before the change): the account then has the default (MONTHLY_MESSAGES). */
+  planMessages?: number | null;
+  planInterval?: PlanInterval | null;
+  /** [P96] A change that has been set but has not started: the number (and, for a switch to yearly, the interval) that
+   *  applies from `pendingEffectiveAt` (the next renewal, or for a yearly plan raised with "Start next month" the next
+   *  monthly refill). Stripe already holds it for the next renewal; the account keeps `planMessages` until then. */
+  pendingPlanMessages?: number | null;
+  pendingPlanInterval?: PlanInterval | null;
+  pendingEffectiveAt?: number | null;
+  /** [P96] The Stripe subscription schedule behind a pending monthly-to-yearly switch (released once it has happened). */
+  planScheduleId?: string | null;
+  /** [P96] Set while a plan change is being charged, so a second tap cannot start a second charge. */
+  planChangeStartedAt?: number | null;
 }
 
 export interface SubscriptionPatch {
+  planMessages?: number | null;
+  planInterval?: PlanInterval | null;
+  pendingPlanMessages?: number | null;
+  pendingPlanInterval?: PlanInterval | null;
+  pendingEffectiveAt?: number | null;
+  planScheduleId?: string | null;
+  planChangeStartedAt?: number | null;
   status?: SubscriptionStatus;
   billingState?: BillingState;
   firstFailedAt?: number | null;
@@ -90,6 +112,10 @@ export interface SubscriptionRepository {
   /** [P72-2] Every account with free access, oldest first. listTrialing, listInDunning and listEnded leave these
    *  out, so no trial email, failed-payment step or 90-day deletion ever acts on one. */
   listFreeAccess(): Promise<Array<{ userId: string; since: number; by: string }>>;
+  /** [P96] Take the plan-change lock, atomically: true only if no change is in flight (or the one that was is older
+   *  than `staleBeforeMs`, a crashed request). A second tap gets false and charges nothing. */
+  beginPlanChange(userId: string, nowMs: number, staleBeforeMs: number): Promise<boolean>;
+  endPlanChange(userId: string): Promise<void>;
 }
 
 export interface TrialGrantRepository {
@@ -161,6 +187,22 @@ export interface StripeWebhookEvent {
   checkoutSessionId?: string;
   amountTotalFils?: number;
   checkoutCurrency?: string;
+  /** [P96] The plan a subscription checkout was opened for (the session's own metadata, set by the server). */
+  planMessages?: number;
+  planInterval?: PlanInterval;
+  /** [P96] On an invoice event: this invoice is the one-off charge for a plan raise (its metadata, set by the server).
+   *  It is not a renewal: it never moves the billing period, and its failure never starts the failed-payment clock. */
+  planChange?: PlanChangeTag;
+}
+
+/** [P96] What a plan-raise charge carries so it can be applied (once) even if the request that made it died. */
+export interface PlanChangeTag {
+  userId: string;
+  toMessages: number;
+  interval: PlanInterval;
+  /** 'now' = the messages rise at once; 'next' = a yearly plan's raise from the next monthly refill (epoch ms). */
+  start: 'now' | 'next';
+  effectiveAt?: number;
 }
 
 /** [P14-2] What a retrieved Stripe Checkout Session tells us, for the server-side success confirmation
@@ -176,6 +218,9 @@ export interface CheckoutSessionInfo {
   subscriptionId: string | null;
   /** The top-up product id, on a completed one-time top-up session (mode 'payment'). */
   topUpOptionId?: string;
+  /** [P96] The plan the subscription checkout was opened for (the session's metadata, set by the server). */
+  planMessages?: number;
+  planInterval?: PlanInterval;
 }
 
 export type Plan = 'monthly' | 'annual';
@@ -186,6 +231,10 @@ export type PlanInterval = 'month' | 'year';
 /** [PAY-04] One plan's price-interval health: does the configured Stripe price bill at the right cadence? */
 export interface PlanPriceCheck {
   plan: Plan;
+  /** [P96] Which of the plan's two prices: the base (quantity 1) or the unit (quantity = messages / 100). */
+  part: 'base' | 'unit';
+  /** [P96] The name of the setting that holds the id (e.g. STRIPE_MONTHLY_BASE_PRICE_ID). */
+  setting: string;
   priceId: string;
   /** What the price interval must be for this plan ('month' for monthly, 'year' for annual). */
   expected: PlanInterval;
@@ -201,7 +250,9 @@ export interface PlanPriceCheck {
   expectedUnitAmount: number;
   /** [P92] true = a live-mode price, false = test mode; null if not read. */
   livemode: boolean | null;
-  /** The interval, the interval count (1), the currency and the amount all match. */
+  /** [P96] How Stripe bills the price: 'licensed' (a set quantity, what a plan needs) or 'metered'; null if not read. */
+  usageType: string | null;
+  /** The interval, the interval count (1), the currency and the amount all match (and the price takes a set quantity). */
   ok: boolean;
   /** Set when the price could not be looked up. */
   error?: string;
@@ -223,6 +274,8 @@ export interface StripeGateway {
     userId: string,
     email: string,
     plan: Plan,
+    /** [P96] the messages a month the rep chose: the unit price's quantity is messages / 100 */
+    messages: number,
     details?: CustomerDetails & { existingCustomerId?: string; collectTaxId?: boolean },
   ): Promise<StripeCheckout>;
   /** Sync a name/company change to an existing Stripe customer (Settings). */
@@ -258,4 +311,16 @@ export interface StripeGateway {
   /** [PAY-04] Verify each plan's configured price bills at the right cadence (monthly→'month',
    *  annual→'year'). Powers the /health ops view so a misconfigured interval shows up without a checkout. */
   verifyPlanPrices(): Promise<PlanPriceCheck[]>;
+  /** [P96] Set the number of messages Stripe bills from the NEXT renewal: the unit price's quantity, with no proration
+   *  and no charge now; the renewal date does not move. */
+  setPlanQuantity(subscriptionId: string, plan: Plan, messages: number): Promise<void>;
+  /** [P96] Charge a plan raise straight away: one invoice of `amountCents` paid with the subscription's card. 'paid'
+   *  only when Stripe says so. A decline, or a card that needs the bank's approval, is 'failed': the invoice is voided
+   *  and nothing is owed. Never throws for a decline. */
+  chargePlanChange(input: { customerId: string; subscriptionId: string; amountCents: number; description: string; change: PlanChangeTag }): Promise<{ status: 'paid'; invoiceId: string } | { status: 'failed'; reason: 'declined' | 'authentication_required' | 'no_card' }>;
+  /** [P96] Monthly to yearly: schedule the switch for the end of the current month, at `messages` a month. Nothing is
+   *  charged now. Returns the schedule's id and when the yearly plan starts (epoch ms). */
+  scheduleSwitchToYearly(subscriptionId: string, messages: number): Promise<{ scheduleId: string; effectiveAt: number }>;
+  /** [P96] Undo a scheduled switch (or let go of a schedule whose switch has happened): the subscription carries on as it is. */
+  releaseSchedule(scheduleId: string): Promise<void>;
 }

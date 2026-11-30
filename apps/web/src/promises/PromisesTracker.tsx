@@ -216,7 +216,7 @@ function PromiseSheet({ p, where, onClose, onDone, onConfirm, onReject, onDate, 
             {where !== 'pending' && where !== 'done' && <Button variant="primary" block onClick={onDone}>Mark done</Button>}
             {where !== 'done' && <Button block onClick={() => setMode('date')}>Change date</Button>}
             {where !== 'done' && onAnswer && p.dateStatus === 'to_confirm' && <Button block onClick={() => setMode('answer')}>Answer “when is it due?”</Button>}
-            {where !== 'done' && <Button block danger aria-label={`Delete promise: ${p.text}`} onClick={onDelete}>Delete</Button>}
+            {where !== 'done' && <Button block danger className="ui-btn--delete" aria-label={`Delete promise: ${p.text}`} onClick={onDelete}>Delete</Button>}
           </div>
         )}
       </div>

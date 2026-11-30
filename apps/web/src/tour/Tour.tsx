@@ -353,8 +353,6 @@ function buildSteps(c: {
   ];
 }
 
-/** "10,000": the plan's messages a month (what subscribing gives, even while a trial has 5,000) [P84-5]. */
-const groupedMessages = (u: AllowanceStatus | null): string => (u?.planMessages ?? (u?.trial || u?.subscription === 'trialing' ? 10_000 : u?.messagesAllowance) ?? 10_000).toLocaleString('en-US');
 
 /** Step 8: the rep's REAL plan: trial end date and messages read [P83: messages, no price before the purchase screen]. */
 function PlanStep({ ent, usage, now }: { ent: Entitlement | null; usage: AllowanceStatus | null; now: number }): JSX.Element {
@@ -368,7 +366,8 @@ function PlanStep({ ent, usage, now }: { ent: Entitlement | null; usage: Allowan
       )}
       {subscribed && ent?.renewsAt != null && <p>You&apos;re subscribed. Your plan renews on {formatBody(ent.renewsAt)}.</p>}
       {!subscribed && (
-        <p data-testid="tour-prices">Subscribe here any time for {groupedMessages(usage)} messages a month.</p>
+        /* [P96 · owner, Prompt 91] the rep chooses the number; it used to say "for 10,000 messages a month" */
+        <p data-testid="tour-prices">Subscribe here any time and choose how many messages a month.</p>
       )}
       <div className="tov-tour__usage">
         <div role="meter" aria-label="Messages read this month" aria-valuenow={usage?.messagesUsed ?? 0} aria-valuemin={0} aria-valuemax={usage?.messagesTotal ?? 10_000} className="tov-tour__usage-bar">

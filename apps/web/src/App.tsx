@@ -149,12 +149,6 @@ const meetingsApi = new MeetingsClient(API_BASE);
 const noteMoveApi = new NoteMoveClient(API_BASE);
 const billingApi = new BillingClient(API_BASE);
 const usageApi = new AllowanceClient(API_BASE);
-/** [P11-ship] One place every Subscribe-now button goes: start Stripe Checkout for the chosen plan and
- *  send the rep there. Shared by the usage meter, the import upsells and every locked surface. */
-const startCheckout = async (plan: Plan): Promise<void> => {
-  const url = await billingApi.checkout(plan);
-  if (url) window.location.href = url;
-};
 const accountApi = new AccountClient(API_BASE);
 const recallApi = new RecallClient(API_BASE);
 const findApi = new FindClient(API_BASE);
@@ -443,6 +437,12 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
   };
   // [P37] Settings → Subscription is the one home of "Buy more usage" — every banner and message links here.
   const openSubscription = (): void => navigate('subscription');
+  // [P96] a plan change lifts this month's messages: the meter under it reads them again
+  const [planVersion, setPlanVersion] = useState(0);
+  /** [P11-ship → P96 · owner, Prompt 91] One place every "Choose your plan" button goes: the Subscription screen, where
+   *  the picker is (the number of messages, monthly or yearly, the price). Shared by the usage meter, the import
+   *  prompts and every locked surface. */
+  const startCheckout = (_plan?: Plan): void => openSubscription();
   // [P37] Back from a top-up checkout (?topup=1): the usage shows "Updating your balance…" until it lands.
   const [awaitingTopUp, setAwaitingTopUp] = useState(() => {
     try { return new URLSearchParams(window.location.search).get('topup') === '1'; } catch { return false; }
@@ -958,9 +958,10 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
         <Page testId="subscription" label="Subscription">
           <PageHeader title="Subscription" back={backTo('settings')} />
           <section id="subscription" aria-label="Subscription" className="ui-section">
-            <Billing api={billingApi} />
+            <Billing api={billingApi} timeZone={session.user.timezone ?? null} onChanged={() => setPlanVersion((n) => n + 1)} />
             {/* [P11-1] a trial rep at 100% gets Subscribe now here → checkout, instead of a dead end. */}
             <UsageMeter
+              key={`usage-${planVersion}`}
               api={usageApi}
               onSubscribe={startCheckout}
               onUpdateCard={() => void billingApi.portal().then((url) => { if (url) window.location.href = url; })}

@@ -1,5 +1,5 @@
 import type { AiAllowanceRepository } from '../../ports/ai-allowance-repository.js';
-import { allowanceWindow, windowAllowance, type AllowanceWindowInput } from './ai-period.js';
+import { allowanceWindow, openAllowanceWindow, windowAllowance, type AllowanceWindowInput, type PlanAllowance } from './ai-period.js';
 
 /**
  * [USAGE-ALLOWANCE] The rep-facing allowance status (D3/D4/D8) and the pre-call "is AI stopped?" check.
@@ -51,6 +51,8 @@ export interface AllowanceStatusDeps {
   /** [P84-5] The trial window's AED gate (AED 30) and messages (5,000). Absent → the plan's. */
   trialAllowanceAed?: number;
   trialMessagesAllowance?: number;
+  /** [P96 · owner, Prompt 91] The rep's chosen plan (messages and its AED gate), or null when they have none. */
+  planFor?: (userId: string) => Promise<PlanAllowance | null>;
   billingWindowFor: (userId: string) => Promise<AllowanceWindowInput>;
   now?: () => number;
 }
@@ -65,9 +67,12 @@ export class AllowanceStatusService {
   }
 
   /** Open (or read) this window's row with the right figures: the trial's for a trial window, else the plan's. */
-  private open(userId: string, w: { key: string; startMs: number }) {
-    const a = windowAllowance(w.key, { aed: this.deps.allowanceAed, messages: this.deps.messagesAllowance }, { aed: this.deps.trialAllowanceAed, messages: this.deps.trialMessagesAllowance });
-    return this.deps.allowance.ensureMonth(userId, w.key, w.startMs, a.aed, a.messages);
+  private async open(userId: string, w: { key: string; startMs: number }) {
+    const defaults = { aed: this.deps.allowanceAed, messages: this.deps.messagesAllowance };
+    const trial = { aed: this.deps.trialAllowanceAed, messages: this.deps.trialMessagesAllowance };
+    await openAllowanceWindow(this.deps.allowance, userId, w, defaults, trial, this.deps.planFor);
+    const a = windowAllowance(w.key, defaults, trial);
+    return this.deps.allowance.ensureMonth(userId, w.key, w.startMs, a.aed, a.messages); // already open: read back as it is
   }
 
   async status(userId: string): Promise<AllowanceStatus> {

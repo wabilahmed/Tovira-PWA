@@ -44,6 +44,18 @@ export class InMemorySubscriptionRepository implements SubscriptionRepository {
   async listEnded(): Promise<SubscriptionRecord[]> {
     return this.billed().filter((s) => s.billingState === 'ended');
   }
+  // [P96] ATOMIC: no await between the check and the write (as the single conditional UPDATE in pg)
+  async beginPlanChange(userId: string, nowMs: number, staleBeforeMs: number): Promise<boolean> {
+    const s = this.byUser.get(userId);
+    if (!s) return false;
+    if (s.planChangeStartedAt != null && s.planChangeStartedAt > staleBeforeMs) return false;
+    s.planChangeStartedAt = nowMs;
+    return true;
+  }
+  async endPlanChange(userId: string): Promise<void> {
+    const s = this.byUser.get(userId);
+    if (s) s.planChangeStartedAt = null;
+  }
   async listFreeAccess(): Promise<Array<{ userId: string; since: number; by: string }>> {
     return [...this.byUser.values()]
       .filter((s) => s.freeAccessSince != null)

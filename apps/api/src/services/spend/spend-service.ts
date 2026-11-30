@@ -42,6 +42,10 @@ export class SpendService {
     /** [P83] The AED a rep's packs added to the gate this window: a paid period's failsafe rises by the same amount,
      *  so the failsafe and the gate stop at the same line. Optional. */
     private readonly packAedFor?: (userId: string) => Promise<number>,
+    /** [P96 · owner, Prompt 91] "The failsafe scales the same way." The failsafe of a rep's paid period before packs:
+     *  the AED gate of their chosen plan (AED 6 per 1,000 messages), times twelve for a yearly period (the ledger's
+     *  period is the whole year). Null or absent → the configured cap. */
+    private readonly planCapFor?: (userId: string) => Promise<number | null>,
   ) {}
 
   /**
@@ -58,7 +62,8 @@ export class SpendService {
   private async capFor(userId: string, periodKey: string): Promise<number> {
     const trial = periodKey.startsWith('t:');
     const extra = !trial && this.packAedFor ? Math.max(0, await this.packAedFor(userId).catch(() => 0)) : 0;
-    const base = trial ? (this.cfg.trialCapAed ?? this.cfg.capAed) : this.cfg.capAed + extra;
+    const planCap = !trial && this.planCapFor ? await this.planCapFor(userId).catch(() => null) : null;
+    const base = trial ? (this.cfg.trialCapAed ?? this.cfg.capAed) : (planCap ?? this.cfg.capAed) + extra;
     return (await this.overrideFor?.(userId, periodKey)) ?? base;
   }
 

@@ -256,7 +256,7 @@ export function Meetings({ api, clients, onCreateClient, timeZone }: { api: Meet
                   style={{ maxWidth: '100%' }}
                 />
                 {m.confirmed === false && <button onClick={() => void confirmMeeting(m.id)}>Confirm</button>}
-                <button onClick={() => void remove(m.id)}>Remove</button>
+                <button className="ui-btn--delete" onClick={() => void remove(m.id)}>Remove</button>
               </span>
             </li>
           ))}

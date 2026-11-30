@@ -8,7 +8,8 @@ import type { Entitlement } from './billingClient.js';
  * "Free access from Tovira", no renewal date and no Manage subscription (there is no Stripe subscription behind it),
  * and no Subscribe buttons.
  */
-const api = (e: Entitlement): BillingApi => ({ status: vi.fn().mockResolvedValue(e), checkout: vi.fn(), portal: vi.fn() });
+// [P96 · owner, Prompt 91, 30 Nov] moved: the api also quotes and makes a plan change (it used to be status, checkout and portal only)
+const api = (e: Entitlement): BillingApi => ({ status: vi.fn().mockResolvedValue(e), checkout: vi.fn(), portal: vi.fn(), quotePlan: vi.fn(), changePlan: vi.fn() });
 
 describe('[P72-2] Subscription page with free access', () => {
   it('shows "Free access from Tovira"', async () => {

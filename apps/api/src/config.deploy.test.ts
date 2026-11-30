@@ -95,8 +95,17 @@ describe('assertDeployReady', () => {
   it('a real Stripe secret key with test-placeholder webhook/price IDs fails, naming each', () => {
     const check = ready({ ...base, STRIPE_SECRET_KEY: 'sk_live_real' });
     expect(check).toThrow(/STRIPE_WEBHOOK_SECRET/);
-    expect(check).toThrow(/STRIPE_PRICE_ID/);
-    expect(check).toThrow(/STRIPE_ANNUAL_PRICE_ID/);
+    // [P96 · owner, Prompt 91, 30 Nov] moved: the old single price ids (STRIPE_PRICE_ID, STRIPE_ANNUAL_PRICE_ID) are no
+    // longer read. The four new ids are not required to boot (the task definition gains them in a separate, human
+    // step: the test below this one boots without them); without them every checkout is refused and the health view
+    // names the missing one.
+    expect(check).not.toThrow(/STRIPE_PRICE_ID|STRIPE_ANNUAL_PRICE_ID/);
+  });
+
+  it('[P96] the four plan price ids are read from their settings; absent, they are simply not set', () => {
+    const ids = { STRIPE_MONTHLY_BASE_PRICE_ID: 'price_mb', STRIPE_MONTHLY_UNIT_PRICE_ID: 'price_mu', STRIPE_YEARLY_BASE_PRICE_ID: 'price_yb', STRIPE_YEARLY_UNIT_PRICE_ID: 'price_yu' };
+    expect(loadConfig({ ...base, ...ids }).stripePlanPrices).toEqual({ monthlyBase: 'price_mb', monthlyUnit: 'price_mu', yearlyBase: 'price_yb', yearlyUnit: 'price_yu' });
+    expect(loadConfig({ ...base }).stripePlanPrices).toEqual({ monthlyBase: undefined, monthlyUnit: undefined, yearlyBase: undefined, yearlyUnit: undefined });
   });
 
   it('a fully-real Stripe config passes', () => {

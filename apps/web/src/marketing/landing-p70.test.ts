@@ -112,9 +112,16 @@ describe('[P70→P89] the sections, in order', () => {
     expect([...trust.querySelectorAll('svg + div')].map(text)).toEqual(['It only receives', 'You choose', 'Not used for training', 'Proof for what it catches']);
   });
   // [P92 · owner, Prompt 89, 28 Nov] moved: "$69 a month" and "$690 a year" (was AED 299 a month, no annual line)
-  it('the plan: $69 a month or $690 a year, 10,000 messages, the trial in messages, cancel any time, Start free', () => {
+  // [P96 · owner, Prompt 91, 30 Nov] moved: the card is the picker (this expected '$69 a month · or $690 a year 10,000 messages a month14 days free
+  // with 5,000 messages. No card.Cancel any time Start free')
+  it('the plan: the picker (Monthly or Yearly, 10,000 messages, $49 a month), Start free, the trial in messages, cancel any time', () => {
     const plan = d.querySelector('[data-pricing]')!;
-    expect(text(plan)).toBe('$69 a month · or $690 a year 10,000 messages a month14 days free with 5,000 messages. No card.Cancel any time Start free');
+    expect(text(plan)).toBe('MonthlyYearly 2 months free −1,000−500−100 messages a month +100+500+1,000 $49 a month Not sure? Start with 10,000. You can change it any time. Start free 14 days free with 5,000 messages. No card.Cancel any time');
+    expect(plan.querySelector('[data-messages]')!.getAttribute('value')).toBe('10,000');
+    expect(text(plan.querySelector('[data-price]'))).toBe('$49 a month');
+    // the reference holds the same card
+    expect(text(r.querySelector('#pricing .t2-card'))).toBe(text(plan));
+    expect(r.querySelector('#pricing [data-messages]')!.getAttribute('value')).toBe('10,000');
   });
   it('the two FAQ questions, as <details>', () => {
     expect([...d.querySelectorAll('details > summary')].map(text)).toEqual(['Do I have to connect my WhatsApp?', 'Who is it not for?']);

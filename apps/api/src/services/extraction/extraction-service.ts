@@ -34,6 +34,7 @@ import { AiGateRefused } from '../spend/ai-gate.js';
 import { restrictNote } from '../erasure/restrict-note.js';
 import { NO_RESTRICTION, type Restriction } from '../erasure/restriction.js';
 import { detectMisfilePostExtraction } from '../import/misfile.js';
+import { listForClients } from '../notes/list-for-clients.js';
 import type { ExtractionAlias } from '../clients/extraction-aliases.js';
 import { callCostUsd, estimateEmbedUsd, USD_TO_AED } from '../metrics/model-budget.js';
 import { dropSensitivePersonalFacts } from './health-filter.js';
@@ -254,14 +255,13 @@ export class ExtractionService {
       }
       return [...out];
     };
-    const filedOther = namesOf(await this.notes.listByClient(userId, clientId), noteId);
     const allClients = await this.clients.listByUser(userId);
     const filedName = allClients.find((c) => c.id === clientId)?.name ?? '';
     const otherClients = allClients.filter((c) => c.id !== clientId);
-    const others: Array<{ id: string; name: string; people: string[] }> = [];
-    for (const c of otherClients) {
-      others.push({ id: c.id, name: c.name, people: namesOf(await this.notes.listByClient(userId, c.id)) });
-    }
+    // [P96] the filed client's notes and every other client's in ONE read (was one read per client after each extraction)
+    const notesOf = await listForClients(this.notes, userId, [clientId, ...otherClients.map((c) => c.id)]);
+    const filedOther = namesOf(notesOf.get(clientId) ?? [], noteId);
+    const others = otherClients.map((c) => ({ id: c.id, name: c.name, people: namesOf(notesOf.get(c.id) ?? []) }));
     // [P18-7] Pass the filed client's real name so a note naming the client it's filed under counts as
     // overlap (correctly filed), and so a note naming another client by NAME is caught as a misfile.
     const result = detectMisfilePostExtraction({ notePeople, filedClient: { id: clientId, name: filedName }, filedClientOtherPeople: filedOther, others });

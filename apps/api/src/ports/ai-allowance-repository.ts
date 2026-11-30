@@ -94,6 +94,11 @@ export interface AiAllowanceRepository {
     addedMessages?: number,
   ): Promise<boolean>;
 
+  /** [P96 · owner, Prompt 91] Set this window's plan figures to the rep's chosen plan: its messages and its AED gate
+   *  (absolute, never "add", so a repeat changes nothing). A raise with "Start now" lifts the month this way; what was
+   *  used stays used. A raise clears the sticky stop. Returns the row, or null if the window does not exist. */
+  setPlanAllowance(userId: string, periodKey: string, allowanceAed: number, messagesAllowance: number): Promise<AiMonth | null>;
+
   /** The current window row, for the meter. null if none yet. */
   getMonth(userId: string, periodKey: string): Promise<AiMonth | null>;
 

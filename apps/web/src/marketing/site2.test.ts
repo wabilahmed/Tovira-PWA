@@ -52,8 +52,11 @@ describe('[SITE2] the funnel is present, in order', () => {
   it('plans: one price, no urgency or discount patterns', () => {
     const plans = d.querySelector('#pricing')!;
     // [P92 · owner, Prompt 89, 28 Nov] moved: the dollar prices (was AED 299)
-    expect(plans.textContent).toContain('$69');
-    expect(plans.textContent).toContain('$690 a year');
+    // [P96 · owner, Prompt 91, 30 Nov] moved: one price as served, "$49 a month" (the picker at 10,000 messages); the yearly price shows only when the
+    // visitor chooses Yearly (this expected '$69' and '$690 a year')
+    expect(plans.textContent).toContain('$49 a month');
+    expect(plans.textContent!.match(/\$[\d,.]+/g)).toEqual(['$49']);
+    expect(plans.textContent).not.toMatch(/\$690|a year/);
     expect(html).not.toMatch(/most popular|only today|countdown|was AED|was \$|<s>|strike|limited time/i);
   });
 

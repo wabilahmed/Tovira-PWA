@@ -91,6 +91,13 @@ jobs:
           MIGRATIONS_TEST_DB_URL: postgres://tovira:tovira@localhost:5432/tovira
           TZ: Asia/Dubai
         run: npx vitest run apps/api/src/db/pg-date.real-postgres.test.ts
+      # [P88-2] The restriction registry declares every table and its text columns, and how an erasure restriction hides
+      # each store built from a third party's messages; here it is compared with a migrated real Postgres, so a statement
+      # the migration reader misses still fails.
+      - name: Restriction registry matches real Postgres
+        env:
+          MIGRATIONS_TEST_DB_URL: postgres://tovira:tovira@localhost:5432/tovira
+        run: npx vitest run apps/api/src/services/erasure/restriction-registry.guard.test.ts
 
   # The P1-9 extraction quality gate (Sonnet vs Haiku). It needs a real model
   # key, so it self-activates: a no-op until ANTHROPIC_API_KEY is in the repo

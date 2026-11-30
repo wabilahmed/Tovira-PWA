@@ -26,6 +26,7 @@
   --page-max: 720px;
 
   /* Type scale (plan/brand-tokens.json): size / weight / line-height fixed per role. One typeface, Geist. */
+  --text-display-size: 3.25rem; --text-display-weight: 600; --text-display-lh: 1.06; /* the chosen number: display-lg 52/55 */
   --text-title-size: 1.625rem;  --text-title-weight: 600;   --text-title-lh: 1.2;    /* page title: display-md 26/31 */
   --text-section-size: 1.25rem; --text-section-weight: 600; --text-section-lh: 1.3;  /* section title */
   --text-body-size: 1rem;       --text-body-weight: 400;    --text-body-lh: 1.5;     /* body 16 */

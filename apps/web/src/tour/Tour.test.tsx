@@ -116,6 +116,7 @@ describe('[P37] the tour', () => {
   // [P83 · owner, 21 Nov] pins moved: messages read (not a percentage), and no price before the purchase screen
   // [P84-5 · owner, 22 Nov] pins moved again: a trial has 5,000 messages, in trial words (it ends, it does not reset);
   // subscribing still names the plan's 10,000.
+  // [P96 · owner, Prompt 91, 30 Nov] moved: subscribing no longer names 10,000; the rep chooses the number (see the tour-prices line below).
   it('the plan step shows the REAL trial end date and messages read, and the plan in messages (no price)', async () => {
     const p = props({ usage: { status: vi.fn(async () => ({ messagesAllowance: 5000, messagesUsed: 3700, messagesTotal: 5000, messagesLeft: 1300, packMessagesLeft: 0, lastTopupMessages: null, exhausted: false, resetAt: '2026-11-03T00:00:00.000Z', canTopUp: false, options: [], custom: null, subscription: 'trialing', trial: true, planMessages: 10_000, timeZone: 'Asia/Dubai' })) } });
     render(<Tour {...p} />);
@@ -124,7 +125,10 @@ describe('[P37] the tour', () => {
     expect(screen.getByTestId('tour-usage')).toHaveTextContent('3,700 of 5,000 trial messages read · trial ends 3 Nov.');
     expect(screen.getByTestId('tour-usage')).not.toHaveTextContent('resets');
     expect(screen.getByTestId('tour-usage')).toHaveTextContent("notes and voice notes don't");
-    expect(screen.getByTestId('tour-prices')).toHaveTextContent('Subscribe here any time for 10,000 messages a month.');
+    // [P96 · owner, Prompt 91, 30 Nov] moved: the rep chooses the number (it used to expect 'Subscribe here any time for
+    // 10,000 messages a month.'); still no price and no fixed number of plan messages
+    expect(screen.getByTestId('tour-prices').textContent).toBe('Subscribe here any time and choose how many messages a month.');
+    expect(screen.getByTestId('tour-prices')).not.toHaveTextContent(/10,000|\$|\d/);
     expect(screen.getByRole('dialog').textContent).not.toMatch(/AED|%/);
     expect(screen.getByText('Once you subscribe, you can add messages here if you run low.')).toBeInTheDocument();
     expect(p.onNavigate).toHaveBeenLastCalledWith('settings');

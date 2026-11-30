@@ -286,7 +286,9 @@ test('the scene loop stops when the scene is off screen', async ({ page }) => {
 test('keyboard: every link and question is reachable with Tab; a beat\'s Start free brings its beat into view', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 });
   await page.goto('/');
-  const want = await page.evaluate(() => [...document.querySelectorAll('a[href], summary, button')].filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed').length);
+  // [P96 · owner, Prompt 91, 30 Nov] moved: the pricing section is now a picker, so the page also has a number box; it
+  // must be reachable with Tab like every link, question and button (this used to count links, questions and buttons only)
+  const want = await page.evaluate(() => [...document.querySelectorAll('a[href], summary, button, input')].filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed').length);
   const seen = new Set<string>();
   for (let i = 0; i < 80; i++) {
     await page.keyboard.press('Tab');

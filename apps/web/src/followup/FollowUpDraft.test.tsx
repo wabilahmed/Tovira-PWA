@@ -25,8 +25,13 @@ describe('<FollowUpDraft>', () => {
     await user.click(screen.getByRole('button', { name: /draft follow-up/i }));
     expect(await screen.findByText(/your trial has ended/i)).toBeInTheDocument();
     expect(screen.queryByRole('alert')).not.toBeInTheDocument(); // not an error
-    await user.click(screen.getByTestId('subscribe-annual'));
-    expect(onSubscribe).toHaveBeenLastCalledWith('annual');
+    // [P96 · owner, Prompt 91, 30 Nov] moved: one "Choose your plan" action and "From $22 a month" (it used to click a
+    // subscribe-annual button and expect onSubscribe('annual')).
+    expect(screen.queryByTestId('subscribe-annual')).toBeNull();
+    expect(screen.getByTestId('subscribe-from')).toHaveTextContent('From $22 a month');
+    await user.click(screen.getByRole('button', { name: 'Choose your plan' }));
+    expect(onSubscribe).toHaveBeenLastCalledWith('monthly');
+    expect(onSubscribe).toHaveBeenCalledTimes(1);
   });
 
   // [P18-10g] A never-trialed account (status 'none') must NOT read "Your trial has ended" in the

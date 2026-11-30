@@ -61,3 +61,42 @@ describe('[INV-MATCH] InMemoryRequirementRepository', () => {
     expect(await r.searchByEmbedding('rep-B', [1, 0, 0], 10)).toHaveLength(0);
   });
 });
+
+// [P96] the batched read the Postgres repository has (P86): many clients in one call, each list as listByClient gives it
+describe('[P96] InMemoryRequirementRepository.listByClients', () => {
+  it('returns each client\'s requirements exactly as listByClient does (same rows, same order)', async () => {
+    const r = new InMemoryRequirementRepository();
+    await r.saveForNote('u', 'n1', 'c1', [req('a 2-bed'), req('a villa')]);
+    await r.saveForNote('u', 'n2', 'c2', [req('an office')]);
+    const batch = await r.listByClients('u', ['c1', 'c2']);
+    expect([...batch.keys()]).toEqual(['c1', 'c2']);
+    expect(batch.get('c1')).toEqual(await r.listByClient('u', 'c1'));
+    expect(batch.get('c2')).toEqual(await r.listByClient('u', 'c2'));
+    expect(batch.get('c1')).toHaveLength(2);
+  });
+
+  it('every requested client is present, with an empty list when it has none; no ids gives an empty map', async () => {
+    const r = new InMemoryRequirementRepository();
+    await r.saveForNote('u', 'n1', 'c1', [req('a 2-bed')]);
+    const batch = await r.listByClients('u', ['c1', 'c-none']);
+    expect(batch.get('c-none')).toEqual([]);
+    expect(batch.get('c1')).toHaveLength(1);
+    expect((await r.listByClients('u', [])).size).toBe(0);
+  });
+
+  it('NEGATIVE: never returns a client that was not asked for, and never the raw vector', async () => {
+    const r = new InMemoryRequirementRepository();
+    await r.saveForNote('u', 'n1', 'c1', [req('a 2-bed')]);
+    await r.saveForNote('u', 'n2', 'c2', [req('an office')]);
+    const batch = await r.listByClients('u', ['c1']);
+    expect([...batch.keys()]).toEqual(['c1']);
+    expect(batch.get('c1')!.map((x) => x.text)).toEqual(['a 2-bed']);
+    expect('vector' in batch.get('c1')![0]!).toBe(false);
+  });
+
+  it('NEGATIVE: never returns another rep\'s requirements (no cross-tenant read)', async () => {
+    const r = new InMemoryRequirementRepository();
+    await r.saveForNote('rep-A', 'n', 'c1', [req('secret')]);
+    expect((await r.listByClients('rep-B', ['c1'])).get('c1')).toEqual([]);
+  });
+});

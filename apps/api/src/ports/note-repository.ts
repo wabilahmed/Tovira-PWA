@@ -105,6 +105,8 @@ export const SETTLED_STATUSES: readonly string[] = ['extracted', 'needs_review',
 export interface NoteRepository {
   create(userId: string, note: NewNote): Promise<NoteRecord>;
   listByClient(userId: string, clientId: string): Promise<NoteRecord[]>;
+  /** [P86] listByClient for many clients in one read (same rows, same order, per client). */
+  listByClients?(userId: string, clientIds: string[]): Promise<Map<string, NoteRecord[]>>;
   /** Notes still awaiting transcription/extraction, across ALL the rep's clients
    *  — the resume path so a pending note is never stuck if that client's screen
    *  is never reopened. */

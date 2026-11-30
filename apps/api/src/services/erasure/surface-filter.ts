@@ -45,6 +45,15 @@ export function restrictingNotes<T extends Pick<NoteRepository, 'listByClient'> 
       return r.active ? new Map([...byClient].map(([id, list]) => [id, list.map((n) => restrictNote(n, r))])) : byClient;
     };
   }
+  // [P88-2] the "Move it?" cards (To Confirm) read the same view: a card naming them is withheld
+  const moves = (notes as unknown as { listMoveSuggestionsByUser?: (u: string) => Promise<NoteRecord[]> }).listMoveSuggestionsByUser;
+  if (typeof moves === 'function') {
+    overrides.listMoveSuggestionsByUser = async (userId: string) => {
+      const r = await restriction.forUser(userId);
+      const list = await moves.call(notes, userId);
+      return r.active ? list.map((n) => restrictNote(n, r)).filter((n) => n.moveSuggestion) : list;
+    };
+  }
   if (notes.findByIdForUser) {
     overrides.findByIdForUser = async (userId: string, id: string) => {
       const r = await restriction.forUser(userId);
