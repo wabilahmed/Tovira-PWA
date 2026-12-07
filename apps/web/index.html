@@ -37,6 +37,7 @@
 :root{
   --ground:#FAFAFA; --ink:#0A0A0A; --soft:#5A5A5F; --muted:#6B6B70; --line:#E6E6E6; --hl:#FFE45C;
   --sans:Geist, 'Geist Fallback', system-ui, sans-serif;
+  --head-w:500; /* [P98 · owner, Prompt 93] public page headings; the signed-in app's stay 600 */
   color-scheme:light;
 }
 *{box-sizing:border-box}
@@ -53,16 +54,17 @@ a{color:inherit}
 .pill-sm{font-size:14px;padding:13px 18px}
 .pill:focus-visible,.navlink:focus-visible,.login:focus-visible,.logo:focus-visible,.foot a:focus-visible,.t2-cta:focus-visible,summary:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:4px}
 .pill:focus-visible,a.t2-cta[data-cta]:focus-visible{border-radius:999px}
+details a:focus-visible{outline:2px solid var(--ink);outline-offset:3px;border-radius:4px}
 .col{flex:0 1 300px;display:flex;flex-direction:column;gap:14px;will-change:transform}
 .col:nth-child(1),.col:nth-child(3){filter:blur(2.5px);opacity:.5}
 .col:nth-child(2){filter:blur(1px);opacity:.75}
 .msg{align-self:flex-start;max-width:92%;background:#F0F0F0;color:#77777D;border-radius:16px 16px 16px 4px;padding:10px 14px;font-size:15px;line-height:1.35}
 .msg.me{align-self:flex-end;border-radius:16px 16px 4px 16px;background:#E8E8E8}
-h1{margin:0;font-weight:600;font-size:clamp(38px,6.6vw,84px);line-height:1.02;letter-spacing:-.045em;text-wrap:balance}
+h1{margin:0;font-weight:var(--head-w);font-size:clamp(38px,6.6vw,96px);line-height:1.02;letter-spacing:-.045em;text-wrap:balance}
 .mk{background:linear-gradient(transparent 58%,var(--hl) 58%);padding:0 6px;white-space:nowrap}
 .sub{margin:0;font-size:clamp(17px,1.8vw,21px);line-height:1.5;color:var(--soft);max-width:520px}
 .hint{font-size:13px;font-weight:600;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
-.cap{margin:0;font-weight:600;font-size:clamp(24px,3.4vw,44px);letter-spacing:-.035em;line-height:1.08;text-wrap:balance}
+.cap{margin:0;font-weight:var(--head-w);font-size:clamp(24px,3.4vw,44px);letter-spacing:-.035em;line-height:1.08;text-wrap:balance}
 .big{position:relative;display:inline-block;background:#F0F0F0;color:var(--ink);border-radius:22px 22px 22px 6px;padding:18px 26px;font-size:clamp(19px,2.6vw,30px);font-weight:500;line-height:1.25;max-width:92vw}
 .big span{position:relative;z-index:1}
 .card{background:var(--ink);color:#fff;border-radius:22px;padding:24px 28px;text-align:left;width:min(92vw,460px);box-shadow:0 30px 70px rgba(0,0,0,.2)}
@@ -74,7 +76,7 @@ h1{margin:0;font-weight:600;font-size:clamp(38px,6.6vw,84px);line-height:1.02;le
 .brief li span{background:linear-gradient(transparent 55%,var(--hl) 55%);padding:0 4px}
 .t2-sec{padding:clamp(56px,8vw,104px) 20px}
 .t2-in{max-width:1120px;margin:0 auto}
-.t2-h2{margin:0;font-weight:600;font-size:clamp(30px,4.4vw,52px);line-height:1.06;letter-spacing:-0.035em;text-wrap:balance}
+.t2-h2{margin:0;font-weight:var(--head-w);font-size:clamp(30px,4.4vw,52px);line-height:1.06;letter-spacing:-0.035em;text-wrap:balance}
 .t2-mono{font-size:12px;font-weight:600;letter-spacing:.1em;color:#6B6B70}
 .t2-card{background:#FFFFFF;border:1px solid #E6E6E6;border-radius:20px}
 .t2-cta{transition:transform .15s}.t2-cta:hover{transform:translateY(-2px)}
@@ -99,7 +101,6 @@ details[open] .t2-plus{transform:rotate(45deg)}
 .foot-in{max-width:1120px;margin:0 auto;padding:24px 20px;display:flex;flex-wrap:wrap;justify-content:space-between;gap:12px;font-size:14px;color:var(--muted)}
 .foot a{color:var(--muted)}
 .foot-links{display:flex;gap:18px}
-@media (max-width:640px){.t2-grid2{grid-template-columns:1fr !important}}
 @media (max-width:640px){.navlink{display:none}.barnav{gap:14px}.col:nth-child(3){display:none}.beat{gap:18px}}
 /* [P89] The five beats are a plain stacked page by default: with reduced motion, without JavaScript, or if the scene
    script never runs, nothing is left hidden (SITE2-MOTION). html.scene-on (set in <head> only when motion is allowed, and
@@ -203,22 +204,15 @@ details[open] .t2-plus{transform:rotate(45deg)}
 <section class="t2-sec" style="padding-top: 0" aria-labelledby="different-h">
 <div class="t2-in" style="display: flex; flex-direction: column; gap: 36px">
 <h2 class="t2-h2" id="different-h">Different on purpose</h2>
-<div class="t2-grid2" style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px">
-<div class="t2-card" style="padding: 22px; display: flex; flex-direction: column; gap: 8px">
+<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px">
+<div class="t2-card" style="padding: 22px">
 <div style="font-weight: 600; font-size: 18px">A CRM remembers what you type. Tovira remembers what they said.</div>
-<div style="font-size: 15px; line-height: 1.5; color: #5A5A5F">No data entry. It reads the chat and finds what you never wrote down.</div>
 </div>
-<div class="t2-card" style="padding: 22px; display: flex; flex-direction: column; gap: 8px">
+<div class="t2-card" style="padding: 22px">
 <div style="font-weight: 600; font-size: 18px">AI chatbots wait to be asked. Tovira speaks first.</div>
-<div style="font-size: 15px; line-height: 1.5; color: #5A5A5F">Every day it tells you what needs your attention.</div>
 </div>
-<div class="t2-card" style="padding: 22px; display: flex; flex-direction: column; gap: 8px">
+<div class="t2-card" style="padding: 22px">
 <div style="font-weight: 600; font-size: 18px">Some assistants want your whole WhatsApp. Tovira only sees the chats you send.</div>
-<div style="font-size: 15px; line-height: 1.5; color: #5A5A5F">It never logs in, never sends as you and never messages your clients.</div>
-</div>
-<div class="t2-card" style="padding: 22px; display: flex; flex-direction: column; gap: 8px">
-<div style="font-weight: 600; font-size: 18px">Built for selling, not for everything.</div>
-<div style="font-size: 15px; line-height: 1.5; color: #5A5A5F">Promises you made, clients going quiet and what each one is waiting for.</div>
 </div>
 </div>
 </div>
@@ -254,84 +248,19 @@ details[open] .t2-plus{transform:rotate(45deg)}
 </div>
 </section>
 
-<section class="t2-sec" style="padding-top: 0" aria-labelledby="does-h">
-<div class="t2-in" style="display: flex; flex-direction: column; gap: 36px">
-<h2 class="t2-h2" id="does-h">What Tovira does</h2>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px">
-
-<div class="t2-card" style="padding: 22px; display: flex; flex-direction: column; gap: 8px">
-<div style="font-weight: 600; font-size: 18px">Catches the details</div>
-<div style="font-size: 15px; line-height: 1.5; color: #5A5A5F">What they love, their deadline, what worries them.</div>
-</div>
-
-<div class="t2-card" style="padding: 22px; display: flex; flex-direction: column; gap: 8px">
-<div style="font-weight: 600; font-size: 18px">Briefs you before meetings</div>
-<div style="font-size: 15px; line-height: 1.5; color: #5A5A5F">Everything that matters about this client, in one screen.</div>
-</div>
-
-<div class="t2-card" style="padding: 22px; display: flex; flex-direction: column; gap: 8px">
-<div style="font-weight: 600; font-size: 18px">Tracks your promises</div>
-<div style="font-size: 15px; line-height: 1.5; color: #5A5A5F">What you said you would do, and when it is due.</div>
-</div>
-
-<div class="t2-card" style="padding: 22px; display: flex; flex-direction: column; gap: 8px">
-<div style="font-weight: 600; font-size: 18px">Warns you when clients go quiet</div>
-<div style="font-size: 15px; line-height: 1.5; color: #5A5A5F">Before the deal goes cold.</div>
-</div>
-
-<div class="t2-card" style="padding: 22px; display: flex; flex-direction: column; gap: 8px">
-<div style="font-weight: 600; font-size: 18px">Finds it in one tap</div>
-<div style="font-size: 15px; line-height: 1.5; color: #5A5A5F">Missed promises, deals at risk, clients going quiet.</div>
-</div>
-
-<div class="t2-card" style="padding: 22px; display: flex; flex-direction: column; gap: 8px">
-<div style="font-weight: 600; font-size: 18px">Works with voice notes</div>
-<div style="font-size: 15px; line-height: 1.5; color: #5A5A5F">Talk after a meeting. Tovira writes it up under that client.</div>
-</div>
-
-</div>
-</div>
-</section>
-
 <section id="privacy" class="t2-sec" aria-labelledby="trust-h" style="background: #F2F2F2; border-top: 1px solid #E6E6E6; border-bottom: 1px solid #E6E6E6; scroll-margin-top: 76px">
 <div class="t2-in" style="display: flex; flex-direction: column; gap: 36px">
 <div style="display: flex; flex-direction: column; gap: 14px; max-width: 680px">
 <h2 class="t2-h2" id="trust-h">You send chats in. Nothing goes out.</h2>
 <p style="margin: 0; font-size: clamp(17px, 1.6vw, 20px); color: #5A5A5F">Tovira never logs in to your WhatsApp, never messages your clients and never replies for you.</p>
 </div>
-<div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px">
-
-<div style="border: 1px solid #E6E6E6; border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 8px">
-<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0A0A0A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
-<div style="font-weight: 600; font-size: 17px">It only receives</div>
-<div style="font-size: 14px; line-height: 1.5; color: #5A5A5F">You send a chat to Tovira. It never logs in to your WhatsApp and never sends anything as you.</div>
-</div>
-
-<div style="border: 1px solid #E6E6E6; border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 8px">
-<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0A0A0A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
-<div style="font-weight: 600; font-size: 17px">You choose</div>
-<div style="font-size: 14px; line-height: 1.5; color: #5A5A5F">It only sees the chats you give it.</div>
-</div>
-
-<div style="border: 1px solid #E6E6E6; border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 8px">
-<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0A0A0A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
-<div style="font-weight: 600; font-size: 17px">Not used for training</div>
-<div style="font-size: 14px; line-height: 1.5; color: #5A5A5F">Your conversations are never used to train AI models.</div>
-</div>
-
-<div style="border: 1px solid #E6E6E6; border-radius: 20px; padding: 22px; display: flex; flex-direction: column; gap: 8px">
-<svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="#0A0A0A" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6l7-3z"/><path d="M9 12l2 2 4-4"/></svg>
-<div style="font-weight: 600; font-size: 17px">Proof for what it catches</div>
-<div style="font-size: 14px; line-height: 1.5; color: #5A5A5F">Every promise and detail links to the message, or voice note, it came from.</div>
-</div>
-
-</div>
+<div data-privacy-lines style="display: flex; flex-direction: column; gap: 6px; font-size: clamp(17px, 1.6vw, 20px); color: #0A0A0A"><span>It only sees the chats you give it.</span><span>Your conversations are never used to train AI models.</span></div>
 </div>
 </section>
 
 <section id="pricing" class="t2-sec" aria-labelledby="pricing-h" style="scroll-margin-top: 76px">
 <div class="t2-in" style="display: flex; flex-direction: column; align-items: center; gap: 28px; text-align: center">
-<h2 class="t2-h2" id="pricing-h">One plan. Everything in it.</h2>
+<h2 class="t2-h2" id="pricing-h">You choose how many messages.</h2>
 <div class="t2-card pk" data-pricing data-picker style="width: 100%; max-width: 560px; padding: 32px 24px; display: flex; flex-direction: column; align-items: center; gap: 18px; border-color: #CFCFCF">
 <div class="pk-plans" role="radiogroup" aria-label="How you pay"><button type="button" role="radio" aria-checked="true" data-plan="monthly">Monthly</button><button type="button" role="radio" aria-checked="false" data-plan="annual">Yearly <span>2 months free</span></button></div>
 <div class="pk-dial">
@@ -364,6 +293,14 @@ details[open] .t2-plus{transform:rotate(45deg)}
 <p style="margin: 10px 0 0; font-size: 15px; line-height: 1.6; color: #5A5A5F">Call-centre teams on recorded calls. Tovira is for people who sell through chat: a few clients for years, or hundreds at once.</p>
 </details>
 
+
+<details data-install-q style="border-top: 1px solid #E6E6E6; padding: 18px 0">
+<summary style="display: flex; justify-content: space-between; align-items: center; gap: 16px; font-weight: 600; font-size: 17px; min-height: 28px"><span>Can I use Tovira as an app?</span><svg class="t2-plus" aria-hidden="true" width="20" height="20" viewBox="0 0 20 20" fill="none" stroke="#0A0A0A" stroke-width="2" stroke-linecap="round" style="flex: 0 0 auto"><path d="M10 4v12M4 10h12"/></svg></summary>
+<p style="margin: 10px 0 0; font-size: 15px; line-height: 1.6; color: #5A5A5F">Yes. Add it to your home screen and it opens like any other app.</p>
+<div data-install-strip style="margin-top: 14px"></div>
+<a href="/install" style="display: inline-flex; align-items: center; gap: 8px; min-height: 44px; margin-top: 6px; font-weight: 600; font-size: 15px; color: #0A0A0A">See the full guide<svg aria-hidden="true" width="18" height="18" viewBox="0 0 18 18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 9h12M10 4l5 5-5 5"/></svg></a>
+</details>
+
 </div>
 </div>
 </section>
@@ -379,7 +316,7 @@ details[open] .t2-plus{transform:rotate(45deg)}
 <footer class="foot">
 <div class="foot-in">
 <span>Tovira · Prospera Technologies FZ-LLC · <a href="mailto:hello@tovira.io">hello@tovira.io</a></span>
-<span class="foot-links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></span>
+<span class="foot-links"><a href="/install">Use as an app</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></span>
 </div>
 </footer>
   </body>

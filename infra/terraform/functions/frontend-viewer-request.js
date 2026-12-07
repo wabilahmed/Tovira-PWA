@@ -8,7 +8,8 @@
 // so `/privacy` and `/terms` (dotless) map to `.../index.html`. Static assets (a dot in the path) pass
 // through. Everything else dotless is an app client-side route and is served the app shell.
 // [P89 · owner, Prompt 86] + the game's seven prerendered pages (/game and one per industry).
-var MARKETING = ['/privacy', '/terms', '/game', '/game/property', '/game/insurance', '/game/wealth', '/game/b2b', '/game/luxury', '/game/recruitment'];
+// [P98 · owner, Prompt 93] + /install (the home screen guide).
+var MARKETING = ['/privacy', '/terms', '/install', '/game', '/game/property', '/game/insurance', '/game/wealth', '/game/b2b', '/game/luxury', '/game/recruitment'];
 
 function queryString(qs) {
   var parts = [];

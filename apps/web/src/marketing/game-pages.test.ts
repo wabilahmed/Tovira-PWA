@@ -116,7 +116,8 @@ describe('[P89] links between the pages, the game, and the close', () => {
   it('every page has the Marker header and footer, and the legal links', () => {
     for (const { p, d } of pages) {
       expect(text(d.querySelector('body > header .logo')), p.route).toBe('Tovira');
-      expect([...d.querySelectorAll('footer a')].map((a) => a.getAttribute('href')), p.route).toEqual(['mailto:hello@tovira.io', '/privacy', '/terms']);
+      // [P98 · owner, Prompt 93, 7 Dec] moved: "Use as an app" joins the footer links (this expected the address, /privacy and /terms)
+      expect([...d.querySelectorAll('footer a')].map((a) => a.getAttribute('href')), p.route).toEqual(['mailto:hello@tovira.io', '/install', '/privacy', '/terms']);
     }
   });
 });
@@ -144,17 +145,23 @@ describe('[P89] routing: the clean addresses reach the pages', () => {
     for (const r of ROUTES) expect(re.test(r), r).toBe(true);
     expect(re.test('/game/unknown')).toBe(false);
   });
-  it('until the CloudFront routing is applied, the app shell sends a clean game address to its page file (and nothing else)', () => {
+  // [P89-routing] CLOSED: the owner applied the CloudFront routing on 30 Nov and the live /game pages return their own
+  // files, so the temporary redirect in the app shell is removed, as BLOCKERS said to.
+  // [P98 · owner, Prompt 93, 7 Dec] moved: the shell now forwards only /install, until that page's routing is applied ([P98-routing]); this
+  // expected every game route to be forwarded to its index.html.
+  it('the app shell no longer forwards the game pages (their routing is live); it forwards only /install, for now', () => {
     const app = read('apps/web/app.html');
     const script = /<script>([\s\S]*?tovira\.theme[\s\S]*?)<\/script>/.exec(app)![1]!;
     const go = (path: string): string | null => {
       let to: string | null = null;
       const loc = { pathname: path, search: '?ref=x', hash: '', replace: (u: string) => { to = u; } };
-      new Function('location', 'localStorage', 'document', 'window', script)(loc, { getItem: () => null }, { documentElement: { setAttribute() {}, removeAttribute() {} }, querySelectorAll: () => [] }, { matchMedia: () => ({ matches: false }) });
+      new Function('location', 'localStorage', 'document', 'window', script)(loc, { getItem: () => null, removeItem: () => undefined }, { documentElement: { setAttribute() {}, removeAttribute() {} }, querySelectorAll: () => [] }, { matchMedia: () => ({ matches: false }) });
       return to;
     };
-    for (const r of ROUTES) { expect(go(r), r).toBe(`${r}/index.html?ref=x`); expect(go(`${r}/`), r).toBe(`${r}/index.html?ref=x`); }
-    for (const other of ['/app', '/request-access', '/game/unknown', '/gamesx', '/']) expect(go(other), other).toBeNull();
+    for (const r of ROUTES) expect(go(r), r).toBeNull();
+    expect(go('/install')).toBe('/install/index.html?ref=x');
+    expect(go('/install/')).toBe('/install/index.html?ref=x');
+    for (const other of ['/app', '/request-access', '/game/unknown', '/installer', '/install/x', '/']) expect(go(other), other).toBeNull();
   });
   it('the old /#game link goes to /game (before anything paints, and from main.ts)', async () => {
     expect(read('apps/web/index.html')).toContain("<script>if(location.hash==='#game')location.replace('/game'+location.search)</script>");

@@ -22,15 +22,16 @@ describe('[SITE2] the funnel is present, in order', () => {
     expect(headings[0]).toBe('Walk into every meeting knowing what matters to them.');
   });
 
-  it('runs scene → nothing gets missed → different on purpose → steps → what it does → privacy → plan → questions → close', () => {
+  // [P98 · owner, Prompt 93, 7 Dec] moved: "What Tovira does" is deleted and the pricing heading is "You choose how many messages." (this
+  // expected 'What Tovira does' after the steps and 'One plan. Everything in it.')
+  it('runs scene → nothing gets missed → different on purpose → steps → privacy → plan → questions → close', () => {
     expect(headings).toEqual([
       'Walk into every meeting knowing what matters to them.',
       'Nothing gets missed.',
       'Different on purpose',
       'Three steps. No typing.',
-      'What Tovira does',
       'You send chats in. Nothing goes out.',
-      'One plan. Everything in it.',
+      'You choose how many messages.',
       'Questions',
       'Your next client already told you something important.',
     ]);
@@ -60,8 +61,9 @@ describe('[SITE2] the funnel is present, in order', () => {
     expect(html).not.toMatch(/most popular|only today|countdown|was AED|was \$|<s>|strike|limited time/i);
   });
 
-  it('the FAQ: the owner\'s two questions, as native disclosures', () => {
-    expect(d.querySelectorAll('details > summary')).toHaveLength(2);
+  // [P98 · owner, Prompt 93, 7 Dec] moved: three questions (this expected 2)
+  it('the FAQ: the owner\'s three questions, as native disclosures', () => {
+    expect(d.querySelectorAll('details > summary')).toHaveLength(3);
   });
 
   it('NEGATIVE: no answer uses a leftover-tool framing', () => {
@@ -70,8 +72,9 @@ describe('[SITE2] the funnel is present, in order', () => {
 
   it('trust points make no claim beyond what is shipped', () => {
     const trust = d.querySelector('section[aria-labelledby="trust-h"]')!.textContent ?? '';
-    expect(trust).toMatch(/It only receives/);
-    expect(trust).toMatch(/Not used for training/);
+    // [P98 · owner, Prompt 93, 7 Dec] moved: the four cards are two short lines (this expected 'It only receives' and 'Not used for training')
+    expect(trust).toMatch(/It only sees the chats you give it\./);
+    expect(trust).toMatch(/Your conversations are never used to train AI models\./);
     expect(html).not.toMatch(/bank-grade|military-grade|SOC ?2|ISO ?27001|compliance|certified/i);
   });
 
@@ -96,7 +99,7 @@ describe('[SITE2] motion is a progressive enhancement (no-JS + reduced-motion sa
   });
 
   it('the FAQ is keyboard-navigable native disclosure (details/summary) and focus is visible', () => {
-    expect(d.querySelectorAll('details > summary').length).toBe(2);
+    expect(d.querySelectorAll('details > summary').length).toBe(3); // [P98 · owner, Prompt 93, 7 Dec] moved: three questions (was 2)
     expect(style).toMatch(/summary:focus-visible\{outline:2px solid var\(--ink\)/);
   });
 });

@@ -17,7 +17,8 @@ import { GAMES } from './landing-data.js';
  */
 const ROOT = process.cwd();
 const read = (p: string) => readFileSync(resolve(ROOT, p), 'utf8');
-const PAGES = ['apps/web/index.html', ...GAME_PAGES.map((p) => `apps/web/${fileOf(p)}`), 'apps/web/privacy/index.html', 'apps/web/terms/index.html'];
+// [P98 · owner, Prompt 93] + /install (the home screen guide)
+const PAGES = ['apps/web/index.html', ...GAME_PAGES.map((p) => `apps/web/${fileOf(p)}`), 'apps/web/install/index.html', 'apps/web/privacy/index.html', 'apps/web/terms/index.html'];
 const CSS = ['apps/web/src/marketing/site.css', 'apps/web/src/styles/geist.css', 'apps/web/src/auth/auth.css'];
 const OLD_COLOURS = /#171412|#E8643A/i;
 const OLD_FONTS = /Fraunces|\bInter\b|JetBrains Mono/;

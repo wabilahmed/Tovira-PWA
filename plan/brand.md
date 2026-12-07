@@ -66,7 +66,7 @@ The idea: a printed transcript with one line marked by hand. Tovira's job is to 
   - Wherever bubbles appear, a small legend sits above them, once per group. It lists only the kinds present in that group: a grey dot "Client" when a bubble is the client's, a black dot "You" when a bubble is the rep's, and a yellow dot "Where this came from" only when a bubble is marked. The legend's yellow dot is a key, not a mark.
   - Each bubble keeps its own label for screen readers. Side and colour both tell the kinds apart.
 - **The marked message tilts** by one degree, as if marked by hand. Nothing else is rotated.
-- **One typeface.** Geist everywhere. Headings at weight 600 with tight letter spacing. Body at 400. Small labels are 12px, weight 600, uppercase, in `muted`. No serif and no monospace.
+- **One typeface.** Geist everywhere. Headings have tight letter spacing. On public pages, headings are weight 500 and the hero headline goes up to 96px. In the signed-in app, headings stay at weight 600. Body at 400. Small labels are 12px, weight 600, uppercase, in `muted`. No serif and no monospace.
 - **Shape.** Cards use `radius-lg`. Primary buttons are black pills. Chat bubbles have three round corners and one tight corner, at the bottom on the sender's side.
 - **The signature image:** a client chat where one message is marked in yellow, next to the black card that shows what Tovira took from it.
 - **Space.** Sections breathe: `space-8` on desktop, `space-7` on phones. Text blocks stay under about 65 characters wide.

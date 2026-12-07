@@ -37,6 +37,10 @@ describe('[P30] CloudFront viewer-request function', () => {
       expect(run('tovira.io', `${p}/`)).toMatchObject({ uri: `${p}/index.html` });
     }
     expect(run('tovira.io', '/game/unknown')).toMatchObject({ uri: '/app.html' });
+    // [P98 · owner, Prompt 93] + the home screen guide
+    expect(run('tovira.io', '/install')).toMatchObject({ uri: '/install/index.html' });
+    expect(run('tovira.io', '/install/')).toMatchObject({ uri: '/install/index.html' });
+    expect(run('tovira.io', '/installer')).toMatchObject({ uri: '/app.html' });
     expect(run('tovira.io', '/game/property/index.html')).toMatchObject({ uri: '/game/property/index.html' });
   });
 });

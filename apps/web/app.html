@@ -13,11 +13,12 @@
       // A browser that used the app before may hold a saved theme and the signed-in hint that went with it: both are
       // deleted here, before first paint. Storage that throws (private mode) is ignored. Same steps as initTheme().
       (function () {
-        // [P89 · owner, Prompt 86] TEMPORARY until the CloudFront routing for the game pages is applied (provision
-        // workflow): a clean game address reaches the app shell, so send it to the static page's own file. Remove once
-        // the live /game returns the game page itself (BLOCKERS [P89-routing]).
+        // [P98 · owner, Prompt 93] TEMPORARY until the CloudFront routing for /install is applied (provision workflow):
+        // the clean address reaches the app shell, so send it to the static page's own file. Remove once the live
+        // /install returns the page itself (BLOCKERS [P98-routing]). The game pages' routing is applied
+        // ([P89-routing], 30 Nov), so their part of this is gone.
         var gp = location.pathname.replace(/\/$/, '');
-        if (/^\/game(\/(property|insurance|wealth|b2b|luxury|recruitment))?$/.test(gp)) {
+        if (gp === '/install') {
           location.replace(gp + '/index.html' + location.search + location.hash);
           return;
         }

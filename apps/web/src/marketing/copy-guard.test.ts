@@ -129,8 +129,12 @@ describe('[P89] copy rules: messages, never money (currency only in the pricing 
 describe('[P89] copy rules: WhatsApp wording is accurate', () => {
   it('says what Tovira never does, in the owner\'s words', () => {
     expect(LANDING_TEXT).toContain('Tovira never logs in to your WhatsApp, never messages your clients and never replies for you.');
-    expect(LANDING_TEXT).toContain('You send a chat to Tovira. It never logs in to your WhatsApp and never sends anything as you.');
-    expect(LANDING_TEXT).toContain('It never logs in, never sends as you and never messages your clients.');
+    // [P98 · owner, Prompt 93, 7 Dec] moved: the owner removed the "It only receives" card and the explaining lines under "Different on
+    // purpose"; the sentence under the privacy heading stays and carries the rule (this also expected 'You send a chat to
+    // Tovira. It never logs in to your WhatsApp and never sends anything as you.' and 'It never logs in, never sends as
+    // you and never messages your clients.')
+    expect(LANDING_TEXT).not.toContain('You send a chat to Tovira.');
+    expect(LANDING_TEXT).not.toContain('It never logs in, never sends as you');
   });
   it('NEGATIVE: never "no connection to WhatsApp" (or "not connected", "never connects")', () => {
     expect(PUBLIC).not.toMatch(/no connection to (your )?WhatsApp|not connected to (your )?WhatsApp|never connects to (your )?WhatsApp/i);
@@ -149,16 +153,23 @@ describe('[P89] the owner\'s claim corrections (27 Nov), each pinned both ways',
   it('2. going quiet: 30 days (the alert\'s threshold), and their last message (not what they asked)', () => {
     both(['No reply in 30 days', 'Their last message: "When is the handover?"'], /No reply in 1\d days|Last thing they asked/i);
   });
-  it('3. receipts: "Proof for what it catches", on both cards (no "every detail has a receipt")', () => {
-    expect(LANDING_TEXT.split('Proof for what it catches').length - 1).toBe(2);
-    expect(LANDING_TEXT.split('Every promise and detail links to the message, or voice note, it came from.').length - 1).toBe(2);
+  // [P98 · owner, Prompt 93, 7 Dec] moved: one card, in "Nothing gets missed" (the privacy section's second receipt card is removed; this
+  // expected both lines twice)
+  it('3. receipts: "Proof for what it catches", on the one card (no "every detail has a receipt")', () => {
+    expect(LANDING_TEXT.split('Proof for what it catches').length - 1).toBe(1);
+    expect(LANDING_TEXT.split('Every promise and detail links to the message, or voice note, it came from.').length - 1).toBe(1);
     both([], /Every detail has (a receipt|proof)|Each one links to the exact message/i);
   });
-  it('4. Find: "Finds it in one tap" (fixed questions, one tap each: missed promises, deals at risk, who hasn\'t replied)', () => {
-    both(['Finds it in one tap', 'Missed promises, deals at risk, clients going quiet.'], /Finds anything|who wants what|ask (it )?anything/i);
+  // [P98 · owner, Prompt 93, 7 Dec] moved: the "What Tovira does" section is deleted, so the corrected lines 4 and 5 are no longer on the
+  // page (this expected 'Finds it in one tap', 'Missed promises, deals at risk, clients going quiet.' and 'Talk after a
+  // meeting. Tovira writes it up under that client.'). The false wordings stay banned.
+  it('4. Find: never "finds anything" or "ask anything" (the corrected card went with "What Tovira does")', () => {
+    both([], /Finds anything|who wants what|ask (it )?anything/i);
+    expect(LANDING_TEXT).not.toContain('Finds it in one tap');
   });
-  it('5. voice notes: the rep records under a client, Tovira writes it up there', () => {
-    both(['Talk after a meeting. Tovira writes it up under that client.'], /Tovira files it\.|files it for you|sorts it (into|to) the right client/i);
+  it('5. voice notes: never "Tovira files it" (the corrected card went with "What Tovira does"); the step still says "Or record a voice note."', () => {
+    both(['Or record a voice note.'], /Tovira files it\.|files it for you|sorts it (into|to) the right client/i);
+    expect(LANDING_TEXT).not.toContain('Works with voice notes');
   });
   it('6. timing: the brief is ready; nothing promises an alert or a push', () => {
     both(['Your brief is ready before the meeting', 'Open it and walk in prepared.', 'Then has it ready before the meeting.'], /speaks up in time|Before the meeting, not after|hands it to you|brings it up|\bpush(es|ed)?\b|\bnotif|\balerts?\b|remind(s|er)|\bpings?\b/i);
@@ -173,7 +184,10 @@ describe('[P89] the owner\'s claim corrections (27 Nov), each pinned both ways',
     both(['Export a chat'], /WhatsApp number/i);
   });
   it('the "Different on purpose" claims, as checked on 27 Nov (the daily digest is real; Tovira only sees what it is sent)', () => {
-    both(['AI chatbots wait to be asked. Tovira speaks first.', 'Every day it tells you what needs your attention.', 'Tovira only sees the chats you send.'], /reads all your chats|connects to your inbox/i);
+    // [P98 · owner, Prompt 93, 7 Dec] moved: the explaining lines under each statement are removed (this also expected 'Every day it tells you
+    // what needs your attention.')
+    both(['AI chatbots wait to be asked. Tovira speaks first.', 'Tovira only sees the chats you send.'], /reads all your chats|connects to your inbox/i);
+    expect(LANDING_TEXT).not.toContain('Every day it tells you what needs your attention.');
   });
 });
 
@@ -203,7 +217,9 @@ describe('[P89] no bare budget and no decision-maker named only by role (until t
     expect([...landing.querySelectorAll('.brief li')].map((l) => norm(l.textContent))).toEqual(three);
     const card = [...landing.querySelectorAll('.t2-card')].find((c) => norm(c.textContent).startsWith('BEFORE YOUR 3PM'))!;
     expect([...card.querySelectorAll('span')].map((l) => norm(l.textContent))).toEqual(three);
-    expect(LANDING_TEXT).toContain('What they love, their deadline, what worries them.');
+    // [P98 · owner, Prompt 93, 7 Dec] moved: the "Catches the details" card went with "What Tovira does" (this expected 'What they love, their
+    // deadline, what worries them.')
+    expect(LANDING_TEXT).not.toContain('What they love, their deadline, what worries them.');
   });
   it('the guard catches the old examples (it is not vacuous)', () => {
     for (const old of ['The family office sets the budget', 'Budget set by the family office', 'What they love, their budget, their deadline, who decides.', 'The CFO really decides', 'Husband signs off over 3M']) expect(old.match(RULE), old).not.toBeNull();
@@ -213,5 +229,35 @@ describe('[P89] no bare budget and no decision-maker named only by role (until t
 describe('[P89] no competitor named anywhere public', () => {
   it('NEGATIVE: no CRM, chatbot or notetaker brand on the landing or the game pages', () => {
     expect(PUBLIC.match(/ChatGPT|OpenAI|Claude|Gemini|Copilot|Perplexity|Salesforce|HubSpot|Zoho|Pipedrive|Monday\.com|Otter|Fireflies|Gong|Fathom|Notion|Superhuman/i)?.[0] ?? null).toBeNull();
+  });
+});
+
+/**
+ * [P98 · owner, Prompt 93, 7 Dec] The /install page (the home screen guide) passes the same rules: "No country, city or
+ * person named", no currency, no competitor, no em-dash, no domain we do not own. Its one line about notifications
+ * ("On iPhone, notifications only work once Tovira is on your home screen.") is the owner's and states a condition of
+ * the phone, not a promise that Tovira will alert anyone; the landing's "nothing promises an alert or a push" rule
+ * (correction 6) still covers the landing and the game pages. Browsers and phones are named because the steps need them.
+ */
+describe('[P98] copy rules: the /install page', () => {
+  const doc = new DOMParser().parseFromString(read('apps/web/install/index.html'), 'text/html');
+  const pics = [...doc.querySelectorAll('svg[aria-label]')].map((s) => s.getAttribute('aria-label') ?? '').join(' \n ');
+  const INSTALL_TEXT = `${norm(doc.body.textContent)} \n ${metas(doc)} \n ${pics}`;
+  it('NEGATIVE: no country, city or district, no person\'s name', () => {
+    expect(INSTALL_TEXT.match(PLACES)?.[0] ?? null).toBeNull();
+    expect(INSTALL_TEXT.match(NAMES)?.[0] ?? null).toBeNull();
+  });
+  it('NEGATIVE: no price or currency, no competitor, no em-dash, no domain we do not own', () => {
+    expect(INSTALL_TEXT.match(CURRENCY)?.[0] ?? null).toBeNull();
+    expect(INSTALL_TEXT.match(PRICE)?.[0] ?? null).toBeNull();
+    expect(INSTALL_TEXT.match(/ChatGPT|OpenAI|Claude|Gemini|Copilot|Perplexity|Salesforce|HubSpot|Zoho|Pipedrive|Monday\.com|Otter|Fireflies|Gong|Fathom|Notion|Superhuman/i)?.[0] ?? null).toBeNull();
+    expect(read('apps/web/install/index.html')).not.toMatch(/—|tovira\.com/);
+  });
+  it('NEGATIVE: it promises no alert: the only mention of notifications is the one condition for iPhone', () => {
+    const said = INSTALL_TEXT.match(/[^.\n]*\b(notif\w*|alerts?|push\w*|remind\w*)\b[^.\n]*\./gi) ?? [];
+    expect(said.map((s) => s.trim())).toEqual(['On iPhone, notifications only work once Tovira is on your home screen.']);
+  });
+  it('the wording rules of the brand: no "insight", "AI-powered", "leverage", no exclamation mark', () => {
+    expect(INSTALL_TEXT).not.toMatch(/insight|AI-powered|leverage|data point|churn|!/i);
   });
 });

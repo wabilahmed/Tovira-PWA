@@ -26,6 +26,8 @@ const style = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
 const FAQ: Array<[string, string]> = [
   ['Do I have to connect my WhatsApp?', 'No. You export a chat and send Tovira the file.'],
   ['Who is it not for?', 'Call-centre teams on recorded calls. Tovira is for people who sell through chat: a few clients for years, or hundreds at once.'],
+  // [P98 · owner, Prompt 93, 7 Dec] moved: a third question (this list held the first two)
+  ['Can I use Tovira as an app?', 'Yes. Add it to your home screen and it opens like any other app.'],
 ];
 
 describe('[P76→P89] the hero', () => {

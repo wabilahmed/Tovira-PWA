@@ -288,7 +288,10 @@ test('keyboard: every link and question is reachable with Tab; a beat\'s Start f
   await page.goto('/');
   // [P96 · owner, Prompt 91, 30 Nov] moved: the pricing section is now a picker, so the page also has a number box; it
   // must be reachable with Tab like every link, question and button (this used to count links, questions and buttons only)
-  const want = await page.evaluate(() => [...document.querySelectorAll('a[href], summary, button, input')].filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed').length);
+  // [P98 · owner, Prompt 93, 7 Dec] moved: the third question's answer holds a link ("See the full guide"). A link inside a
+  // closed question is not in the Tab order until the question is opened, so it is counted apart and reached below by
+  // opening its question with the keyboard (this counted every link on the page, and no answer held one)
+  const want = await page.evaluate(() => [...document.querySelectorAll('a[href], summary, button, input')].filter((e) => !e.closest('details:not([open]) > :not(summary)')).filter((e) => (e as HTMLElement).offsetParent !== null || getComputedStyle(e).position === 'fixed').length);
   const seen = new Set<string>();
   for (let i = 0; i < 80; i++) {
     await page.keyboard.press('Tab');
@@ -308,6 +311,13 @@ test('keyboard: every link and question is reachable with Tab; a beat\'s Start f
     await expect.poll(async () => (await now()).beatOpacity, { message: `${f.key}: its beat is shown when focused`, timeout: 3000 }).toBeGreaterThan(0.9);
   }
   expect(seen.size).toBe(want);
+  // [P98] the link inside the third question: open the question with Enter, then Tab lands on the link
+  await page.locator('details[data-install-q] summary').focus();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('details[data-install-q]')).toHaveAttribute('open', '');
+  await page.keyboard.press('Tab');
+  expect(await page.evaluate(() => (document.activeElement as HTMLAnchorElement).getAttribute('href'))).toBe('/install');
+  expect(await page.evaluate(() => getComputedStyle(document.activeElement!).outlineStyle)).not.toBe('none');
 });
 
 test('contrast: every visible text on the landing and a game page clears 4.5:1 on what is behind it', async ({ page }) => {

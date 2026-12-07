@@ -186,6 +186,7 @@ No app query filters or sorts on these on the seeded audit database; each still 
 - `hot_leads_became_hot`: the list sorts `became_hot_at DESC NULLS LAST`, which this index (`DESC`, nulls first) cannot serve; `hot_leads_status_hot_idx` (P86) does
 
 ## [P89-routing] Owner: apply the CloudFront routing for the game pages (27 Nov)
+**CLOSED 7 Dec by [P98]:** the owner applied it on 30 Nov (provision run 46435918461); the seven live pages return their own files, checked in a browser. The temporary script's game part and its test are removed.
 The seven game pages are static files at `game/index.html` and `game/<industry>/index.html`. Their canonical tags and the sitemap use the clean addresses (`https://tovira.io/game/property`).
 - **The change:** the CloudFront function's MARKETING list in `infra/terraform/functions/frontend-viewer-request.js` gains the seven paths. It is tested in `apps/api/src/infra-cloudfront-function.test.ts`, and nothing else in terraform changes.
 - **Until it is applied:** a clean `/game…` address reaches the app shell, and a temporary script in `apps/web/app.html` sends it on to the page's file (`/game/property/index.html`). The page works, but the address bar shows the file path.
@@ -246,6 +247,37 @@ The seven game pages are static files at `game/index.html` and `game/<industry>/
   1. Set STRIPE_ANNUAL_PRICE_ID in the prod secret to a yearly AED 2,990 price in the mode prod uses (the id above if prod is on test mode; a new yearly price if it is live), then redeploy.
   2. Check the ops health view: the annual plan check must read `ok: true` with interval `year`.
   3. Then set `ANNUAL_AVAILABLE` to true, and separately restore the landing line ([P89-annual]).
+
+## [P98] Landing: lighter headings, the cuts, and the home screen guide (owner, Prompt 93, 7 Dec)
+
+### [P98-routing] Owner: apply the CloudFront routing for /install
+`/install` is a static file at `install/index.html`. Its canonical tag, the sitemap and every link use the clean address.
+- **The change:** the CloudFront function's MARKETING list in `infra/terraform/functions/frontend-viewer-request.js` gains `/install` (tested in `apps/api/src/infra-cloudfront-function.test.ts`). Nothing else in terraform changes. Run `gh workflow run provision.yml -f action=plan`, check it changes only the function, then `-f action=apply`.
+- **Until it is applied:** the clean address reaches the app shell, and a temporary script in `apps/web/app.html` sends it on to `/install/index.html`. The page works, but the address bar shows the file path, and a search engine asking for `/install` gets the app shell.
+- **Once it is applied:** remove that script and its two tests (`install.test.ts`, `game-pages.test.ts`).
+
+### Decisions taken without asking
+- **The hero's old maximum was 84px, not 80px.** It is now 96px, as asked. At 1440px wide it paints at 95px.
+- **The game pages have no heading-sized h2.** Their only h2 is "Try another industry", a 12px label, and the brand guide keeps labels at 600. It is left at 600. The game pages' headline (h1) and closing statement were 600 and are now 500, so the public pages match. Say if the game pages should stay as they were.
+- **Privacy and Terms are not touched** (their headings stay as they are).
+- **"Different on purpose"** is three cards in one row on desktop and one column on phones (it was a 2x2 grid).
+- **The privacy section's two lines** are plain ink text under the sentence; the card titles "You choose" and "Not used for training" went with the cards.
+- **The footer link "Use as an app"** is in the shared footer, so the seven game pages and /install carry it too. Privacy and Terms have their own footer and do not.
+- **The landing's steps are drawn when the third question is opened**, for the visitor's device, and their pictures are fetched only then. Without JavaScript the answer and the link to the guide still show.
+- **/install visits are not counted.** The visit counter accepts a fixed list of pages on the server, and this prompt was public pages only.
+- **The last picture of each device shows the Tovira icon where it lands**, as asked, so the tap on "Add" or "Install" in that step has no picture of its own.
+- **Computer has three steps**, so its three pictures sit side by side.
+- **Removed lines that were claim corrections of 27 Nov** ("Finds it in one tap", the voice note card, "Every day it tells you what needs your attention.", "It never logs in, never sends as you and never messages your clients.") went with their sections. The false wordings they replaced stay banned by the copy guard.
+
+### Step wording, as checked on 7 Dec 2026
+- **iPhone, changed.** The owner wrote "Tap the Share button." On iOS 26 Safari's default bar has no Share button: it shows Back, the address and three dots, and Share is in the menu the three dots open (seen in the iOS 26.3 simulator, where Safari's own tip says so; Apple's iPhone User Guide for iOS 26 says to tap the page menu button, then Share). Step 2 is now "Tap the three dots at the bottom right, then tap Share.", with one line under the steps: "On an older iPhone, the Share button is in the bar at the bottom of Safari." "Add to Home Screen" and "Add" are Apple's labels. The simulator could not be tapped from here, so the share list and the Add dialog were not seen on screen; Apple's guide also mentions an "Open as Web App" switch on the Add screen, which the steps do not name.
+- **Android, one phrase added, not checked on a device.** The Android emulator on this machine never became usable (and its Chrome is version 134, from early 2025). Google's Chrome Help page "Use web apps" (Android, 2026 footer, no version) reads "tap More, and then Install and create shortcut, and then Install", and does not contain "Add to Home screen". Other documentation says the item reads "Install" or "Add to Home Screen" depending on the version. Step 3 keeps the owner's wording and adds the third name: 'Tap "Add to Home screen". On some phones it says "Install app" or "Install and create shortcut".' **Owner: open the menu on a real Android phone and say which name it shows; the step and its picture then take that one.**
+- **Computer, unchanged.** Google's help page: "On some websites, at the top right of the address bar, select Install", then follow the instructions; the menu route is More, "Cast, save, and share", "Install page as app...". Microsoft's page says Edge "will prompt you" for a site that can be installed, with the menu route "Settings and more", "More tools", "Apps", "Install this site as an app". Not clicked through in a browser here (Chrome 158 is on this Mac; Edge is not installed).
+- **The "Install Tovira" button** was exercised with a simulated browser offer only. Whether a given browser makes the offer on /install is the browser's decision.
+- **The installed app** was checked from the build, not on a phone: the manifest names it "Tovira" (name and short name), display is standalone (full screen), it opens at /app; the icons are the black disc with the white stem and the level yellow bar, the Android maskable icon and the iPhone icon are full-bleed black (no white box), and every public page links the manifest and the iPhone icon. Nothing needed fixing (`apps/web/src/pwa/icons.test.ts`, `manifest.test.ts`).
+
+### The notifications line
+"On iPhone, notifications only work once Tovira is on your home screen." is kept. Production sends web push (`PUSH_SENDER=webpush` with its keys), Safari on iPhone allows web push only for a site added to the Home Screen, and the app's own notification setup already tells iPhone users to add Tovira first. The landing's rule "nothing promises an alert or a push" still holds for the landing and the game pages; /install is held to "the only mention of notifications is this one condition".
 
 ## [P96] Choose your messages: the rep picks a number, the price follows (owner, Prompt 91, 30 Nov)
 

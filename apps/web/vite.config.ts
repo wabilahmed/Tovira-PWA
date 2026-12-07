@@ -19,7 +19,8 @@ const html = (p: string): string => fileURLToPath(new URL(p, import.meta.url));
 // the service-worker routing agree.
 // [P89 · owner, Prompt 86] + the seven game pages
 export const GAME_SLUGS = ['property', 'insurance', 'wealth', 'b2b', 'luxury', 'recruitment'];
-const MARKETING_PATHS = ['/', '/privacy', '/terms', '/game', ...GAME_SLUGS.map((s) => `/game/${s}`)];
+// [P98 · owner, Prompt 93] + /install
+const MARKETING_PATHS = ['/', '/privacy', '/terms', '/install', '/game', ...GAME_SLUGS.map((s) => `/game/${s}`)];
 const isMarketing = (pathname: string): boolean => {
   const p = pathname.replace(/\/index\.html$/, '').replace(/\/$/, '') || '/';
   return MARKETING_PATHS.includes(p);
@@ -35,7 +36,7 @@ function appFallback(): Plugin {
   // [P89 · owner, Prompt 86] a game page by its clean address (/game/property) is its index.html, as in production
   const gamePage = (req: Req, url: string): boolean => {
     // any client, as CloudFront does; a file address (/game/index.html) is served as it is
-    if (req.method !== 'GET' || url.endsWith('.html') || !isMarketing(url) || !url.startsWith('/game')) return false;
+    if (req.method !== 'GET' || url.endsWith('.html') || !isMarketing(url) || !/^\/(game|install)(\/|$)/.test(url)) return false;
     req.url = url.replace(/\/$/, '') + '/index.html';
     return true;
   };
@@ -67,6 +68,7 @@ export default defineConfig({
         landing: html('./index.html'),
         privacy: html('./privacy/index.html'),
         terms: html('./terms/index.html'),
+        install: html('./install/index.html'),
         game: html('./game/index.html'),
         ...Object.fromEntries(GAME_SLUGS.map((s) => [`game-${s}`, html(`./game/${s}/index.html`)])),
       },

@@ -10,12 +10,15 @@
  *  3. [P89 · owner, Prompt 86] The game moved to /game: an old /#game link goes there.
  *  4. The cookieless page view, the scroll scene (./scene.ts) and its counts (./landing-track.ts).
  *  5. [P96 · owner, Prompt 91] The pricing section's picker (./picker.ts).
+ *  6. [P98 · owner, Prompt 93] The third question's steps for the visitor's device (./install-strip.ts), drawn the
+ *     first time the question is opened; their pictures are fetched then, never before.
  */
 import './ref.js';
 import { sendVisit } from './visit.js';
 import { mountScene } from './scene.js';
 import { beatSink, trackClicks } from './landing-track.js';
 import { mountPicker } from './picker.js';
+import { mountInstallQuestion } from './install-strip.js';
 
 const AUTH_HINT = 'tovira.authed';
 
@@ -44,6 +47,7 @@ function mountLanding(): void {
   trackClicks(document, '/');
   mountScene(document, window, beatSink('/'));
   mountPicker(document); // [P96] the pricing section's picker
+  mountInstallQuestion(document, { userAgent: navigator.userAgent, maxTouchPoints: navigator.maxTouchPoints || 0 }); // [P98]
 }
 if (!left && typeof document !== 'undefined') {
   if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountLanding);

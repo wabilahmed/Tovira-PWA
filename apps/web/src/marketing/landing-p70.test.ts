@@ -90,26 +90,28 @@ describe('[P70→P89] the sections, in order', () => {
     expect(style).toMatch(/@media \(max-width:640px\)\{\.navlink\{display:none\}/);
     expect(text(d.querySelector('body > header .logo'))).toBe('Tovira');
   });
-  it('"Different on purpose": four plain cards in a 2x2 grid (one column on phones), no icons, no yellow', () => {
+  // [P98 · owner, Prompt 93, 7 Dec] moved: three statements, no explaining lines, no fourth card (this expected four cards, each with a
+  // smaller line under it, in a 2x2 grid with the .t2-grid2 phone rule). Pinned in full in landing-p98.test.ts.
+  it('"Different on purpose": three plain statements, side by side where there is room, no icons, no yellow', () => {
     const sec = d.getElementById('different-h')!.closest('section')!;
-    const cards = [...sec.querySelectorAll('.t2-card')].map((c) => [...c.children].map(text));
-    expect(cards).toEqual([
-      ['A CRM remembers what you type. Tovira remembers what they said.', 'No data entry. It reads the chat and finds what you never wrote down.'],
-      ['AI chatbots wait to be asked. Tovira speaks first.', 'Every day it tells you what needs your attention.'],
-      ['Some assistants want your whole WhatsApp. Tovira only sees the chats you send.', 'It never logs in, never sends as you and never messages your clients.'],
-      ['Built for selling, not for everything.', 'Promises you made, clients going quiet and what each one is waiting for.'],
+    expect([...sec.querySelectorAll('.t2-card')].map((c) => [...c.children].map(text))).toEqual([
+      ['A CRM remembers what you type. Tovira remembers what they said.'],
+      ['AI chatbots wait to be asked. Tovira speaks first.'],
+      ['Some assistants want your whole WhatsApp. Tovira only sees the chats you send.'],
     ]);
-    expect(sec.querySelector('.t2-grid2')!.getAttribute('style')).toContain('grid-template-columns: repeat(2, minmax(0, 1fr))');
-    expect(style).toContain('@media (max-width:640px){.t2-grid2{grid-template-columns:1fr !important}}');
+    expect(sec.querySelector('.t2-card')!.parentElement!.getAttribute('style')).toContain('grid-template-columns: repeat(auto-fit, minmax(240px, 1fr))');
+    expect(style).not.toContain('.t2-grid2');
     expect(sec.querySelector('svg')).toBeNull();
     expect(sec.outerHTML).not.toMatch(/#FFE45C|var\(--hl\)|class="mk"/i);
   });
-  it('the three steps, the six things Tovira does, the four privacy points', () => {
+  // [P98 · owner, Prompt 93, 7 Dec] moved: "What Tovira does" is deleted and the privacy section holds two short lines (this expected the six
+  // things Tovira does and four privacy cards: 'It only receives', 'You choose', 'Not used for training', 'Proof for what
+  // it catches')
+  it('the three steps, then the privacy section\'s two lines', () => {
     expect([...d.querySelectorAll('#how .t2-in > div > div > div:nth-child(2)')].map(text)).toEqual(['Export a chat', 'Tovira reads the chat', 'Your brief is ready before the meeting']);
-    const does = d.getElementById('does-h')!.closest('section')!;
-    expect([...does.querySelectorAll('.t2-card > div:first-child')].map(text)).toEqual(['Catches the details', 'Briefs you before meetings', 'Tracks your promises', 'Warns you when clients go quiet', 'Finds it in one tap', 'Works with voice notes']);
+    expect(d.getElementById('does-h')).toBeNull();
     const trust = d.querySelector('section[aria-labelledby="trust-h"]')!;
-    expect([...trust.querySelectorAll('svg + div')].map(text)).toEqual(['It only receives', 'You choose', 'Not used for training', 'Proof for what it catches']);
+    expect([...trust.querySelectorAll('[data-privacy-lines] > span')].map(text)).toEqual(['It only sees the chats you give it.', 'Your conversations are never used to train AI models.']);
   });
   // [P92 · owner, Prompt 89, 28 Nov] moved: "$69 a month" and "$690 a year" (was AED 299 a month, no annual line)
   // [P96 · owner, Prompt 91, 30 Nov] moved: the card is the picker (this expected '$69 a month · or $690 a year 10,000 messages a month14 days free
@@ -123,14 +125,16 @@ describe('[P70→P89] the sections, in order', () => {
     expect(text(r.querySelector('#pricing .t2-card'))).toBe(text(plan));
     expect(r.querySelector('#pricing [data-messages]')!.getAttribute('value')).toBe('10,000');
   });
-  it('the two FAQ questions, as <details>', () => {
-    expect([...d.querySelectorAll('details > summary')].map(text)).toEqual(['Do I have to connect my WhatsApp?', 'Who is it not for?']);
+  // [P98 · owner, Prompt 93, 7 Dec] moved: a third question, "Can I use Tovira as an app?" (this expected the first two)
+  it('the three FAQ questions, as <details>', () => {
+    expect([...d.querySelectorAll('details > summary')].map(text)).toEqual(['Do I have to connect my WhatsApp?', 'Who is it not for?', 'Can I use Tovira as an app?']);
   });
   it('the close and the footer', () => {
     expect(text(d.querySelector('#start h2'))).toBe('Your next client already told you something important.');
     expect(text(d.querySelector('#start a[data-cta]'))).toBe('Start free');
     expect(text(d.querySelector('#start a + div'))).toBe('14 days free · No card needed');
-    expect(text(d.querySelector('footer'))).toBe('Tovira · Prospera Technologies FZ-LLC · hello@tovira.io PrivacyTerms');
+    // [P98 · owner, Prompt 93, 7 Dec] moved: "Use as an app" joins the footer links (this expected '… hello@tovira.io PrivacyTerms')
+    expect(text(d.querySelector('footer'))).toBe('Tovira · Prospera Technologies FZ-LLC · hello@tovira.io Use as an appPrivacyTerms');
   });
   it('NEGATIVE: no floating or sticky button at the bottom of the page (only the header bar is fixed)', () => {
     expect(d.querySelector('[data-mobile-cta], .mobile-cta')).toBeNull();

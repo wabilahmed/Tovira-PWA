@@ -42,7 +42,7 @@ export function headerHtml(o: { logoHref: string; links: NavLink[]; place?: stri
 export function footerHtml(): string {
   return `<footer class="foot">\n<div class="foot-in">\n`
     + `<span>Tovira · Prospera Technologies FZ-LLC · <a href="mailto:hello@tovira.io">hello@tovira.io</a></span>\n`
-    + `<span class="foot-links"><a href="/privacy">Privacy</a><a href="/terms">Terms</a></span>\n`
+    + `<span class="foot-links"><a href="/install">Use as an app</a><a href="/privacy">Privacy</a><a href="/terms">Terms</a></span>\n`
     + `</div>\n</footer>`;
 }
 

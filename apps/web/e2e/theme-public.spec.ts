@@ -58,6 +58,7 @@ const PUBLIC: [string, string][] = [
   ['landing', '/'],
   ['game', '/game/'], // [P89] the game pages (the preview serves them with the slash too)
   ['game-property', '/game/property/'],
+  ['install', '/install/'], // [P98] the home screen guide
   ['privacy', '/privacy/'], // vite preview serves the static pages with the slash; production maps /privacy (checked live)
   ['terms', '/terms/'],
   ['request-access', '/request-access'],
@@ -83,7 +84,7 @@ for (const width of [390, 1440]) {
         await page.waitForLoadState('networkidle');
         const bg = await page.evaluate(() => getComputedStyle(document.body).backgroundColor);
         expect(bg, `${path} body`).toBe(MARKER_BG);
-        if (!['/', '/game/', '/game/property/'].includes(path)) expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), path).toBe('marker');
+        if (!['/', '/game/', '/game/property/', '/install/'].includes(path)) expect(await page.evaluate(() => document.documentElement.getAttribute('data-theme')), path).toBe('marker');
         expect(await oldDarkThings(page), path).toEqual([]);
         expect(await page.evaluate(() => getComputedStyle(document.body).fontFamily), path).toMatch(/^Geist/);
         if (process.env.SHOTS_DIR && scheme === 'light') await page.screenshot({ path: `${process.env.SHOTS_DIR}/p89-${name}-${width}.png`, fullPage: true });
