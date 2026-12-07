@@ -254,7 +254,7 @@ test('C3: the landing\'s third question draws the steps for the visitor\'s devic
     expect(asked, 'the pictures are not fetched until the question is opened').toEqual([]);
     const q = page.locator('details[data-install-q]');
     await q.locator('summary').click();
-    await expect(q.locator('p')).toHaveText('Yes. Add it to your home screen and it opens like any other app.');
+    await expect(q.locator('p').first()).toHaveText('Yes. Add it to your home screen and it opens like any other app.'); // the iPhone steps add a note line below
     await expect(q.locator(`ol[data-steps="${dev}"] li`)).toHaveCount(n);
     await expect(q.locator('ol li svg[role="img"]').first()).toBeVisible();
     expect(asked.length).toBe(1);
