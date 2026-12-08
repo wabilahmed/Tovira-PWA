@@ -659,11 +659,12 @@ describe('ExtractionService — import cost metric', () => {
   });
 });
 
-// [USAGE-ALLOWANCE · D4] At 100% of the monthly allowance, extraction DEFERS: no model call, the note is
-// left pending and intact, and it processes on reset/top-up. Server-side — no client input disables it.
-// (Replaces the retired AED-45 canSpend cap defer.)
-describe('ExtractionService — allowance exhaustion defers extraction (D4)', () => {
-  async function setupCapped(allowanceExhausted: () => Promise<boolean>) {
+// [P99 · owner, Prompt 92, 8 Dec] Pins moved. These tests used to prove that extraction DEFERRED at 100% of the monthly
+// AI allowance ('spend_capped', no model call). The owner removed the per-rep cost stop: a rep is limited only by
+// their messages, which are counted before extraction is called. So extraction is never deferred for cost, and the
+// service takes no "is this rep's AI stopped?" hook (the place in the constructor is kept and takes nothing).
+describe('ExtractionService: never deferred for cost (P99)', () => {
+  async function setupCapped() {
     const clients = new InMemoryClientRepository();
     const notes = new InMemoryNoteRepository();
     const facts = new InMemoryFactsRepository();
@@ -674,41 +675,26 @@ describe('ExtractionService — allowance exhaustion defers extraction (D4)', ()
     const note = await notes.create('u', { clientId: client.id, source: 'paste', rawText: "I'll send the quote Friday", audioKey: null, status: 'pending_extraction' });
     const svc = new ExtractionService(
       spyModel, clients, notes, facts, new StubEmbedder(8), logs, 'stub',
-      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, allowanceExhausted,
+      undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined,
     );
     return { svc, notes, note, callsRef: () => calls };
   }
 
-  it('returns spend_capped without a model call, leaving the note pending and intact', async () => {
-    const { svc, notes, note, callsRef } = await setupCapped(async () => true); // exhausted
+  it('NEGATIVE: never returns spend_capped: the note is read, with a model call', async () => {
+    const { svc, notes, note, callsRef } = await setupCapped();
     const outcome = await svc.extractNote('u', note.id, '2026-07-09');
-    expect(outcome).toEqual({ status: 'spend_capped', flagged: true });
-    expect(callsRef()).toBe(0); // never spent
-    const after = await notes.findByIdForUser('u', note.id);
-    expect(after?.status).toBe('pending_extraction'); // queued, not needs_review, not extracted
-    expect(after?.extracted ?? null).toBeNull(); // no facts written
-  });
-
-  it('RULING 2 item 5b: forceAllowance is honoured ONLY for a note already claimed (extracting)', async () => {
-    const { svc, notes, note, callsRef } = await setupCapped(async () => true); // exhausted
-    // An UNCLAIMED (pending) note: forceAllowance is NOT honoured → still defers, no model call.
-    expect((await svc.extractNote('u', note.id, '2026-07-09', { forceAllowance: true })).status).toBe('spend_capped');
-    expect(callsRef()).toBe(0);
-    // Claim it (pending_extraction → extracting). Now it is a STARTED chat → forceAllowance is honoured.
-    await notes.claimForExtraction('u', note.id, Date.now());
-    const outcome = await svc.extractNote('u', note.id, '2026-07-09', { forceAllowance: true });
     expect(outcome.status).toBe('extracted');
     expect(callsRef()).toBe(1);
+    expect((await notes.findByIdForUser('u', note.id))?.status).toBe('extracted');
   });
 
-  it('processes the same note once the rep has allowance again (resume on reset/top-up)', async () => {
-    let exhausted = true;
-    const { svc, notes, note } = await setupCapped(async () => exhausted);
-    await svc.extractNote('u', note.id, '2026-07-09'); // deferred
-    exhausted = false; // a reset / top-up releases the queue
-    const outcome = await svc.extractNote('u', note.id, '2026-07-09');
-    expect(outcome.status).toBe('extracted');
-    expect((await notes.findByIdForUser('u', note.id))?.status).toBe('extracted');
+  it('forceAllowance changes nothing now: an unclaimed note and a claimed one are both read', async () => {
+    const a = await setupCapped();
+    expect((await a.svc.extractNote('u', a.note.id, '2026-07-09', { forceAllowance: true })).status).toBe('extracted');
+    const b = await setupCapped();
+    await b.notes.claimForExtraction('u', b.note.id, Date.now());
+    expect((await b.svc.extractNote('u', b.note.id, '2026-07-09', { forceAllowance: true })).status).toBe('extracted');
+    expect([a.callsRef(), b.callsRef()]).toEqual([1, 1]);
   });
 });
 

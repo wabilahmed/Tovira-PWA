@@ -28,21 +28,26 @@ export class PauseFlagCache {
 
 /**
  * [USAGE-ALLOWANCE · Task 3] THE GATE. Every paid model call goes through `run()`. Nothing else may
- * reach a provider. A single rep's account can never run up an AI bill beyond its allowance, and no bug
- * can either, because the reservation is taken BEFORE the call and is atomic.
+ * reach a provider.
  *
- * Before the call: refuse if the kill switch is on (except an exempt call); estimate the WORST-CASE cost;
- * reserve it atomically against the account's own allowance (account-only — there is no global
- * reservation and no cross-account ceiling). After the call: settle the ACTUAL cost and record it in the
- * global monthly total for the email alert (which never blocks).
+ * [P99 · owner, Prompt 92, 8 Dec] There is NO per-rep cost stop. A rep is limited only by their messages (plan
+ * messages plus pack messages), which are counted before a chat or a note is read; a rep with messages left is never
+ * refused here for what their AI calls cost. What stays: the global pause switch (below), the limits on a single job
+ * (the longest chat that is read, the output ceiling of one call), and the owner's alerts, which block nothing.
+ *
+ * Before the call: refuse if the kill switch is on (except an exempt call); estimate the WORST-CASE cost and note it
+ * against the account's window (bookkeeping only: when the window has no room left, the call runs all the same).
+ * After the call: settle the ACTUAL cost and record it in the global monthly total for the email alert (which never
+ * blocks).
  *
  * OWNERLESS calls (the canary, erasure re-summarisation) have no account, so the per-account reservation
  * is skipped — but they still pass through the gate (kill-switch check + global record), so the
  * "no ungated provider calls" guard still covers them.
  */
 
-/** Why a call was refused BEFORE reaching the provider. */
-export type GateRefusalReason = 'account_limit' | 'kill_switch';
+/** Why a call was refused BEFORE reaching the provider. [P99 · owner] Only the global pause: 'account_limit' (the
+ *  per-rep cost stop) is gone. */
+export type GateRefusalReason = 'kill_switch';
 
 export class AiGateRefused extends Error {
   override name = 'AiGateRefused';
@@ -92,9 +97,8 @@ export interface GateCall<T> {
   estimateAed: number;
   /** True ONLY for the erasure re-summarisation (a legal obligation) — exempt from the kill switch. */
   exemptFromPause?: boolean;
-  /** [RULING 2] An already-started operation (a bulk chat past its start-gate) that must not be refused
-   *  for the allowance. If there is room it reserves/charges normally; if not, it runs anyway and its
-   *  overshoot is recorded globally but NOT charged to the account (absorbed). Kill switch still applies. */
+  /** [P99 · owner] No longer has any effect: no call is refused for the account's cost, started or not. Kept so the
+   *  callers that still pass it compile. */
   forceReserve?: boolean;
   /** [P81-2] How long the reservation lives before the stale sweep frees it. Default AI_RESERVATION_TTL_MS (5 min);
    *  a batched call (minutes waiting on the Message Batches API) asks for BATCH_RESERVATION_TTL_MS. */
@@ -123,14 +127,10 @@ export class AiGate {
       const w = allowanceWindow(await this.deps.billingWindowFor(call.userId), this.now());
       await openAllowanceWindow(this.deps.allowance, call.userId, w, { aed: this.deps.allowanceAed, messages: this.deps.messagesAllowance }, { aed: this.deps.trialAllowanceAed, messages: this.deps.trialMessagesAllowance }, this.deps.planFor);
       const r = await this.deps.allowance.reserve(call.userId, w.key, call.estimateAed, this.now() + (call.reservationTtlMs ?? this.ttl));
-      if (!r.ok) {
-        // [RULING 2] An already-started chat is never refused for the allowance. With no reservation
-        // its actual is left OUT of the per-user settle below (reservationId stays null) — absorbed, so
-        // it can't eat a later top-up or carry forward — but it is still recorded globally for cost.
-        if (!call.forceReserve) throw new AiGateRefused('account_limit');
-      } else {
-        reservationId = r.reservationId!;
-      }
+      // [P99 · owner, Prompt 92] No per-rep cost stop: with no room left in the window the call runs all the same.
+      // It then has no reservation, so its actual is left out of the window's settle below; every call's real cost
+      // is still recorded in the spend ledger (the owner's alert reads that) and in the global total.
+      if (r.ok) reservationId = r.reservationId!;
     }
 
     // 5–7. Run the call, then settle the ACTUAL (or release on error — the provider charged nothing we

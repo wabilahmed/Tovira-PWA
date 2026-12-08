@@ -15,7 +15,7 @@ import { AnswersGate, AccessAnswersClient } from './access/AccessAnswers.js';
 import { HttpAccessRequestClient } from './access/requestAccessClient.js';
 import { LoginScreen } from './auth/LoginScreen.js';
 import { VerifyEmailPage, VerifyBanner } from './auth/EmailVerification.js';
-import { ClientsClient, anyExtractionInProgress, type ClientSummary, type NoteSummary, type Brief, type LeadStatus, type Stakeholder, type StatusSnapshot } from './clients/clientsClient.js';
+import { ClientsClient, anyExtractionInProgress, isDailyLimit, type DailyLimit, type ClientSummary, type NoteSummary, type Brief, type LeadStatus, type Stakeholder, type StatusSnapshot } from './clients/clientsClient.js';
 import { HttpClientPageClient, type ClientOverview } from './clients/page/clientPageClient.js';
 import { Accordion } from './ui/Accordion.js';
 import { ClientNameMenu } from './clients/page/ClientNameMenu.js';
@@ -1171,7 +1171,7 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
   const [recStartedAt, setRecStartedAt] = useState<number | null>(null); // [P36-5] the recorder's timer
   const [status, setStatus] = useState<string | null>(null);
   const [paste, setPaste] = useState('');
-  const [brief, setBrief] = useState<Brief | typeof LOCKED | null>(null);
+  const [brief, setBrief] = useState<Brief | typeof LOCKED | DailyLimit | null>(null);
   const [showImport, setShowImport] = useState(!!initialImport);
   const [phone, setPhone] = useState<string | null>(client.phone);
   // Notes the server refused to extract because of the trial seeding ceiling. We
@@ -1411,6 +1411,9 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
         <button onClick={() => void clientsApi.getBrief(client.id).then(setBrief)} style={{ marginTop: 'var(--space-3)' }}>Pre-meeting brief</button>
         {brief === LOCKED ? (
           <Locked onSubscribe={onSubscribe} status={billingStatus} />
+        ) : isDailyLimit(brief) ? (
+          /* [P99 · owner, Prompt 92] 200 brief opens a day: said kindly, and that it resets tomorrow */
+          <p role="status" data-testid="brief-daily-limit" className="ui-secondary">{brief.dailyLimit}</p>
         ) : (
           brief && <BriefPanel brief={brief} clientId={client.id} onChange={() => void clientsApi.getBrief(client.id).then(setBrief)} />
         )}

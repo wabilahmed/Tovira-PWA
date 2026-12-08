@@ -2,8 +2,12 @@ import { describe, it, expect } from 'vitest';
 import { AllowanceStatusService } from './allowance-status.js';
 import { InMemoryAiAllowanceRepository } from '../../adapters/spend/in-memory-ai-allowance-repository.js';
 
-// [USAGE-ALLOWANCE · D3/D8] The rep sees only a percentage: rounded down, never 100% until AI actually
-// stops; a top-up drops the bar.
+/**
+ * [P99 · owner, Prompt 92, 8 Dec] Pins moved. This file used to pin the AED meter: a percentage rounded down, never
+ * 100% until AI "actually stops", `exhausted` when spent + reserved left no headroom, the sticky 100% after a refused
+ * call, and a top-up clearing it. The owner removed the per-rep AI cost stop, so there is no stopped state to derive
+ * from the AED figures: the status keeps them as bookkeeping only, and a rep is limited by messages alone.
+ */
 const WINDOW = { status: 'active', trialEndsAt: null, renewsAt: null, periodStart: Date.parse('2026-10-01T00:00:00Z') };
 
 function make(allowance: InMemoryAiAllowanceRepository, allowanceAed = 40) {
@@ -18,67 +22,43 @@ async function seed(spent: number, topup = 0): Promise<InMemoryAiAllowanceReposi
   return repo;
 }
 
-describe('[USAGE-ALLOWANCE] allowance status', () => {
-  it('rounds the percentage DOWN', async () => {
-    const s = await make(await seed(25)).status('u'); // 25/40 = 62.5%
-    expect(s.percentUsed).toBe(62);
+describe('[P99] allowance status: AED is bookkeeping, messages are the limit', () => {
+  it('keeps the window\'s AED figures (spent, available) for the owner\'s cost report', async () => {
+    const s = await make(await seed(25, 10)).status('u');
+    expect([s.allowanceAed, s.topupAed, s.spentAed, s.availableAed]).toEqual([40, 10, 25, 50]);
   });
 
-  // [P20-1c] A precise (unfloored) percentage so the UI can show "<1%" / one decimal under 10% —
-  // a rep who spent a real fraction must not see a flat "0%" and distrust the meter.
-  it('[P20-1c] exposes rawPercentUsed (unfloored) alongside the floored percentUsed', async () => {
-    const s = await make(await seed(0.2)).status('u'); // 0.2 / 40 = 0.5%
-    expect(s.percentUsed).toBe(0);                      // floored, D3 unchanged
-    expect(s.rawPercentUsed).toBeCloseTo(0.5, 6);
+  it('NEGATIVE: there is no percentage and no stopped state, whatever was spent', async () => {
+    for (const spent of [0.2, 39.9, 40]) {
+      const s = await make(await seed(spent)).status('u');
+      expect('percentUsed' in s || 'rawPercentUsed' in s || 'exhausted' in s).toBe(false);
+    }
+    expect('isExhausted' in make(await seed(40))).toBe(false);
   });
 
-  it('[P20-1c] rawPercentUsed never reaches 100 until exhausted', async () => {
-    const s = await make(await seed(39.9)).status('u'); // 99.75%, not exhausted
-    expect(s.rawPercentUsed).toBeLessThan(100);
-    expect(s.exhausted).toBe(false);
+  it('NEGATIVE: with the AED window fully used, a rep with messages left may still read a chat', async () => {
+    const svc = make(await seed(40));
+    const r = await svc.canRead('u', 500);
+    expect(r).toMatchObject({ ok: true, messagesLeft: 10_000 });
   });
 
-  it('never shows 100% until exhausted — a near-full account caps at 99%', async () => {
-    const s = await make(await seed(39.9)).status('u'); // 99.75% but not exhausted
-    expect(s.percentUsed).toBe(99);
-    expect(s.exhausted).toBe(false);
-  });
-
-  it('shows 100% and exhausted when the allowance is fully consumed', async () => {
-    const s = await make(await seed(40)).status('u');
-    expect(s.exhausted).toBe(true);
-    expect(s.percentUsed).toBe(100);
-  });
-
-  it('a top-up drops the bar below 100% and clears exhausted (D8)', async () => {
-    const repo = await seed(40); // exhausted at 40/40
-    await repo.topUp('u', 'm:2026-10', 10); // +25% -> available 50
-    const s = await make(repo).status('u');
-    expect(s.exhausted).toBe(false);
-    expect(s.percentUsed).toBe(80); // 40/50
-  });
-
-  it('[sticky] a refused call pins the meter to 100% even though settled spend is below the allowance', async () => {
+  it('NEGATIVE: a call that did not fit the AED window leaves no mark a rep can hit', async () => {
     const repo = new InMemoryAiAllowanceRepository();
     await repo.ensureMonth('u', 'm:2026-10', WINDOW.periodStart, 40);
-    // A big import worst-case estimate (50 > 40) is refused while settled spend is still 0.
-    const refused = await repo.reserve('u', 'm:2026-10', 50, Date.now() + 1000);
-    expect(refused.ok).toBe(false);
-    const s = await make(repo).status('u');
-    expect(s.spentAed).toBe(0); // nothing actually spent
-    expect(s.exhausted).toBe(true); // but display is pinned
-    expect(s.percentUsed).toBe(100);
-    // A top-up clears it.
-    await repo.topUp('u', 'm:2026-10', 20);
-    const s2 = await make(repo).status('u');
-    expect(s2.exhausted).toBe(false);
+    expect((await repo.reserve('u', 'm:2026-10', 50, Date.now() + 1000)).ok).toBe(false); // 50 does not fit 40
+    const svc = make(repo);
+    expect((await svc.status('u')).messagesExhausted).toBe(false);
+    expect((await svc.canRead('u', 10_000)).ok).toBe(true);
   });
 
-  it('counts an in-flight reservation toward exhaustion (the stop is pre-call)', async () => {
-    const repo = new InMemoryAiAllowanceRepository();
-    await repo.ensureMonth('u', 'm:2026-10', WINDOW.periodStart, 40);
-    await repo.reserve('u', 'm:2026-10', 40, Date.now() + 1000); // reserved, not yet settled
-    const s = await make(repo).status('u');
-    expect(s.exhausted).toBe(true);
+  it('messages are the limit: a chat bigger than what is left may not be read; one that fits may', async () => {
+    const svc = make(await seed(0));
+    expect(await svc.chargeMessages('u', 'n1', 9_900)).toBe(true);
+    expect((await svc.canRead('u', 101)).ok).toBe(false);
+    expect((await svc.canRead('u', 100)).ok).toBe(true);
+    expect(await svc.chargeMessages('u', 'n2', 100)).toBe(true);
+    const s = await svc.status('u');
+    expect([s.messagesLeft, s.messagesExhausted]).toEqual([0, true]);
+    expect(await svc.chargeMessages('u', 'n3', 1)).toBe(false); // a note (1 message) waits
   });
 });

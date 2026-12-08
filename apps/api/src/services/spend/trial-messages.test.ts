@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { loadConfig, TRIAL_MESSAGES } from '../../config.js';
 import { AllowanceStatusService } from './allowance-status.js';
-import { AiGate, AiGateRefused } from './ai-gate.js';
+import { AiGate } from './ai-gate.js';
 import { SpendService } from './spend-service.js';
 import { InMemoryAiAllowanceRepository } from '../../adapters/spend/in-memory-ai-allowance-repository.js';
 import { InMemorySpendLedgerRepository } from '../../adapters/spend/in-memory-spend-ledger-repository.js';
@@ -57,11 +57,14 @@ describe('[P84-5] the trial: 5,000 messages, and its gate and failsafe agree', (
     await gate.run({ userId: 'u', estimateAed: 1, exec: async () => 0.5, actualAedFrom: (a) => a });
     const s = await svc(repo, TRIAL).status('u');
     expect([s.messagesAllowance, s.allowanceAed]).toEqual([5000, 30]);
-    await expect(gate.run({ userId: 'u', estimateAed: 30, exec: async () => 1, actualAedFrom: (a) => a })).rejects.toBeInstanceOf(AiGateRefused);
+    // [P99 · owner, Prompt 92, 8 Dec] pin moved: a call that did not fit the trial's AED 30 used to be refused. There is
+    // no per-rep cost stop now: it runs.
+    await expect(gate.run({ userId: 'u', estimateAed: 30, exec: async () => 1, actualAedFrom: (a) => a })).resolves.toBe(1);
   });
-  it('the trial failsafe flags at the trial gate line', async () => {
-    const c = loadConfig(base);
-    const spend = new SpendService(new InMemorySpendLedgerRepository(), async () => 't:123', { capAed: c.spendCapAed, trialCapAed: c.trialSpendCapAed, warnFraction: 0.8 }, () => 0);
-    expect((await spend.status('u')).capAed).toBe(30);
+  // [P99 · owner, Prompt 92, 8 Dec] pin moved: the trial failsafe (AED 30) is gone with the per-rep cost stop. A trial's
+  // 5,000 messages give the owner's alert line only: AED 9 per 1,000, so AED 45.
+  it('a trial\'s owner alert line is AED 45 (AED 9 per 1,000 of its 5,000 messages); nothing stops at it', async () => {
+    const spend = new SpendService(new InMemorySpendLedgerRepository(), async () => 't:123', { alertAedPerThousand: 9 }, () => 0, undefined, undefined, async () => loadConfig(base).trialMessages);
+    expect((await spend.status('u')).alertLineAed).toBe(45);
   });
 });

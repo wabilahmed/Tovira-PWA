@@ -376,7 +376,7 @@ describe('[P96] plan messages and pack messages', () => {
   });
 });
 
-describe('[P96] the AI spending stop scales with what the rep has paid for', () => {
+describe('[P96] what scales with what the rep has paid for (P99: the owner\'s alert line, not a stop)', () => {
   it('AED 6 per 1,000 messages entitled this month: the plan plus any pack messages', async () => {
     for (const [messages, aed] of [[1000, 6], [5000, 30], [10_000, 60], [25_000, 150], [50_000, 300]] as const) {
       const t = make();
@@ -386,30 +386,34 @@ describe('[P96] the AI spending stop scales with what the rep has paid for', () 
       expect((await t.status.status('u')).availableAed).toBeCloseTo(aed + 30, 9); // +5,000 messages = + AED 30
     }
   });
-  it('a raise with Start now lifts the stop with the messages, and clears a stop that had been hit', async () => {
+  // [P99 · owner, Prompt 92, 8 Dec] pins moved. These three used to pin the AI spending stop: a raise lifted it, and
+  // the ledger failsafe scaled with the plan (AED 6 per 1,000 messages). The owner removed the per-rep cost stop. What
+  // scales with the plan now is only the owner's ALERT line: AED 9 per 1,000 messages the rep is entitled to.
+  it('a raise with Start now adds the messages; a window with no AED room left stops nothing', async () => {
     const t = make();
     await t.subscribe(1000);
     await t.status.status('u');
-    expect((await t.allowance.reserve('u', 'm:2026-11', 7, T0 + DAY)).ok).toBe(false); // AED 7 does not fit AED 6: stopped
-    expect((await t.status.status('u')).exhausted).toBe(true);
+    expect((await t.allowance.reserve('u', 'm:2026-11', 7, T0 + DAY)).ok).toBe(false); // AED 7 does not fit AED 6
+    const before = await t.status.status('u');
+    expect('exhausted' in before).toBe(false); // no stopped state exists
+    expect(before.messagesLeft).toBe(1000); // and every message is still there to use
     await t.billing.changePlan('u', month(5000), true, 1200);
     const s = await t.status.status('u');
-    expect([s.allowanceAed, s.exhausted]).toEqual([30, false]);
+    expect([s.messagesAllowance, s.messagesLeft]).toEqual([5000, 5000]);
   });
-  it('the ledger failsafe scales the same way: the plan\'s gate (twelve times it for a yearly period) plus pack headroom', async () => {
-    for (const [messages, interval, cap] of [[1000, 'month', 6], [50_000, 'month', 300], [10_000, 'year', 720]] as const) {
+  it('the owner\'s alert line follows what the rep is entitled to: AED 9 per 1,000 (twelve months of them for a yearly period)', async () => {
+    for (const [messages, interval, line] of [[1000, 'month', 9], [50_000, 'month', 450], [10_000, 'year', 1080]] as const) {
       const t = make();
       await t.subscribe(messages, interval);
       const spend = new SpendService(new InMemorySpendLedgerRepository(), async (u, now) => { const e = await t.billing.entitlement(u, now); return periodKeyFrom({ status: e.status, trialEndsAt: e.trialEndsAt, renewsAt: e.renewsAt, periodStart: e.periodStart }, now).key; },
-        { capAed: 60, trialCapAed: 30, warnFraction: 0.8 }, () => t.now(), undefined, undefined, async () => 9,
-        async (u) => { const e = await t.billing.entitlement(u, t.now()); return e.planMessages != null ? planGateAed(e.planMessages, 60, 10_000) * (e.planInterval === 'year' ? 12 : 1) : null; });
-      expect((await spend.status('u')).capAed).toBe(cap + 9);
+        { alertAedPerThousand: 9 }, () => t.now(), undefined, undefined,
+        async (u) => { const e = await t.billing.entitlement(u, t.now()); const st = await t.status.status(u); return st.messagesAllowance * (!st.trial && e.planInterval === 'year' ? 12 : 1) + (st.messagesTotal - st.messagesAllowance); });
+      expect((await spend.status('u')).alertLineAed).toBe(line);
     }
   });
-  it('NEGATIVE: an account with no chosen number keeps the AED 60 failsafe, and a trial its own', async () => {
-    const spend = (key: string) => new SpendService(new InMemorySpendLedgerRepository(), async () => key, { capAed: 60, trialCapAed: 30, warnFraction: 0.8 }, () => 0, undefined, undefined, async () => 0, async () => null);
-    expect((await spend('p:1').status('u')).capAed).toBe(60);
-    const trial = new SpendService(new InMemorySpendLedgerRepository(), async () => 't:1', { capAed: 60, trialCapAed: 30, warnFraction: 0.8 }, () => 0, undefined, undefined, async () => 0, async () => 300);
-    expect((await trial.status('u')).capAed).toBe(30);
+  it('NEGATIVE: with no messages known there is no line, so no rep is ever "over" and nothing can alert', async () => {
+    const spend = new SpendService(new InMemorySpendLedgerRepository(), async () => 'p:1', { alertAedPerThousand: 9 }, () => 0);
+    await spend.recordAed('u', 'import', 10_000);
+    expect(await spend.status('u')).toMatchObject({ spentAed: 10_000, alertLineAed: Infinity, state: 'ok' });
   });
 });

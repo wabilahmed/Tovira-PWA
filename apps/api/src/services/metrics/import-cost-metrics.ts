@@ -34,11 +34,15 @@ export class ImportCostMetrics {
   constructor(
     private readonly windowMs = 60 * 60 * 1000, // rolling 1h, like the recall + cache registries
     private readonly now: () => number = () => Date.now(),
+    /** [P99 · owner, Prompt 92] Told about each finished import (the owner's "one job over AED 30" alert). A failure
+     *  here never reaches the import. */
+    private readonly onRecord?: (r: ImportCostRecord) => void,
   ) {}
 
   record(r: ImportCostRecord): void {
     this.events.push({ ...r, at: this.now() });
     this.prune();
+    try { this.onRecord?.(r); } catch { /* an alert must never fail an import */ }
   }
 
   private prune(): void {

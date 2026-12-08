@@ -125,6 +125,9 @@ import { InMemoryAiAllowanceRepository } from './adapters/spend/in-memory-ai-all
 import { PgAiAllowanceRepository } from './adapters/spend/pg-ai-allowance-repository.js';
 import type { AiPauseRepository } from './ports/ai-pause-repository.js';
 import { InMemoryAiPauseRepository } from './adapters/spend/in-memory-ai-pause-repository.js';
+import type { DailyLimitRepository } from './ports/daily-limit-repository.js';
+import { PgDailyLimitRepository } from './adapters/spend/pg-daily-limit-repository.js';
+import { InMemoryDailyLimitRepository } from './adapters/spend/in-memory-daily-limit-repository.js';
 import { PgAiPauseRepository } from './adapters/spend/pg-ai-pause-repository.js';
 import { GatedModelClient, GatedEmbedder, GatedTranscriber } from './adapters/spend/gated-ai-clients.js';
 import { RecordingTranscriber } from './adapters/spend/recording-transcriber.js';
@@ -268,7 +271,8 @@ export function createRecallService(
   sessions?: RecallSessionRepository,
   capture?: AskCaptureService,
   clients?: ClientRepository,
-  allowanceExhausted?: (userId: string) => Promise<boolean>,
+  /** [P99 · owner, Prompt 92] was the per-rep cost stop; removed. The place is kept so the arguments after it do not move. */
+  _noCostStop?: undefined,
   restriction?: RestrictionService,
   /** [P18-5] Fact repos for structured cross-client retrieval. When both are present (+ clients), Ask
    *  can answer aggregate questions over the whole book, not just one semantic note match. */
@@ -293,7 +297,7 @@ export function createRecallService(
   const structured = facts && meetings && clients ? new StructuredRecall({ facts, meetings, clients, requirements, notes }) : undefined;
   // [P35-1] count / list questions across clients — answered from the tables, no model call.
   const aggregate = clients && requirements ? new AggregateRecall({ clients, requirements, facts, notes }) : undefined;
-  return new RecallService(createEmbedder(config), notes, createModelClient(config, 'recall'), undefined, metrics, config.models.recall, sessions, detector, capture, clientDirectory, allowanceExhausted, restriction, structured, aggregate);
+  return new RecallService(createEmbedder(config), notes, createModelClient(config, 'recall'), undefined, metrics, config.models.recall, sessions, detector, capture, clientDirectory, undefined, restriction, structured, aggregate);
 }
 
 /**
@@ -581,6 +585,15 @@ export function createAiPauseRepository(config: AppConfig, rootPool?: Pool): AiP
   return new InMemoryAiPauseRepository();
 }
 
+/** [P99 · owner, Prompt 92] The daily limit counts (tenant data: the app pool, under RLS). */
+export function createDailyLimitRepository(config: AppConfig, appPool?: Pool): DailyLimitRepository {
+  if (config.authStore === 'postgres') {
+    if (!appPool) throw new Error('authStore=postgres requires the app pool');
+    return new PgDailyLimitRepository(appPool);
+  }
+  return new InMemoryDailyLimitRepository();
+}
+
 export function createOpsAlertRepository(config: AppConfig, rootPool?: Pool): OpsAlertRepository {
   if (config.authStore === 'postgres') {
     if (!rootPool) throw new Error('authStore=postgres requires a database pool');
@@ -682,7 +695,8 @@ export function createExtractionService(
   requirements?: RequirementRepository,
   matching?: MatchingService,
   importCost?: ImportCostMetrics,
-  allowanceExhausted?: (userId: string) => Promise<boolean>,
+  /** [P99 · owner, Prompt 92] was the per-rep cost stop; removed. The place is kept so the arguments after it do not move. */
+  _noCostStop?: undefined,
   aliasesFor?: (userId: string, clientId: string) => Promise<ExtractionAlias[]>,
   health?: { recordStarvedOutput(): void },
   verifiedGate?: { isVerified(userId: string): Promise<boolean> },
@@ -695,7 +709,7 @@ export function createExtractionService(
   // [BULK-IMPORT · Task 4 / D1] Every extraction request carries exactly one chat. extractNote reads a
   // single note, so this holds structurally; the IsolatingModelClient makes it enforced, not merely
   // true by convention — a request body with two chats throws before it can reach a provider.
-  return new ExtractionService(new IsolatingModelClient(createModelClient(config)), clients, notes, facts, createEmbedder(config), logs, modelId, repGlossary, router, limiter, config.extractionCacheTtl, meetings, timezoneFor, requirements, matching, importCost, allowanceExhausted, aliasesFor, health, verifiedGate, pointers, restriction, config.windowing, keptSuggestions, samePerson);
+  return new ExtractionService(new IsolatingModelClient(createModelClient(config)), clients, notes, facts, createEmbedder(config), logs, modelId, repGlossary, router, limiter, config.extractionCacheTtl, meetings, timezoneFor, requirements, matching, importCost, undefined, aliasesFor, health, verifiedGate, pointers, restriction, config.windowing, keptSuggestions, samePerson);
 }
 
 /** [NO-TRAINING-RETENTION] The operational per-rep glossary (P4-9), RLS-backed on pg. */

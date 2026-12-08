@@ -30,7 +30,9 @@ export const DEFAULT_MONTHLY_AI_ALLOWANCE_AED = 60;
 
 /**
  * [P83 · owner, 21 Nov] Messages are what a rep buys and sees: messages read from imported chats (stripped:
- * reading-estimate.ts messagesToRead). Notes and voice notes do not count.
+ * reading-estimate.ts messagesToRead). [P99 · owner, Prompt 92, 8 Dec] Every voice note and every typed note counts as 1
+ * message (reading-estimate.ts messagesToCharge); this replaces "notes and voice notes do not count". The AED figures
+ * below are bookkeeping for the owner's cost report: there is no per-rep cost stop (services/spend/ai-gate.ts).
  * [P96 · owner, Prompt 91, 30 Nov] The rep chooses how many messages a month (services/billing/prices.ts). MONTHLY_MESSAGES
  * is what an account with no chosen number has (free access from Admin, a subscription from before the change), and the
  * yardstick of the money gate: DEFAULT_MONTHLY_AI_ALLOWANCE_AED per MONTHLY_MESSAGES, AED 6 per 1,000 messages a rep is

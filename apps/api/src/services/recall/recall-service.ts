@@ -118,7 +118,6 @@ export function namesAClient(question: string, dir: ClientRef[]): boolean {
 }
 // [SPEND-CAP] Honest, non-punitive — never an accusation. Shown only while over the cap, past the
 // day's recall limit; everything else keeps working.
-const RECALL_PAUSED = "You've used this month's AI allowance, so Ask is paused. Add usage or wait for it to reset — your notes and everything else are unaffected.";
 const MAX_QUOTE = 280;
 
 const SYSTEM = `You answer a salesperson's question using ONLY the excerpts from their own notes provided below. Quote what was actually said and when. If the excerpts do not contain the answer, reply exactly "I don't have that on record." Never invent facts, names, dates, or commitments that are not in the excerpts.`;
@@ -258,9 +257,9 @@ export class RecallService {
     private readonly capture?: AskCaptureService,
     /** The rep's client book, to resolve a detected client name → id (explicit attribution). */
     private readonly clientDirectory?: (userId: string) => Promise<ClientRef[]>,
-    /** [USAGE-ALLOWANCE · D4] true when the rep is at 100% of the monthly allowance → Ask refuses.
-     *  Optional — recall is unlimited without it. */
-    private readonly allowanceExhausted?: (userId: string) => Promise<boolean>,
+    /** [P99 · owner, Prompt 92] Was the per-rep cost stop; removed. The place is kept so the arguments after it do
+     *  not move. Always undefined. */
+    _noCostStop?: undefined,
     /** [TASK 2] Active erasure-window restriction — a restricted counterparty's notes are withheld from
      *  the answer and its receipts. Absent → no restriction. */
     private readonly restriction?: { forUser(userId: string): Promise<Restriction> },
@@ -351,13 +350,6 @@ export class RecallService {
 
   async ask(userId: string, question: string, nowMs: number = Date.now()): Promise<RecallAnswer> {
     if (!question.trim()) return { answer: NO_ANSWER, receipts: [] };
-
-    // [USAGE-ALLOWANCE · D4] At 100% of the monthly allowance, Ask STOPS (it is model-backed). Refuse
-    // server-side BEFORE any retrieval or model call — the question is never sent to a model to produce
-    // the refusal. (Replaces the retired recall daily-throttle.)
-    if (this.allowanceExhausted && (await this.allowanceExhausted(userId))) {
-      return { answer: RECALL_PAUSED, receipts: [] };
-    }
 
     // [ASK-SESSION] Resolve the rep's active conversation (idle → fresh session) and load the
     // verbatim window. History is continuity only — it interprets the current turn, never a source

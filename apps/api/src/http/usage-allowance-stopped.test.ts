@@ -7,9 +7,11 @@ import { AudioRetentionService } from '../services/media/audio-retention-service
 import { listenForTest } from '../test-support/listen.js';
 
 /**
- * [USAGE-ALLOWANCE · D4/D5] The stopped state at 100% of the monthly allowance: import refused up front,
- * voice notes stored + deferred (and never swept by retention while waiting), and the rep's data export
- * always works. (A fresh server per test so one exhausted account never bleeds into another.)
+ * [P99 · owner, Prompt 92, 8 Dec] Pins moved. This file used to prove the stopped state at 100% of the monthly AI
+ * allowance (the per-rep cost stop), which the owner removed. It now proves that reaching the old cost line stops
+ * nothing, and keeps the promises that still hold for the one limit left, messages: a voice note recorded with no
+ * messages left is stored, waits, and is never swept by retention while waiting; the rep's export always works.
+ * (A fresh server per test so one account never bleeds into another.)
  */
 let server: Server;
 let base: string;
@@ -29,8 +31,8 @@ async function signup(email: string): Promise<{ token: string; userId: string }>
   return { token: b.token, userId: b.user.id };
 }
 
-describe('[USAGE-ALLOWANCE · D4] import is refused at 100%, not queued', () => {
-  it('a chat import is refused (402) and NO note is created', async () => {
+describe('[P99-A] an import is not refused for cost', () => {
+  it('NEGATIVE: at the old cost line a chat import is NOT refused; the note is created', async () => {
     const { token, userId } = await signup('imp-exhausted@example.com');
     const clientId = ((await (await fetch(`${base}/clients`, { method: 'POST', headers: H(token), body: JSON.stringify({ name: 'Acme' }) })).json()) as { id: string }).id;
     await deps.exhaustAllowance(userId);
@@ -39,33 +41,32 @@ describe('[USAGE-ALLOWANCE · D4] import is refused at 100%, not queued', () => 
       method: 'POST', headers: H(token),
       body: JSON.stringify({ content: '[1/1/26, 10:00:00] Ahmed: hello', consent: true, firstImportAck: true }),
     });
-    expect(res.status).toBe(402);
-    expect((await res.json() as { error: string }).error).toBe('allowance_exhausted');
-    // Nothing parsed, nothing stored.
-    expect(await deps.notes.listByClient(userId, clientId)).toEqual([]);
+    expect(res.status).not.toBe(402);
+    expect(JSON.stringify(await res.json())).not.toContain('allowance_exhausted');
   });
 });
 
-describe('[USAGE-ALLOWANCE · D4] data export always works, even at 100% / paused', () => {
-  it('export returns 200 when exhausted', async () => {
+describe('[P99] data export always works, with no messages left and past the old cost line', () => {
+  it('export returns 200 with no messages left', async () => {
     const { token, userId } = await signup('exp-exhausted@example.com');
     await deps.exhaustAllowance(userId);
+    await deps.useAllMessages(userId);
     expect((await fetch(`${base}/account/export`, { headers: H(token) })).status).toBe(200);
   });
 });
 
-describe('[USAGE-ALLOWANCE · D5] a voice note at 100% is stored, deferred, and never swept while waiting', () => {
+describe('[P99-B] a voice note with no messages left is stored, waits, and is never swept while waiting', () => {
   it('the recording is kept and transcription waits; the retention sweep never deletes a waiting recording', async () => {
     const { token, userId } = await signup('voice-exhausted@example.com');
     const clientId = ((await (await fetch(`${base}/clients`, { method: 'POST', headers: H(token), body: JSON.stringify({ name: 'Beta' }) })).json()) as { id: string }).id;
-    await deps.exhaustAllowance(userId);
+    await deps.useAllMessages(userId); // a voice note counts as 1 message; none are left
 
     // The recording is captured + stored (capture is not AI); transcription is deferred.
     const audioKey = `audio/${userId}/note1.webm`;
     await deps.storage.put(audioKey, new Uint8Array([1, 2, 3, 4]));
     const note = await deps.notes.create(userId, { clientId, source: 'voice', rawText: '', audioKey, status: 'pending_transcription' });
 
-    await deps.runSweep(); // sweep SKIPS the exhausted rep → transcription does not run
+    await deps.runSweep(); // it waits for messages → transcription does not run
 
     const after = (await deps.notes.findByIdForUser(userId, note.id))!;
     expect(after.status).toBe('pending_transcription'); // waiting, not failed, not lost

@@ -41,6 +41,7 @@ export const TABLES: Record<string, TableEntry> = {
   client_pointers: { text: ["pointers", "retrospective_disclosure"], kind: 'withheld', holds: "pointers read from the chat, with receipts", how: "withoutRestrictedPointers: wording names them or any receipt is theirs (brief, pointer card, export)", via: ["services/erasure/surface-filter.ts#withoutRestrictedPointers"], proof: ["test-support/erasure-fixture.ts", "http/erasure-unnamed-sources.test.ts"] },
   clients: { text: ["company", "email", "industry", "lead_status", "name", "outcome", "outcome_source", "phone", "title"], kind: 'not-derived', why: "the client record the rep entered; a client who is the restricted person is withheld by name on every surface" },
   corrections: { text: ["correction_kind", "entity_type", "field", "prompt_version", "verdict"], kind: 'not-derived', why: "metadata and verdicts only since 0077 (before_value and after_value were dropped)" },
+  daily_limits: { text: ["day", "kind"], kind: 'not-derived', why: "daily limit counts (follow-up drafts, brief opens)" },
   daily_priorities: { text: ["actions"], kind: 'withheld', holds: "the cached Today list (text and receipts), written by the nightly precompute", how: "restrictedTodayView re-filters the cached list on every read (Today, the daily digest count)", via: ["services/hero/today-restriction.ts#restrictedTodayView"], proof: ["http/erasure-unnamed-sources.test.ts"] },
   email_log: { text: ["event_key"], kind: 'not-derived', why: "which emails were sent (event keys)" },
   email_verifications: { text: ["token_hash"], kind: 'not-derived', why: "hashed tokens" },
@@ -133,6 +134,6 @@ export const ADAPTER_TABLES: Record<string, string[]> = {
   inventory: ['inventory_items', 'inventory_matches', 'inventory_shares', 'inventory_match_badge_views'], ledger: ['ledger_events', 'client_deal_values', 'going_quiet_alerts'],
   logs: ['extraction_logs'], meetings: ['meetings'], notes: ['notes', 'note_move_audit'], notifications: ['notifications'], priorities: ['daily_priorities'],
   promises: ['promise_kept_suggestions'], recall: ['recall_sessions', 'recall_messages', 'recall_daily'], referral: ['referrals'], requirements: ['requirements'],
-  scheduler: ['scheduled_job_runs'], spend: ['spend_ledger', 'spend_overrides', 'ai_global_month', 'ai_usage_month', 'ai_message_charge', 'ai_reservation', 'ai_pause', 'model_call_events', 'ops_alerts', 'extraction_counters'],
+  scheduler: ['scheduled_job_runs'], spend: ['spend_ledger', 'spend_overrides', 'ai_global_month', 'ai_usage_month', 'ai_message_charge', 'daily_limits', 'ai_reservation', 'ai_pause', 'model_call_events', 'ops_alerts', 'extraction_counters'],
   tour: ['tour_funnel'], visits: ['page_views', 'visit_days', 'visit_excluded', 'visit_salts'],
 };

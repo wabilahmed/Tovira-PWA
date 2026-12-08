@@ -71,16 +71,21 @@ describe('[P44-2] the AED 67 margin ceiling and the spending cap', () => {
     expect(r.rows[0]!.overCeiling).toBe(true);
   });
 
-  it('flags at or past the cap the app enforces for that period (spend as the cap counts it)', () => {
+  // [P99 · owner, Prompt 92, 8 Dec] pin moved: this flagged "at or past the cap the app enforces". There is no cap now;
+  // the figure is the owner's ALERT line (AED 9 per 1,000 entitled messages) and the flag is PAST it, as the alert is.
+  it('flags a rep past the owner\'s alert line for that period (nothing is stopped at it)', () => {
     const capFor = (_u: string, k: string) => (k.startsWith('t:') ? 15 : 45);
     const r = buildCostReport(base({
       capFor,
-      claude: [{ userId: U1, key: P_OCT, spendClass: 'extraction', aed: 45, calls: 1 }, { userId: U2, key: `t:${OCT}`, spendClass: 'extraction', aed: 10, calls: 1 }],
-      capSpend: [{ userId: U1, periodKey: P_OCT, aed: 45 }, { userId: U2, periodKey: `t:${OCT}`, aed: 10 }],
+      claude: [{ userId: U1, key: P_OCT, spendClass: 'extraction', aed: 46, calls: 1 }, { userId: U2, key: `t:${OCT}`, spendClass: 'extraction', aed: 15, calls: 1 }],
+      capSpend: [{ userId: U1, periodKey: P_OCT, aed: 46 }, { userId: U2, periodKey: `t:${OCT}`, aed: 15 }],
     }));
     const by = Object.fromEntries(r.rows.map((x) => [x.email, x.cap]));
-    expect(by['layla@x.io']).toEqual({ capAed: 45, spentAed: 45, reached: true });
-    expect(by['omar@x.io']).toEqual({ capAed: 15, spentAed: 10, reached: false });
+    expect(by['layla@x.io']).toEqual({ capAed: 45, spentAed: 46, reached: true });
+    expect(by['omar@x.io']).toEqual({ capAed: 15, spentAed: 15, reached: false }); // at the line is not past it
+    // no line known (the rep's messages are not known): no flag at all
+    const none = buildCostReport(base({ capFor: () => Infinity, claude: [{ userId: U1, key: P_OCT, spendClass: 'extraction', aed: 46, calls: 1 }], capSpend: [{ userId: U1, periodKey: P_OCT, aed: 46 }] }));
+    expect(none.rows.find((x) => x.email === 'layla@x.io')!.cap).toBeNull();
   });
 });
 

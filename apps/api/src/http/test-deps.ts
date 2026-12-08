@@ -52,14 +52,18 @@ import { InMemoryExtractionLogRepository } from '../adapters/logs/in-memory-extr
 import { InMemoryExtractionCounter } from '../adapters/extraction/in-memory-extraction-counter.js';
 import { TrialExtractionLimiter } from '../services/extraction/limiter.js';
 import { periodKeyFrom } from '../services/spend/period.js';
-import { SpendService } from '../services/spend/spend-service.js';
+import { COST_ALERT_AED_PER_1000_MESSAGES, SpendService } from '../services/spend/spend-service.js';
 import { InMemorySpendLedgerRepository } from '../adapters/spend/in-memory-spend-ledger-repository.js';
 import { InMemoryAiAllowanceRepository } from '../adapters/spend/in-memory-ai-allowance-repository.js';
 import { InMemoryAiPauseRepository } from '../adapters/spend/in-memory-ai-pause-repository.js';
 import { AllowanceStatusService } from '../services/spend/allowance-status.js';
 import { allowanceWindow } from '../services/spend/ai-period.js';
 import { createPackCreditor } from '../services/billing/credit-pack.js';
-import { messagesToRead } from '../services/import/reading-estimate.js';
+import { createCostAlerts, type CostAlerts } from '../services/spend/cost-alerts.js';
+import { DailyLimitService } from '../services/limits/daily-limits.js';
+import { InMemoryDailyLimitRepository } from '../adapters/spend/in-memory-daily-limit-repository.js';
+import { InMemoryOpsAlertRepository } from '../adapters/spend/in-memory-ops-alert-repository.js';
+import { messagesToCharge } from '../services/import/reading-estimate.js';
 import { InMemoryModelCallEventStore } from '../adapters/spend/in-memory-model-call-event-store.js';
 import { InMemoryTrainingLogStatsRepository } from '../adapters/logs/in-memory-training-log-stats-repository.js';
 import { TrainingLogStatsService } from '../services/facts/training-log-stats.js';
@@ -158,8 +162,14 @@ export interface TestDeps extends ApiDeps {
   /** [ASYNC-EXTRACT] Run the background sweep (the real async processor) N passes — how tests drive
    *  extraction now that /extract only accepts + queues. Defaults to 2 passes (transcription → extraction). */
   runSweep: (passes?: number) => Promise<void>;
-  /** [USAGE-ALLOWANCE] drive an account to 100% of the monthly allowance (stopped-state tests). */
+  /** [P99] use up every message the rep has left (the only way a rep runs out now). */
+  useAllMessages: (userId: string) => Promise<void>;
+  /** [P99 · owner, Prompt 92] drive an account's AI cost to the OLD per-rep line (AED 60 reserved). Nothing stops
+   *  there any more; tests use it to prove that. */
   exhaustAllowance: (userId: string) => Promise<void>;
+  /** [P99] what the owner was emailed by the cost alerts, and the alerts themselves. */
+  costAlertEmails: Array<{ subject: string; text: string }>;
+  costAlerts: CostAlerts;
   /** [SPEND-INSTRUMENT] the spend cap service — seed spend with `spend.recordAed(...)` to test at-cap behaviour. */
   spend: SpendService;
   /** [USAGE-ALLOWANCE] the monthly-allowance ledger + status — seed to test the stopped state (D4/D5). */
@@ -287,9 +297,7 @@ export function buildInMemoryDeps(
     requirements,
     matching, // direction 1 trigger
     undefined, // importCost
-    // [USAGE-ALLOWANCE · D4] extraction defers when the rep is at 100% of the allowance (forward-refs
-    // `allowanceStatus`, declared below; invoked only at extraction time). Replaces the retired cap.
-    (uid: string) => allowanceStatus.isExhausted(uid), // allowanceExhausted
+    undefined, // [P99 · owner] was the per-rep cost stop; removed
     extractionAliasesFor(contactAliases), // [ALIAS-NORMALISE] + [P49-3] previous names fold on the exact name only
     undefined, // health
     // [TRIAL-FARM] verification gate — extraction requires a verified email (the one paid op). Tests
@@ -322,13 +330,18 @@ export function buildInMemoryDeps(
   const hero = new HeroService({ clients, facts: surfacing.facts, meetings: surfacing.meetings, notes }, { minClients: 5, minNotes: 20 }, 30, 90, matching, restriction); // [P47] restricted views
   const stripeStub = new StubStripeGateway('whsec_test');
   const billing = new BillingService(new InMemorySubscriptionRepository(), new InMemoryTrialGrantRepository(), new InMemoryWebhookEventRepository(), stripeStub, 7);
-  // [SPEND-INSTRUMENT] The durable spend cap (mirrors prod): status-aware caps (trial 20 / paid 45),
-  // period-bucketed. Wired into the sweep's canSpend skip + the extraction spendGate so a capped rep's
-  // extraction QUEUES (sweep leaves it untouched) rather than spends — now testable end-to-end.
+  // [P99 · owner, Prompt 92] No per-rep cost stop (mirrors prod): the service records what each rep's calls cost and
+  // alerts the owner past AED 9 per 1,000 entitled messages. `costAlertEmails` collects what the owner was sent.
+  const costAlertEmails: Array<{ subject: string; text: string }> = [];
+  const costAlerts = createCostAlerts({ opsAlerts: new InMemoryOpsAlertRepository(), send: async (m) => { costAlertEmails.push(m); }, emailFor: async (u) => (await auth.getPublicUser(u))?.email ?? null });
   const spend = new SpendService(
     new InMemorySpendLedgerRepository(),
     (uid, now) => billing.entitlement(uid, now).then((e) => periodKeyFrom({ status: e.status, trialEndsAt: e.trialEndsAt, renewsAt: e.renewsAt, periodStart: e.periodStart }, now).key),
-    { capAed: 45, trialCapAed: 20, warnFraction: 0.8 },
+    { alertAedPerThousand: COST_ALERT_AED_PER_1000_MESSAGES }, () => Date.now(), undefined, (e) => costAlerts.repOverLine(e),
+    async (u) => {
+      const [e, s] = await Promise.all([billing.entitlement(u, Date.now()), allowanceStatus.status(u)]);
+      return s.messagesAllowance * (!s.trial && e.planInterval === 'year' ? 12 : 1) + (s.messagesTotal - s.messagesAllowance);
+    },
   );
   // [USAGE-ALLOWANCE] The monthly-allowance ledger + status (mirrors prod). Exposed on deps so a test can
   // exhaust an account (reserve/settle to 100%, or trigger a refusal for the sticky-exhausted display).
@@ -362,7 +375,7 @@ export function buildInMemoryDeps(
   const claimAndExtract = createClaimAndExtract({
     claim: (u, id, now) => notes.claimForExtraction(u, id, now),
     extract: (u, id, today, o) => extraction.extractNote(u, id, today, o),
-    chargeMessages: async (u, id) => allowanceStatus.chargeMessages(u, id, messagesToRead((await notes.findByIdForUser(u, id))?.messages ?? [])), // [P83] mirrors index.ts
+    chargeMessages: async (u, id) => { const n = await notes.findByIdForUser(u, id); return n ? allowanceStatus.chargeMessages(u, id, messagesToCharge(n)) : true; }, // [P83] [P99] mirrors index.ts
     refundMessages: async (u, id) => { await allowanceStatus.refundMessages(u, id); }, // [P84-6] mirrors index.ts
   });
   // [P21-D / BULK-08] Same notification wiring as index.ts: per-note import_complete on settle, suppressed
@@ -378,6 +391,12 @@ export function buildInMemoryDeps(
     shouldPush: (u, n) => (n.settledAt ?? Date.now()) - n.createdAt > 30_000 && !presence.isOpen(u),
     onFailure: async (u, n, kind) => { const user = await authUsers.findById(u); if (user && adminEvents) await adminEvents.processingFailed(user.email, kind, n); }, // [P65-6] as index.ts
   });
+  // [P99] mirrors index.ts: a capture not yet counted, with fewer messages left than it needs, waits untouched.
+  const waitsForMessages = async (u: string, id: string): Promise<boolean> => {
+    const n = await notes.findByIdForUser(u, id);
+    if (!n || (await allowanceStatus.isCharged(u, id))) return false;
+    return messagesToCharge(n) > (await allowanceStatus.status(u)).messagesLeft;
+  };
   const noteSweep = new NoteSweepService({
     allUserIds: () => auth.allUserIds(),
     listPending: (u) => notes.listPendingByUser(u).then((rows) => rows.map((n) => ({ id: n.id, status: n.status, sweepAttempts: n.sweepAttempts }))),
@@ -390,9 +409,10 @@ export function buildInMemoryDeps(
     refundMessages: async (u, id) => { await allowanceStatus.refundMessages(u, id); }, // [P84-6]
     isVerified: opts.enforceVerification ? (u: string) => auth.getPublicUser(u).then((x) => x?.emailVerified ?? false) : undefined,
     allow: (u: string) => extractionLimiter.allow(u), // [ASYNC-EXTRACT] ceiling skip (mirrors prod)
-    // [USAGE-ALLOWANCE · D4 / BILLING-DUNNING · D3 / P14-1] queue waits unless the rep may spend now:
-    // NOT exhausted AND canRunAi (entitled + not AI-paused). Mirrors the production wiring in index.ts.
-    canSpend: async (u: string) => !(await allowanceStatus.isExhausted(u)) && canRunAi(await billing.entitlement(u, Date.now())),
+    // [BILLING-DUNNING · D3 / P14-1] the queue waits unless the rep may run AI now: canRunAi (entitled + not AI-paused).
+    // [P99 · owner] no cost check. Mirrors the production wiring in index.ts.
+    canSpend: async (u: string) => canRunAi(await billing.entitlement(u, Date.now())),
+    waitsForMessages,
   });
   const runSweep = async (passes = 2): Promise<void> => {
     const today = new Date().toISOString().slice(0, 10);
@@ -405,6 +425,11 @@ export function buildInMemoryDeps(
     const w = allowanceWindow({ status: e.status, trialEndsAt: e.trialEndsAt, renewsAt: e.renewsAt, periodStart: e.periodStart }, Date.now());
     await aiAllowance.ensureMonth(userId, w.key, w.startMs, DEFAULT_MONTHLY_AI_ALLOWANCE_AED);
     await aiAllowance.reserve(userId, w.key, DEFAULT_MONTHLY_AI_ALLOWANCE_AED, Date.now() + 3_600_000);
+  };
+  // [P99] Use up every message the rep has left this window (the only way a rep runs out now).
+  const useAllMessages = async (userId: string): Promise<void> => {
+    const s = await allowanceStatus.status(userId);
+    if (s.messagesLeft > 0) await allowanceStatus.chargeMessages(userId, `seed-all-${userId}`, s.messagesLeft);
   };
   const emailSender = new StubEmailSender();
   adminEvents = new AdminEvents({ email: emailSender, adminEmails: [TEST_ADMIN_EMAIL], log: new InMemoryEmailLogRepository(), requests: accessRequests, appBaseUrl: 'https://tovira.io' });
@@ -426,7 +451,6 @@ export function buildInMemoryDeps(
     notes,
     aliases: contactAliases, // [P49-2] as in production (index.ts): bulk matching and speaker roles see every alias
     extract: (u, id, today) => claimAndExtract(u, id, today),
-    isExhausted: (u) => allowanceStatus.isExhausted(u),
     isPaused: () => aiPause.getPaused(),
     concurrency: bulkConcurrency(5),
     longChatLimit: longChatLimit(true), // [P79-EMERGENCY] as in production (index.ts: windowing on, the emergency limit)
@@ -481,6 +505,9 @@ export function buildInMemoryDeps(
     transcription,
     extraction,
     followUp,
+    dailyLimits: new DailyLimitService({ repo: new InMemoryDailyLimitRepository(), timezoneFor: (u) => auth.timezoneFor(u) }), // [P99]
+    costAlertEmails,
+    costAlerts,
     facts,
     noteMove,
     aliases: contactAliases,
@@ -524,19 +551,19 @@ export function buildInMemoryDeps(
     extractionCounter,
     runSweep,
     exhaustAllowance,
+    useAllMessages,
     spend,
     aiAllowance,
     aiPause,
     aiPaused: () => aiPause.getPaused(), // [AUDIT item 4] surfaced via /allowance/status
     allowanceStatus,
-    allowanceExhausted: (u: string) => allowanceStatus.isExhausted(u),
     processingClock,
     presence,
     // [P65-1] as index.ts wires it
     processing: {
       status: new ProcessingStatusService({
         notes, clients, facts, requirements, meetings,
-        holdReason: (u) => extractionBlockReason({ billing, allowanceExhausted: (x: string) => allowanceStatus.isExhausted(x) } as never, u),
+        holdReason: (u) => extractionBlockReason({ billing }, u),
         today: async (u, nowMs) => zonedTodayIso(await auth.timezoneFor(u), new Date(nowMs)),
         // [P84-9] a chat with more to read than is left waits for messages
         messages: { left: async (u) => (await allowanceStatus.status(u)).messagesLeft, isCharged: (u, id) => allowanceStatus.isCharged(u, id) },

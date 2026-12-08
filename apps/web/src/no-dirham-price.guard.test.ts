@@ -58,16 +58,17 @@ const hits = (files: string[], root: string, re: RegExp, allowed: Record<string,
   });
 
 // ---- 1. the public pages --------------------------------------------------------------------------------------------
-/** Terms and Privacy are changed only through the lawyer process. The Terms still state the old price in three clauses
- *  (6.1, 6.3 and 11.4), reported to the owner for new wording: exactly those, pinned, so nothing new can join them. */
-const LEGAL_HELD = ['terms/index.html', 'privacy/index.html'];
+/** [P99 · owner, Prompt 92, 8 Dec] Pin moved: the Terms were held here with the old dirham price in three clauses (6.1,
+ *  6.3 and 11.4) until the owner decided the new wording. He has: the corrected Terms are published in US dollars, so
+ *  nothing is held any more and the legal pages are scanned like every other page. */
+const LEGAL_HELD: string[] = [];
 const publicPages = walk(WEB, (n, p) => n.endsWith('.html') && !p.includes(`${join(WEB, 'src')}`)).map((p) => relative(WEB, p)).sort();
 
 describe('[P92] no dirham price on any public page', () => {
   it('the scan covers the landing, the app shell, the game pages and the legal pages', () => {
     for (const must of ['index.html', 'app.html', 'game/index.html', 'game/property/index.html', 'terms/index.html', 'privacy/index.html']) expect(publicPages, must).toContain(must);
   });
-  it('NEGATIVE: no page (text, meta, title, structured data) says AED, 299 or 2,990 (Terms and Privacy held for the lawyer)', () => {
+  it('NEGATIVE: no page (text, meta, title, structured data) says AED, 299 or 2,990, the Terms and the Privacy Policy included', () => {
     const bad = publicPages.filter((p) => !LEGAL_HELD.includes(p)).flatMap((p) => {
       const m = pageText(readFileSync(join(WEB, p), 'utf8')).match(DIRHAM);
       return m ? [`${p}: "${m[0]}"`] : [];
@@ -79,12 +80,13 @@ describe('[P92] no dirham price on any public page', () => {
     expect(files.length).toBeGreaterThan(0);
     for (const f of files) expect(readFileSync(join(WEB, f), 'utf8').match(MONEY)?.[0] ?? null, f).toBeNull();
   });
-  it('HELD: the Terms still state the old dirham price in exactly three places (6.1, 6.3, 11.4); Privacy states no price', () => {
+  it('the Terms state the price in US dollars and no dirham figure; Privacy states no price', () => {
     const terms = pageText(readFileSync(join(WEB, 'terms/index.html'), 'utf8'));
-    expect(terms.match(/\bAED\b/g)).toHaveLength(4); // 6.1 twice ("AED 299 per month or AED 2,990 per year"), 6.3, 11.4
-    expect(terms).toContain('Tovira costs AED 299 per month or AED 2,990 per year.');
-    expect(terms).toContain('charged in AED');
-    expect(terms).toContain('or AED 299, whichever is greater');
+    expect(terms.match(/\bAED\b/g)).toBeNull();
+    expect(terms.match(DIRHAM)?.[0] ?? null).toBeNull();
+    expect(terms).toContain('USD 19.00 a month plus USD 0.30 for every 100 messages');
+    expect(terms).toContain('charged in US dollars');
+    expect(terms).toContain('or USD 19, whichever is greater');
     expect(pageText(readFileSync(join(WEB, 'privacy/index.html'), 'utf8')).match(DIRHAM)?.[0] ?? null).toBeNull();
   });
   it('currency appears on the landing only inside the pricing card, and nowhere on a game page', () => {

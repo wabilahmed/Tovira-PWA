@@ -1,70 +1,66 @@
 import type { SpendLedgerRepository, SpendClass } from '../../ports/spend-ledger-repository.js';
 import { callCostUsd, USD_TO_AED, type CallUsage } from '../metrics/model-budget.js';
 
-export type SpendState = 'ok' | 'warn' | 'capped';
+/** 'over': the rep's AI cost has passed the owner's alert line for the period. Nothing is stopped by it. */
+export type SpendState = 'ok' | 'over';
 
 export interface SpendStatus {
   periodKey: string;
   spentAed: number;
-  capAed: number;
+  /** The owner's alert line for this period, AED (Infinity when the rep's messages are not known). */
+  alertLineAed: number;
   fraction: number;
   state: SpendState;
   dominantClass: SpendClass | null;
 }
 
-/** Resolve a rep's current BILLING-period key (so the cap window matches the invoice window). */
+/** Resolve a rep's current BILLING-period key (so the window matches the invoice window). */
 export type PeriodKeyFor = (userId: string, nowMs: number) => Promise<string>;
 
-/** Notified when a rep first crosses the warn threshold in a period (CAP-WARN). Idempotency is the
- *  handler's concern (one ops alert per rep per period). */
-export type WarnHandler = (e: { userId: string; periodKey: string; spentAed: number; capAed: number; dominantClass: SpendClass | null }) => Promise<void>;
+/** Told when a rep's AI cost first passes the alert line in a period. Sending it once is the handler's concern. */
+export type CostAlertHandler = (e: { userId: string; periodKey: string; spentAed: number; alertLineAed: number; entitledMessages: number; dominantClass: SpendClass | null }) => Promise<void>;
 
-/** Per-account override of the cap for a period (CAP-OVERRIDE). Returns null → the config cap holds. */
+/** Per-account override of the alert line for a period (ops). Returns null → the computed line holds. */
 export type OverrideFor = (userId: string, periodKey: string) => Promise<number | null>;
 
+/** [P99 · owner, Prompt 92, 8 Dec] The owner is told when a rep's AI cost passes AED 9 per 1,000 messages they are
+ *  entitled to (plan messages plus pack messages), and when a single job costs more than AED 30. Both are alerts to
+ *  the owner only: nothing is blocked, and the rep is told nothing. */
+export const COST_ALERT_AED_PER_1000_MESSAGES = 9;
+export const JOB_COST_ALERT_AED = 30;
+
 /**
- * [SPEND-CAP] The per-account Claude-spend failsafe. Accumulates real AED per rep per billing period
- * (durable), reports how close a rep is to the cap, and answers `canSpend` for the enforcement gate.
- * A hard ceiling protects against a runaway rep or a defect costing more than the account earns;
- * enforcement DEGRADES rather than blocks (see the sweep/recall gates) — this service only measures
- * and classifies. Embeddings and transcription are not Claude spend and are never recorded here.
+ * Records what each rep's Claude calls cost, per billing period (durable), and tells the owner when a rep's cost
+ * passes the alert line.
+ *
+ * [P99 · owner, Prompt 92, 8 Dec] This was the per-rep spending failsafe ("the cap"). There is no cap now: a rep is
+ * limited only by their messages, and this service stops nothing and answers no "may this rep spend?" question. It
+ * measures, and it alerts the owner. Embeddings and transcription are not Claude spend and are not recorded here.
  */
 export class SpendService {
   constructor(
     private readonly ledger: SpendLedgerRepository,
     private readonly periodKeyFor: PeriodKeyFor,
-    private readonly cfg: { capAed: number; warnFraction: number; trialCapAed?: number },
+    private readonly cfg: { alertAedPerThousand: number } = { alertAedPerThousand: COST_ALERT_AED_PER_1000_MESSAGES },
     private readonly now: () => number = () => Date.now(),
-    /** CAP-OVERRIDE: raises the cap for a named rep+period. Optional. */
+    /** Ops: a different alert line for a named rep+period. Optional. */
     private readonly overrideFor?: OverrideFor,
-    /** CAP-WARN: fired the first time a rep crosses the warn line in a period. Optional. */
-    private readonly onWarn?: WarnHandler,
-    /** [P83] The AED a rep's packs added to the gate this window: a paid period's failsafe rises by the same amount,
-     *  so the failsafe and the gate stop at the same line. Optional. */
-    private readonly packAedFor?: (userId: string) => Promise<number>,
-    /** [P96 · owner, Prompt 91] "The failsafe scales the same way." The failsafe of a rep's paid period before packs:
-     *  the AED gate of their chosen plan (AED 6 per 1,000 messages), times twelve for a yearly period (the ledger's
-     *  period is the whole year). Null or absent → the configured cap. */
-    private readonly planCapFor?: (userId: string) => Promise<number | null>,
+    /** Fired the first time a rep's cost passes the alert line in a period. Optional. */
+    private readonly onAlert?: CostAlertHandler,
+    /** The messages the rep is entitled to in this ledger period: plan messages (times twelve for a yearly period,
+     *  whose ledger period is the whole year) plus pack messages. Absent or failing → no line, so no alert. */
+    private readonly entitledMessagesFor?: (userId: string, periodKey: string) => Promise<number>,
   ) {}
 
-  /**
-   * [TRIAL-FARM] The cap for this (rep, period), status-aware. A TRIAL period (periodKey `t:…`, set by
-   * periodKeyFrom for a trialing account) uses the tighter `trialCapAed` — a 14-day trial must not be
-   * allowed to burn most of a paying month's COGS. Paid/expired periods use the full `capAed`. An ops
-   * override still wins over either base (it can raise a specific rep+period).
-   */
-  /** [P44-2] The cap this (rep, period) is held to, for the ops cost report: the same rule as enforcement. */
-  capForPeriod(userId: string, periodKey: string): Promise<number> {
-    return this.capFor(userId, periodKey);
+  /** The alert line this (rep, period) is measured against, for the admin cost report. */
+  async alertLineForPeriod(userId: string, periodKey: string): Promise<number> {
+    return (await this.lineFor(userId, periodKey)).lineAed;
   }
 
-  private async capFor(userId: string, periodKey: string): Promise<number> {
-    const trial = periodKey.startsWith('t:');
-    const extra = !trial && this.packAedFor ? Math.max(0, await this.packAedFor(userId).catch(() => 0)) : 0;
-    const planCap = !trial && this.planCapFor ? await this.planCapFor(userId).catch(() => null) : null;
-    const base = trial ? (this.cfg.trialCapAed ?? this.cfg.capAed) : (planCap ?? this.cfg.capAed) + extra;
-    return (await this.overrideFor?.(userId, periodKey)) ?? base;
+  private async lineFor(userId: string, periodKey: string): Promise<{ lineAed: number; entitledMessages: number }> {
+    const entitledMessages = this.entitledMessagesFor ? await this.entitledMessagesFor(userId, periodKey).catch(() => NaN) : NaN;
+    const base = Number.isFinite(entitledMessages) && entitledMessages > 0 ? (entitledMessages / 1000) * this.cfg.alertAedPerThousand : Infinity;
+    return { lineAed: (await this.overrideFor?.(userId, periodKey)) ?? base, entitledMessages: Number.isFinite(entitledMessages) ? entitledMessages : 0 };
   }
 
   /** Record a real Claude call's cost (computed from usage). Zero-cost calls are ignored. */
@@ -72,42 +68,38 @@ export class SpendService {
     await this.recordAed(userId, costClass, callCostUsd(model, usage) * USD_TO_AED);
   }
 
-  /** Record a pre-computed AED cost (e.g. a summed multi-call import). */
+  /** Record a pre-computed AED cost (e.g. a summed multi-call import). Never throws for the alert: recording a cost
+   *  must not fail because telling the owner did. */
   async recordAed(userId: string, costClass: SpendClass, aed: number): Promise<void> {
     if (!(aed > 0)) return;
     const periodKey = await this.periodKeyFor(userId, this.now());
     const before = (await this.ledger.getForPeriod(userId, periodKey)).totalAed;
     await this.ledger.add(userId, periodKey, costClass, aed);
-    // CAP-WARN: fire once, on the call that first crosses the warn line (before < warn ≤ after).
-    if (this.onWarn) {
-      const capAed = await this.capFor(userId, periodKey);
-      const warnAt = capAed * this.cfg.warnFraction;
+    if (!this.onAlert) return;
+    try {
+      // fire once, on the call that first passes the line (before <= line < after)
+      const { lineAed, entitledMessages } = await this.lineFor(userId, periodKey);
       const after = before + aed;
-      if (before < warnAt && after >= warnAt) {
+      if (before <= lineAed && after > lineAed) {
         const spend = await this.ledger.getForPeriod(userId, periodKey);
-        await this.onWarn({ userId, periodKey, spentAed: spend.totalAed, capAed, dominantClass: dominant(spend.byClass) });
+        await this.onAlert({ userId, periodKey, spentAed: spend.totalAed, alertLineAed: lineAed, entitledMessages, dominantClass: dominant(spend.byClass) });
       }
+    } catch (err) {
+      console.warn(`[cost-alert] could not alert the owner (the cost is recorded): ${err instanceof Error ? err.message : String(err)}`);
     }
   }
 
-  /** The rep's spend state for their current period. */
+  /** The rep's recorded cost for their current period, against the alert line. */
   async status(userId: string): Promise<SpendStatus> {
     const periodKey = await this.periodKeyFor(userId, this.now());
     const spend = await this.ledger.getForPeriod(userId, periodKey);
-    const capAed = await this.capFor(userId, periodKey);
-    const fraction = capAed > 0 ? spend.totalAed / capAed : 0;
-    const state: SpendState = spend.totalAed >= capAed ? 'capped' : fraction >= this.cfg.warnFraction ? 'warn' : 'ok';
-    return { periodKey, spentAed: spend.totalAed, capAed, fraction, state, dominantClass: dominant(spend.byClass) };
+    const { lineAed } = await this.lineFor(userId, periodKey);
+    return { periodKey, spentAed: spend.totalAed, alertLineAed: lineAed, fraction: fractionOf(spend.totalAed, lineAed), state: spend.totalAed > lineAed ? 'over' : 'ok', dominantClass: dominant(spend.byClass) };
   }
 
-  /** The enforcement predicate: false only once the rep is capped. */
-  async canSpend(userId: string): Promise<boolean> {
-    return (await this.status(userId)).state !== 'capped';
-  }
-
-  /** Compact cap config for /health (ops watches this next to the rolling cost metrics). */
-  snapshot(): { capAed: number; warnFraction: number; trialCapAed: number } {
-    return { capAed: this.cfg.capAed, warnFraction: this.cfg.warnFraction, trialCapAed: this.cfg.trialCapAed ?? this.cfg.capAed };
+  /** The alert figures for /health. */
+  snapshot(): { alertAedPerThousandMessages: number; jobAlertAed: number } {
+    return { alertAedPerThousandMessages: this.cfg.alertAedPerThousand, jobAlertAed: JOB_COST_ALERT_AED };
   }
 
   /**
@@ -125,18 +117,17 @@ export class SpendService {
   private async reportOne(userId: string): Promise<RepSpend> {
     const periodKey = await this.periodKeyFor(userId, this.now());
     const spend = await this.ledger.getForPeriod(userId, periodKey);
-    const capAed = await this.capFor(userId, periodKey);
-    const fraction = capAed > 0 ? spend.totalAed / capAed : 0;
-    const state: SpendState = spend.totalAed >= capAed ? 'capped' : fraction >= this.cfg.warnFraction ? 'warn' : 'ok';
+    const { lineAed } = await this.lineFor(userId, periodKey);
+    const line = Number.isFinite(lineAed) ? lineAed : null;
     return {
       userId,
       periodKey,
       spentAed: spend.totalAed,
       spentUsd: aedToUsd(spend.totalAed),
-      capAed,
-      capUsd: aedToUsd(capAed),
-      fraction,
-      state,
+      alertLineAed: line,
+      alertLineUsd: line === null ? null : aedToUsd(line),
+      fraction: fractionOf(spend.totalAed, lineAed),
+      state: spend.totalAed > lineAed ? 'over' : 'ok',
       calls: spend.byClass.reduce((n, c) => n + c.calls, 0),
       byClass: spend.byClass
         .map((c) => ({ costClass: c.costClass, aed: c.aed, usd: aedToUsd(c.aed), calls: c.calls }))
@@ -151,8 +142,9 @@ export interface RepSpend {
   periodKey: string;
   spentAed: number;
   spentUsd: number;
-  capAed: number;
-  capUsd: number;
+  /** The owner's alert line for the period (null when the rep's messages are not known). Nothing is stopped by it. */
+  alertLineAed: number | null;
+  alertLineUsd: number | null;
   fraction: number;
   state: SpendState;
   calls: number;
@@ -162,6 +154,10 @@ export interface RepSpend {
 /** AED → USD at the same pegged rate the cost model uses, rounded to cents. */
 function aedToUsd(aed: number): number {
   return Math.round((aed / USD_TO_AED) * 100) / 100;
+}
+
+function fractionOf(spentAed: number, lineAed: number): number {
+  return Number.isFinite(lineAed) && lineAed > 0 ? spentAed / lineAed : 0;
 }
 
 function dominant(byClass: Array<{ costClass: SpendClass; aed: number }>): SpendClass | null {

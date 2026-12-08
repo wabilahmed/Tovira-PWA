@@ -47,7 +47,7 @@ export function CostsPanel({ api, onSignedOut }: { api: Pick<AdminApi, 'costs' |
             Cost is Claude (recorded per call) plus voice notes. Voice-note cost is estimated from recorded audio seconds at the Groq rate
             {report?.voiceRecordedSince ? `, recorded from ${day(report.voiceRecordedSince)}.` : ' (none recorded yet).'}{' '}
             Revenue is what Stripe says was paid: subscription plus top-ups. Charged is the amount in the currency Stripe charged; Revenue AED is its value in dirhams (a dollar at the fixed AED 3.6725), to set against the costs. Embeddings and infrastructure (AWS, database, email) are not included.{' '}
-            {view === 'period' ? 'Rows are each rep’s billing period; the cap flag compares spend with the cap the app enforces for that period.' : 'Rows are calendar months (UTC), for matching the provider invoices; the cap applies per billing period, so it is shown in that view.'}
+            {view === 'period' ? 'Rows are each rep’s billing period; the alert flag shows a rep whose Claude cost has passed AED 9 per 1,000 messages they are entitled to. It is an alert only: nothing is stopped.' : 'Rows are calendar months (UTC), for matching the provider invoices; the alert line is per billing period, so it is shown in that view.'}
             {' '}Plan is the rep’s current plan.
           </p>
 
@@ -78,7 +78,7 @@ export function CostsPanel({ api, onSignedOut }: { api: Pick<AdminApi, 'costs' |
                         <td style={cell}>{pct(r.marginPct)}</td>
                         <td style={{ ...left, display: 'flex', gap: 'var(--space-1)', flexWrap: 'wrap' }}>
                           {r.overCeiling && <Badge tone="danger">Over AED {report.ceilingAed}</Badge>}
-                          {r.cap?.reached && <Badge tone="warning">At cap (AED {r.cap.capAed})</Badge>}
+                          {r.cap?.reached && <Badge tone="warning">Over alert line (AED {r.cap.capAed})</Badge>}
                         </td>
                       </tr>
                     ))}

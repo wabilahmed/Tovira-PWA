@@ -9,8 +9,14 @@ drifts from its constant.
 
 ## Contents
 
-- `2026-11-17/`: the current **published Terms** (owner-approved, lawyer-approved wording, P71). New acceptances record
-  this `TERMS_VERSION`. Adds section "9. AI-generated information", word for word, straight after section 8 (Accuracy,
+- `2026-12-08/`: the current **published Terms** (owner's decisions of 8 Dec 2026, Prompt 92; the drafts are with the
+  lawyer, see `terms-changes-for-lawyer.md` in the owner's folder). New acceptances record this `TERMS_VERSION`. The
+  corrected Terms for "choose your messages": 6.1 and 6.3 (price per message, US dollars), 6.2 (the trial's 5,000
+  messages), 6.5 ("Payments are not refunded, unless the law requires a refund."; the 7-day first-payment refund
+  removed), 6.6, 6.7, 6.9 and 6.10 rewritten, 6.11 to 6.13 added, 7.1 (daily limits), 11.4 (the floor is USD 19) and
+  13.4 (one sentence added). 13.3, 11.1, 14.3 and 15.8 unchanged. Privacy unchanged (`2026-11-18`).
+- `2026-11-17/`: the prior published Terms (owner-approved, lawyer-approved wording, P71). Acceptances recorded this
+  `TERMS_VERSION` until 2026-12-08. Adds section "9. AI-generated information", word for word, straight after section 8 (Accuracy,
   output, and no reliance). The old sections 9 to 15 became 10 to 16; their clause numbers and the five cross-references
   inside the Terms that point at them moved with them (10.1 → 11.1 twice, 10.2 → 11.2, 12.2/12.3 → 13.2/13.3, and the
   survival list "4, 8, 9, 10, 13, and 14" → "4, 8, 10, 11, 14, and 15"). Nothing else changed. Privacy unchanged

@@ -29,6 +29,11 @@ export interface NoteSweepDeps {
    *  advanced, not attempt-counted, never flagged) so they resume intact once the rep is under
    *  cap — a spend cap must never burn a note's retry budget or push it to needs_review. */
   canSpend?(userId: string): Promise<boolean>;
+  /** [P99 · owner, Prompt 92] True when this capture must wait for messages: it has not been counted yet and the rep
+   *  has fewer messages left than it needs (a chat's messages to read; 1 for a voice note or a typed note). It is then
+   *  left exactly as it is: not transcribed, not read, no attempt counted, never marked as failed. It resumes the
+   *  moment the rep adds messages or the month resets. */
+  waitsForMessages?(userId: string, noteId: string): Promise<boolean>;
   /** [TRIAL-FARM] Optional verification gate. An unverified rep's pending notes are LEFT UNTOUCHED
    *  (not advanced, not attempt-counted, never flagged) — exactly like the spend cap — so they resume
    *  intact the moment the rep verifies. Extraction is the one paid operation gated on verification. */
@@ -112,6 +117,8 @@ export class NoteSweepService {
     let flagged = 0;
     let cursor = 0; // shared across workers; `queue[cursor++]` is atomic on the single JS thread
     const processOne = async (userId: string, note: SweepableNote): Promise<void> => {
+      // [P99 · owner, Prompt 92] waiting for messages is not a failure: leave it untouched (no attempt counted)
+      if (this.deps.waitsForMessages && (await this.deps.waitsForMessages(userId, note.id).catch(() => false))) return;
       // Exhausted retries → terminal flagged state, never silently dropped.
       if (note.sweepAttempts >= this.maxAttempts) {
         await this.deps.markNeedsReview(userId, note.id);

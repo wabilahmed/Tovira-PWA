@@ -27,3 +27,7 @@ export function notEnoughLine(toRead: number, left: number, chats = 1, trial = f
 /** What to do next: add messages (a subscriber) or subscribe (a trial). */
 export const ADD_MESSAGES_LINE = 'Add more messages to import it now.';
 export const SUBSCRIBE_LINE = 'Subscribe to import it now.';
+/** [P99 · owner, Prompt 92] A note typed with no messages left, on the one path that reads it at once (a held note). */
+export const NOTE_NO_MESSAGES_LINE = "You have no messages left, so Tovira can't read this note yet.";
+export const NOTE_ADD_MESSAGES_LINE = 'Add more messages to add it now.';
+export const NOTE_SUBSCRIBE_LINE = 'Subscribe to add it now.';

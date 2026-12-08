@@ -74,6 +74,7 @@ import { handleHeroRoute } from './http/hero-routes.js';
 import { restrictedTodayView } from './services/hero/today-restriction.js';
 import { handleBookScanRoute } from './http/book-scan-routes.js';
 import type { BookScanService } from './services/book-scan/book-scan-service.js';
+import { NOTE_MESSAGES } from './services/import/reading-estimate.js';
 import { handleRecallRoute } from './http/recall-routes.js';
 import { handleAccessAnswersRoute } from './http/access-answers-routes.js';
 import { handleFindRoute } from './http/find-routes.js';
@@ -159,6 +160,8 @@ export interface ApiDeps {
   transcription: TranscriptionService;
   extraction: ExtractionService;
   followUp: FollowUpService;
+  /** [P99 · owner, Prompt 92] 50 follow-up drafts and 200 brief opens a day per rep. */
+  dailyLimits?: import('./services/limits/daily-limits.js').DailyLimitService;
   facts: FactsRepository;
   /** [TASK 2] Erasure-window restriction reader — withholds a restricted counterparty in the rep's book
    *  and pointer surfaces. Optional (older wiring → no restriction). */
@@ -211,9 +214,6 @@ export interface ApiDeps {
   /** [P67-1] The most messages one chat may have to read (null = no limit: windowed extraction). */
   longChatLimit?: number | null;
   corpus: CorpusStatsService;
-  /** [USAGE-ALLOWANCE · D4] true when the rep is at 100% of the allowance → import refused, questions
-   *  paused. Read-only status for the meter is `allowanceStatus`. Optional (local/old wiring). */
-  allowanceExhausted?: (userId: string) => Promise<boolean>;
   /** [P46-6c.2] A hot-lead invitee's blank answers + the confirmation, asked on first sign-in; gates captures. */
   accessAnswers?: import('./services/access/access-answers-service.js').AccessAnswersService;
   allowanceStatus?: AllowanceStatusService;
@@ -249,7 +249,7 @@ export interface ApiDeps {
    *  no content ([NO-TRAINING-RETENTION]). Cached. */
   trainingLog?: { snapshot(): { total: number; last24h: number; emptyOutput: number; corrections: number; byPromptVersion: Record<string, number>; computedAtMs: number | null } };
   /** Per-account spend cap config, surfaced in /health (SPEND-CAP). */
-  spend?: { snapshot(): { capAed: number; warnFraction: number; trialCapAed?: number } };
+  spend?: { snapshot(): { alertAedPerThousandMessages: number; jobAlertAed: number } };
   /** Recent ops alerts (e.g. spend warnings), surfaced in /health for the operator (SPEND-CAP). */
   opsAlerts?: { listRecent(limit: number): Promise<Array<{ kind: string; userId: string; detail: Record<string, unknown>; createdAt: number }>> };
   /** Ops-only cap-override endpoints (CAP-OVERRIDE). Absent → /ops/* is not served. */
@@ -507,6 +507,7 @@ export function createApiServer(deps: ApiDeps): Server {
           transcription: deps.transcription,
           extraction: deps.extraction,
           followUp: deps.followUp,
+          dailyLimits: deps.dailyLimits,
           notifications: deps.notifications,
           ledger: deps.ledger,
           billing: deps.billing,
@@ -514,7 +515,6 @@ export function createApiServer(deps: ApiDeps): Server {
           aliases: deps.aliases,
           repNames: deps.repNames,
           importAck: deps.importAck,
-          allowanceExhausted: deps.allowanceExhausted,
           ...(deps.allowanceStatus ? { messagesLeft: async (u: string) => { const st = await deps.allowanceStatus!.status(u); return { left: st.messagesLeft, allowance: st.messagesAllowance, resetAtMs: st.resetAtMs, trial: st.trial, timeZone: await deps.auth.timezoneFor(u).catch(() => undefined) }; } } : {}), // [P83]
           ...(deps.accessAnswers ? { answersRequired: (u: string) => deps.accessAnswers!.required(u) } : {}),
           restriction: deps.restriction,
@@ -561,7 +561,7 @@ export function createApiServer(deps: ApiDeps): Server {
         })
       )
         return;
-      if (await handleBriefRoute(request, response, { auth: deps.auth, brief: deps.brief, billing: deps.billing, activation: deps.activation, meetings: deps.meetings, ledger: deps.ledger })) return;
+      if (await handleBriefRoute(request, response, { auth: deps.auth, brief: deps.brief, billing: deps.billing, activation: deps.activation, meetings: deps.meetings, ledger: deps.ledger, dailyLimits: deps.dailyLimits })) return;
       if (await handleSamePersonRoute(request, response, { auth: deps.auth, samePerson: deps.samePerson })) return; // [P50-2]
       if (await handleInsightsRoute(request, response, { auth: deps.auth, notes: readNotes, clients: deps.clients, aliases: deps.aliases })) return; // [P40-2]
       if (
@@ -598,7 +598,7 @@ export function createApiServer(deps: ApiDeps): Server {
       })) return;
       if (await handleBookScanRoute(request, response, { auth: deps.auth, bookScan: deps.bookScan, billing: deps.billing })) return;
       if (deps.accessAnswers && (await handleAccessAnswersRoute(request, response, { auth: deps.auth, answers: deps.accessAnswers }))) return; // [P46-6c.2]
-      if (await handleRecallRoute(request, response, { auth: deps.auth, billing: deps.billing, capture: deps.askCapture, ...(deps.accessAnswers ? { answersRequired: (u: string) => deps.accessAnswers!.required(u) } : {}) })) return;
+      if (await handleRecallRoute(request, response, { auth: deps.auth, billing: deps.billing, capture: deps.askCapture, ...(deps.allowanceStatus ? { messages: { left: async (u: string) => { const st = await deps.allowanceStatus!.status(u); return { left: st.messagesLeft, trial: st.trial }; }, take: (u: string, id: string) => deps.allowanceStatus!.chargeMessages(u, id, NOTE_MESSAGES) } } : {}), ...(deps.accessAnswers ? { answersRequired: (u: string) => deps.accessAnswers!.required(u) } : {}) })) return;
       // [P39-7] Find: fixed questions over stored data — no model call.
       if (deps.find && (await handleFindRoute(request, response, { auth: deps.auth, billing: deps.billing, find: deps.find }))) return;
       if (await handleCorpusRoute(request, response, { auth: deps.auth, corpus: deps.corpus })) return;

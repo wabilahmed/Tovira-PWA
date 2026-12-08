@@ -55,11 +55,12 @@ describe('[P36-5] a conversation entry\'s state', () => {
     expect(screen.queryByText(/analysing/i)).toBeNull();
   });
 
-  it('payment and allowance holds give their own reason', () => {
+  // [P99 · owner, Prompt 92, 8 Dec] pin moved: there was a third hold, 'allowance' ("once you top up"), for the per-rep
+  // AI cost stop. The owner removed that stop, so the server never sends it; no screen text speaks of a top-up.
+  it('a payment hold gives its own reason; NEGATIVE: no text speaks of topping up', () => {
     show(note({ id: 'p', status: 'pending_extraction', blockedReason: 'payment' }));
     expect(screen.getByTestId('note-blocked')).toHaveTextContent(/once your payment is updated/i);
-    show(note({ id: 'a', status: 'pending_extraction', blockedReason: 'allowance' }));
-    expect(screen.getAllByTestId('note-blocked').at(-1)).toHaveTextContent(/once you top up/i);
+    expect(document.body.textContent).not.toMatch(/top up|allowance/i);
   });
 
   it('a privacy-held note shows the notice when opened, not its content', async () => {

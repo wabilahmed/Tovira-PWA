@@ -17,8 +17,9 @@ import { transcriptionCostUsd, usdToAed, USD_TO_AED } from './ai-prices.js';
  *    is that amount as charged, and `revenueAed` its value in dirhams at the fixed peg (AED 3.6725 to the dollar), so
  *    it can be set against the costs. A currency with no fixed rate is shown as charged and left out of the margin.
  *  - Margin = revenue − cost (AED), and as a % of revenue (null when there is no revenue).
- *  - Flags: AI cost (Claude + voice) PAST the AED 67 margin ceiling; and, in the billing-period view, spend at or
- *    past the cap the app enforces for that period (the same cap: trial cap, AED 45, or an ops override).
+ *  - Flags: AI cost (Claude + voice) PAST the AED 67 margin ceiling; and, in the billing-period view, spend past
+ *    the owner's alert line for that period (AED 9 per 1,000 entitled messages, or an ops override). [P99 · owner,
+ *    Prompt 92] It is an alert only: there is no cap, and nothing is stopped.
  * Embeddings and infrastructure are not included (the page says so).
  */
 export const MARGIN_CEILING_AED = 67;
@@ -177,7 +178,10 @@ export function buildCostReport(input: BuildInput): CostReport {
     const { aed: revenueAed, unconverted: revenueUnconverted } = chargedToAed(a.revenue);
     const marginAed = revenueAed - totalCostAed;
     const spentAed = capSpent.get(`${a.userId}|${a.key}`) ?? a.claudeAed;
-    const capAed = view === 'period' && a.key !== 'unattributed' ? input.capFor(a.userId, a.key) : null;
+    // [P99 · owner, Prompt 92] `cap` is now the owner's ALERT line (AED 9 per 1,000 entitled messages): nothing is
+    // stopped at it. The field names are kept for the admin page and the CSV. No line known → no flag.
+    const line = view === 'period' && a.key !== 'unattributed' ? input.capFor(a.userId, a.key) : null;
+    const capAed = line !== null && Number.isFinite(line) && line > 0 ? Math.round(line * 100) / 100 : null;
     const { group } = groupOf(view, a.key);
     return {
       userId: a.userId,
@@ -199,7 +203,7 @@ export function buildCostReport(input: BuildInput): CostReport {
       marginAed,
       marginPct: revenueAed > 0 ? (marginAed / revenueAed) * 100 : null,
       overCeiling: totalCostAed > MARGIN_CEILING_AED,
-      cap: capAed === null ? null : { capAed, spentAed, reached: spentAed >= capAed },
+      cap: capAed === null ? null : { capAed, spentAed, reached: spentAed > capAed },
     };
   });
   rows.sort((x, y) => y.group.localeCompare(x.group) || y.totalCostAed - x.totalCostAed || x.email.localeCompare(y.email));

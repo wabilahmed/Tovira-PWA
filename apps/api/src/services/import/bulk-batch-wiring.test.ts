@@ -44,7 +44,7 @@ describe('[P81-2] batch mode in the bulk runner', () => {
     const order: string[] = [];
     let live = 0, max = 0;
     await new BulkExtractionOrchestrator<string>({
-      items: ['a', 'b', 'c', 'd'], keyOf: (x) => x, concurrency: 4, isExhausted: async () => false, ...(warmUp === undefined ? {} : { warmUp }),
+      items: ['a', 'b', 'c', 'd'], keyOf: (x) => x, concurrency: 4, ...(warmUp === undefined ? {} : { warmUp }),
       start: async (x) => { live++; max = Math.max(max, live); order.push(x); await new Promise((r) => setTimeout(r, 5)); live--; return { noteId: x, outcome: { status: 'extracted' } as never }; },
     }).run();
     return { max };

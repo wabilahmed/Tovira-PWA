@@ -5,7 +5,7 @@ import type { Plan } from '../billing/plans.js';
 import { LOCKED, type Locked as LockedResult } from '../billing/gated.js';
 
 export interface FollowUpApi {
-  draftFollowUp(noteId: string): Promise<string | LockedResult | null>;
+  draftFollowUp(noteId: string): Promise<string | LockedResult | { dailyLimit: string } | null>;
 }
 
 /** Draft an editable follow-up from a note (P4-4) and, with one tap, open
@@ -35,15 +35,21 @@ export function FollowUpDraft({
   const [error, setError] = useState<string | null>(null);
   const [copied, setCopied] = useState(false);
   const [locked, setLocked] = useState(false);
+  const [limit, setLimit] = useState<string | null>(null);
 
   async function makeDraft(): Promise<void> {
     setBusy(true);
     setError(null);
+    setLimit(null);
     setCopied(false);
     const text = await api.draftFollowUp(noteId);
     setBusy(false);
     if (text === LOCKED) {
       setLocked(true); // trial lapsed → the calm locked state, not an error
+      return;
+    }
+    if (text != null && typeof text === 'object') {
+      setLimit(text.dailyLimit); // [P99 · owner, Prompt 92] 50 drafts a day: said kindly, not as an error
       return;
     }
     if (text == null) {
@@ -76,6 +82,7 @@ export function FollowUpDraft({
         {busy ? 'Drafting…' : 'Draft follow-up'}
       </button>
       {error && <p role="alert" className="ui-danger">{error}</p>}
+      {limit && <p role="status" data-testid="draft-daily-limit" className="ui-secondary">{limit}</p>}
       {draft != null && (
         <div style={{ marginTop: 'var(--space-2)' }}>
           <textarea

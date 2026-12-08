@@ -41,7 +41,7 @@ export async function handleAllowanceRoute(req: IncomingMessage, res: ServerResp
   const ent = deps.billing ? await deps.billing.entitlement(identity.userId, Date.now()) : null;
   const canTopUp = ent?.status === 'active';
   // [P83 · owner] Messages only: what was read, what is left (the month's, then packs), and what the last pack added.
-  // `exhausted` is true when imports stop: no messages left, or the money gate behind them has stopped.
+  // [P99 · owner, Prompt 92] `exhausted` is true only when no messages are left: there is no cost stop behind them.
   sendJson(res, 200, {
     messagesAllowance: s.messagesAllowance,
     messagesUsed: s.messagesUsed,
@@ -49,7 +49,7 @@ export async function handleAllowanceRoute(req: IncomingMessage, res: ServerResp
     messagesLeft: s.messagesLeft,
     packMessagesLeft: s.packMessagesLeft,
     lastTopupMessages: s.lastTopupMessages,
-    exhausted: s.exhausted || s.messagesExhausted,
+    exhausted: s.messagesExhausted,
     trial: s.trial, // [P84-5] the trial's 5,000 (no monthly reset)
     planMessages: MONTHLY_MESSAGES, // [P84-5] what subscribing gives: 10,000 a month
     timeZone: await deps.auth.timezoneFor(identity.userId).catch(() => null), // [P84-8] "Resets <date>" in the rep's own day

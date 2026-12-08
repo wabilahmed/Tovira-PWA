@@ -49,9 +49,9 @@ describe('[P65-3] polling', () => {
     await act(async () => { vi.advanceTimersByTime(1000); }); await flush();
     expect(result.current.status.working).toBe(1);
   });
-  it('NEGATIVE: a held item (allowance used up) is not polled: nothing changes until a top-up', async () => {
+  it('NEGATIVE: a held item (no messages left) is not polled: nothing changes until messages are added', async () => {
     vi.useFakeTimers();
-    const api: ProcessingApi = { status: vi.fn(async () => S([{ ...working, state: 'held', hold: 'allowance' }])), retry: vi.fn() };
+    const api: ProcessingApi = { status: vi.fn(async () => S([{ ...working, state: 'held', hold: 'messages' }])), retry: vi.fn() };
     renderHook(() => useProcessing(api, { pollMs: 1000 }));
     await flush();
     await act(async () => { vi.advanceTimersByTime(10_000); }); await flush();

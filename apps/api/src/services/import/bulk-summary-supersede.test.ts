@@ -42,7 +42,7 @@ async function run(found: Array<ReturnType<typeof req>>, opts: { earlier?: Array
     if (opts.repo !== false) await requirements.saveForNote('u', id, n.clientId, found.map((r) => ({ text: r.text, requirementRaw: r.requirement_raw, statedOn: r.stated_on, confidence: 'high' as const, embedding: null })));
     return { status: 'extracted' };
   });
-  const svc = new BulkImportService({ clients, notes, extract, isExhausted: async () => false, concurrency: 1, allowanceAed: 45, modelId: 'claude-sonnet-5', ...(opts.repo === false ? {} : { requirements }) });
+  const svc = new BulkImportService({ clients, notes, extract, concurrency: 1, allowanceAed: 45, modelId: 'claude-sonnet-5', ...(opts.repo === false ? {} : { requirements }) });
   const res = await svc.importConfirmed('u', [{ name: 'a.txt', content: chat }], [{ fileName: 'a.txt', action: 'merge', clientId: 'c1' } as never], '2026-10-04');
   return res.summary;
 }

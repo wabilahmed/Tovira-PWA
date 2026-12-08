@@ -43,17 +43,20 @@ describe('[GUARD 1] parallel reservations never both fit the same headroom', () 
   });
 });
 
-// ─── GUARD 2: the allowance is checked BEFORE the provider call ──────────────────────────────────────
-describe('[GUARD 2] an over-allowance call is refused before any provider request', () => {
-  it('a rep at AED 39.50 attempting a AED 1.00 call is refused and the provider is never called', async () => {
+// ─── GUARD 2 [P99 · owner, Prompt 92, 8 Dec] pin moved ──────────────────────────────────────────────
+// This guard proved "an over-allowance call is refused before any provider request". The owner removed the per-rep
+// cost stop ("A rep who has paid messages left must never be blocked for cost reasons"), so it now guards the opposite:
+// no call is refused for the account's cost. The global pause (GUARD below) is the only refusal.
+describe('[GUARD 2] an over-allowance call is NOT refused: there is no per-rep cost stop', () => {
+  it('a rep at AED 39.50 of 40 attempting a AED 1.00 call is served', async () => {
     const repo = new InMemoryAiAllowanceRepository();
     const gate = gateWith(repo, { allowanceAed: 40 });
     await gate.run({ userId: 'u', estimateAed: 39.5, exec: async () => ({ aed: 39.5 }), actualAedFrom: (r) => r.aed }); // now ~39.5 spent
     let providerCalled = false;
     await expect(
       gate.run({ userId: 'u', estimateAed: 1, exec: async () => { providerCalled = true; return { aed: 1 }; }, actualAedFrom: (r) => r.aed }),
-    ).rejects.toMatchObject({ reason: 'account_limit' });
-    expect(providerCalled).toBe(false);
+    ).resolves.toEqual({ aed: 1 });
+    expect(providerCalled).toBe(true);
   });
 });
 

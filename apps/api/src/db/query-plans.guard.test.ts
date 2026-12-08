@@ -28,7 +28,7 @@ const GROWING = [
   'ai_message_charge', 'notifications', 'ledger_events', 'client_aliases', 'client_pointers', 'client_deal_values', 'client_outcome_history',
   'client_name_history', 'going_quiet_alerts', 'person_link_questions', 'promise_kept_suggestions', 'images', 'inventory_items',
   'inventory_matches', 'inventory_shares', 'recall_sessions', 'recall_messages', 'recall_daily', 'model_call_events', 'spend_ledger',
-  'ai_usage_month', 'ai_reservation', 'transcription_events', 'revenue_events', 'extraction_counters', 'daily_priorities', 'push_budget',
+  'ai_usage_month', 'ai_reservation', 'transcription_events', 'revenue_events', 'extraction_counters', 'daily_priorities', 'daily_limits', 'push_budget',
   'email_log', 'sessions', 'push_subscriptions', 'rep_glossary', 'note_move_audit', 'access_requests', 'hot_leads', 'page_views',
   'visit_days', 'visit_excluded', 'game_events', 'admin_audit', 'ops_alerts', 'webhook_events', 'whatsapp_inbound', 'trial_grants',
   'referrals', 'invoice_tax',

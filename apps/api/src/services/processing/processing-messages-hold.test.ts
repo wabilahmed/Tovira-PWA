@@ -45,8 +45,14 @@ describe('[P84-9] a chat waiting for messages', () => {
     const { item } = await setup({ left: 0, charged: true });
     expect(item.state).toBe('working');
   });
-  it('NEGATIVE: a typed note never waits for messages', async () => {
+  // [P99 · owner, Prompt 92, 8 Dec] pin moved: "a typed note never waits for messages". Every typed note and every
+  // voice note now counts as 1 message, so with none left it waits like a chat; with 1 left it does not.
+  it('a typed note waits for messages when none are left', async () => {
     const { item } = await setup({ left: 0, source: 'paste' });
+    expect(item).toMatchObject({ state: 'held', hold: 'messages' });
+  });
+  it('NEGATIVE: a typed note needs only 1: with 1 left it is working', async () => {
+    const { item } = await setup({ left: 1, source: 'paste' });
     expect(item.state).toBe('working');
   });
   it('NEGATIVE: a billing hold still wins (the trial ended)', async () => {

@@ -60,9 +60,9 @@ describe('[P44-2] /ops/costs', () => {
     await open(api());
     const hot = await screen.findByTestId('cost-row-u1-p:1');
     expect(within(hot).getByText('Over AED 67')).toBeInTheDocument();
-    expect(within(hot).getByText('At cap (AED 45)')).toBeInTheDocument();
+    expect(within(hot).getByText('Over alert line (AED 45)')).toBeInTheDocument(); // [P99 · owner, Prompt 92] was "At cap": there is no cap, only the owner's alert line
     const calm = screen.getByTestId('cost-row-u2-p:2');
-    expect(within(calm).queryByText(/Over AED 67|At cap/)).toBeNull();
+    expect(within(calm).queryByText(/Over AED 67|At cap|Over alert line/)).toBeNull();
     expect(calm).toHaveTextContent('Not recorded'); // voice before recording began
   });
 

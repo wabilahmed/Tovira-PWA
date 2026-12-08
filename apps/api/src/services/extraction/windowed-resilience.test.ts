@@ -43,7 +43,7 @@ function model(plan: (piece: number, attempt: number) => Behaviour, seen: ModelC
       await new Promise((r) => setTimeout(r, 5));
       live.now -= 1;
       const b = plan(piece, attempt);
-      if (b === 'refuse') throw new AiGateRefused('account_limit');
+      if (b === 'refuse') throw new AiGateRefused('kill_switch');
       if (b === 'throw') throw new Error('provider 529');
       if (b === 'garbage') return { text: 'not json', usage: { inputTokens: 10, outputTokens: 5 } };
       if (b === 'starved') return { text: '', stopReason: 'max_tokens', usage: { inputTokens: 10, outputTokens: 20_000, thinkingTokens: 19_994 } };

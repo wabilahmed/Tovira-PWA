@@ -30,7 +30,7 @@ function deps(over: Partial<OpsRouteDeps> = {}): { d: OpsRouteDeps; overrides: I
     opsToken: 'sekret',
     overrides,
     spend: {
-      status: async () => ({ periodKey: 'p:2026-09', spentAed: 50, capAed: 45, state: 'capped' }),
+      status: async () => ({ periodKey: 'p:2026-09', spentAed: 50, alertLineAed: 45, state: 'over' }), // [P99] no cap: an alert line
       report: async () => [],
     },
     allUserIds: async () => [],
@@ -104,7 +104,7 @@ describe('[SPEND-CAP · CAP-OVERRIDE] handleOpsRoute', () => {
 describe('[SPEND-REPORT] GET /ops/spend — per-rep Claude cost this period', () => {
   function realSpend() {
     const ledger = new InMemorySpendLedgerRepository();
-    const spend = new SpendService(ledger, async () => 'p1', { capAed: 45, warnFraction: 0.8 });
+    const spend = new SpendService(ledger, async () => 'p1', { alertAedPerThousand: 9 }, () => 0, undefined, undefined, async () => 5000); // [P99] no cap: an alert line of AED 45
     return { ledger, spend };
   }
 

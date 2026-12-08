@@ -2,10 +2,10 @@ import type { AiAllowanceRepository } from '../../ports/ai-allowance-repository.
 import { allowanceWindow, openAllowanceWindow, windowAllowance, type AllowanceWindowInput, type PlanAllowance } from './ai-period.js';
 
 /**
- * [USAGE-ALLOWANCE] The rep-facing allowance status (D3/D4/D8) and the pre-call "is AI stopped?" check.
- * The rep ever sees ONLY a percentage (D3): rounded DOWN, and never 100% until AI has actually stopped.
- * `exhausted` is the stop state: no headroom remains for even the next call, so import/questions/jobs
- * refuse up front instead of calling a model to discover it.
+ * The rep's messages for this window: the plan's, the packs', how many were read, how many are left.
+ *
+ * [P99 · owner, Prompt 92, 8 Dec] Messages are the only limit a rep has. The AED figures below are bookkeeping for
+ * the owner's cost report; nothing a rep does is stopped by them, and no "AI stopped" state is derived from them.
  */
 export interface AllowanceStatus {
   allowanceAed: number;
@@ -13,13 +13,6 @@ export interface AllowanceStatus {
   spentAed: number;
   reservedAed: number;
   availableAed: number;
-  /** Whole-percent used, rounded DOWN; capped at 99 until `exhausted` (D3). */
-  percentUsed: number;
-  /** [P20-1c] The same figure UNFLOORED (capped just under 100 until exhausted, 100 when exhausted), so
-   *  the UI can render "<1%" and one decimal under 10% instead of a distrust-inducing flat "0%". */
-  rawPercentUsed: number;
-  /** True when spent + reserved leaves no headroom — AI features stop (D4). */
-  exhausted: boolean;
   /** When this window's allowance resets (ms) — the "paused until …" banner date (D9). */
   resetAtMs: number;
   /** [P37] The top-up balance still unspent, as a whole % of the monthly allowance (rounded down) — "Extra
@@ -57,9 +50,6 @@ export interface AllowanceStatusDeps {
   now?: () => number;
 }
 
-// Floating-point slack: treat headroom within a thousandth of a fil as gone.
-const EPS = 1e-6;
-
 export class AllowanceStatusService {
   private readonly now: () => number;
   constructor(private readonly deps: AllowanceStatusDeps) {
@@ -79,21 +69,12 @@ export class AllowanceStatusService {
     const w = allowanceWindow(await this.deps.billingWindowFor(userId), this.now());
     const m = await this.open(userId, w);
     const availableAed = m.allowanceAed + m.topupAed;
-    // [sticky] a prior refusal pins exhaustion even if settled spend is below the allowance.
-    const exhausted = m.displayExhausted || m.spentAed + m.reservedAed >= availableAed - EPS;
-    const fraction = availableAed <= 0 ? 100 : (m.spentAed / availableAed) * 100;
-    // Never show 100% until the stop has actually happened (D3) — floored for the bar, unfloored for text.
-    const percentUsed = exhausted ? 100 : Math.min(99, Math.max(0, Math.floor(fraction)));
-    const rawPercentUsed = exhausted ? 100 : Math.min(99.9, Math.max(0, fraction));
     return {
       allowanceAed: m.allowanceAed,
       topupAed: m.topupAed,
       spentAed: m.spentAed,
       reservedAed: m.reservedAed,
       availableAed,
-      percentUsed,
-      rawPercentUsed,
-      exhausted,
       resetAtMs: w.endMs,
       extraPercentLeft: m.allowanceAed > 0
         ? Math.floor((Math.max(0, m.topupAed - Math.max(0, m.spentAed - m.allowanceAed)) / m.allowanceAed) * 100 + 1e-9)
@@ -109,15 +90,16 @@ export class AllowanceStatusService {
     };
   }
 
-  /** [P83] May a chat with `messages` to read be imported now? Enough messages left (month + packs) and the AED gate
-   *  not stopped. A chat with nothing to read always may (it costs no messages). */
+  /** [P83] May a chat with `messages` to read be imported now? Only when enough messages are left (month + packs).
+   *  [P99 · owner] Nothing else is asked: there is no cost stop. A chat with nothing to read always may. */
   async canRead(userId: string, messages: number): Promise<{ ok: boolean; messagesLeft: number; status: AllowanceStatus }> {
     const status = await this.status(userId);
-    return { ok: !status.exhausted && (messages <= 0 || messages <= status.messagesLeft), messagesLeft: status.messagesLeft, status };
+    return { ok: messages <= 0 || messages <= status.messagesLeft, messagesLeft: status.messagesLeft, status };
   }
 
-  /** [P83] Count an imported chat's messages, once per note (the month's first, then packs). True when counted now or
-   *  already counted; false when not enough are left (the chat then waits, unread). */
+  /** [P83] Count a capture's messages, once per note (the month's first, then packs): a chat's messages to read, or
+   *  1 for a voice note or a typed note [P99 · owner]. True when counted now or already counted; false when not
+   *  enough are left (the capture then waits, unread). */
   async chargeMessages(userId: string, noteId: string, messages: number): Promise<boolean> {
     if (messages <= 0) return true;
     const w = allowanceWindow(await this.deps.billingWindowFor(userId), this.now());
@@ -133,10 +115,5 @@ export class AllowanceStatusService {
   /** [P84-9] Were this chat's messages already counted? */
   isCharged(userId: string, noteId: string): Promise<boolean> {
     return this.deps.allowance.isCharged(userId, noteId);
-  }
-
-  /** The pre-call gate used by import/questions/jobs: has this rep's AI stopped? */
-  async isExhausted(userId: string): Promise<boolean> {
-    return (await this.status(userId)).exhausted;
   }
 }

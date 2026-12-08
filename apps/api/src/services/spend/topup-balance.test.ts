@@ -56,10 +56,14 @@ describe('[P37] the top-up balance', () => {
     expect((await b.svc.status(U)).extraPercentLeft).toBe(50);
   });
 
-  it('the 80% figure counts month + balance together (no warning at 80% of the month alone)', async () => {
+  // [P99 · owner, Prompt 92, 8 Dec] pin moved: the AED percentage (and its 80% warning) is gone; a rep is told only
+  // their messages. The window's AED figures remain as bookkeeping, month and balance together.
+  it('the window\'s AED bookkeeping counts month + balance together', async () => {
     const b = setup();
     await b.topUp(60); // +100%
-    await b.spend(50); // 83% of the month
-    expect((await b.svc.status(U)).percentUsed).toBe(41); // 50 of 120
+    await b.spend(50);
+    const s = await b.svc.status(U);
+    expect([s.availableAed, s.spentAed]).toEqual([120, 50]);
+    expect('percentUsed' in s).toBe(false);
   });
 });

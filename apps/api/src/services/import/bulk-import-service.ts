@@ -38,7 +38,6 @@ export interface BulkImportDeps {
   notes: NoteRepository;
   /** Extract one persisted note (ExtractionService.extractNote, with the started-chat allowance bypass). */
   extract: (userId: string, noteId: string, today: string) => Promise<ExtractOutcome>;
-  isExhausted: (userId: string) => Promise<boolean>;
   /** Kill switch — stops new chats from starting. */
   isPaused?: () => Promise<boolean>;
   concurrency: number;
@@ -220,7 +219,6 @@ export class BulkImportService {
     const orchestrator = new BulkExtractionOrchestrator<PlanItem>({
       items: plan,
       keyOf: (it) => it.decision.fileName,
-      isExhausted: () => this.deps.isExhausted(userId),
       isPaused: this.deps.isPaused,
       concurrency: this.deps.concurrency,
       warmUp: !this.deps.batch,

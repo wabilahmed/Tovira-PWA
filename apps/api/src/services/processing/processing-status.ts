@@ -1,4 +1,4 @@
-import { messagesToRead } from '../import/reading-estimate.js';
+import { messagesToCharge } from '../import/reading-estimate.js';
 import type { NoteRecord, NoteRepository } from '../../ports/note-repository.js';
 import type { ClientRepository } from '../../ports/client-repository.js';
 import type { FactsRepository } from '../../ports/facts-repository.js';
@@ -10,7 +10,7 @@ import { extractionState } from '../notes/extraction-state.js';
  * [P65-1 · owner] What Tovira is doing with each thing the rep sent, from the server (never the page that sent it), so
  * it is still right after the rep leaves or closes the app:
  *   working  : queued, transcribing or reading, with the real stage only (no fake progress)
- *   held     : saved, but billing holds it (allowance used up, trial ended, payment failed)
+ *   held     : saved, but it waits (no messages left, trial ended, payment failed)
  *   done     : what was found, counted from what was SAVED for that note
  *   failed   : the reason in plain words, and whether Try again can run it again
  * Items finished in the last day are kept, so the client page can show the summary when the rep comes back.
@@ -18,8 +18,10 @@ import { extractionState } from '../notes/extraction-state.js';
 export type CaptureKind = 'chat' | 'voice' | 'typed';
 export type ProcessingStage = 'waiting' | 'transcribing' | 'reading';
 export type FailureReason = 'ours' | 'recording_missing';
-/** [P84-9] 'messages': a chat with more messages to read than the rep has left waits for a pack or the reset. */
-export type HoldReason = 'allowance' | 'subscribe' | 'payment' | 'messages';
+/** [P84-9] 'messages': a chat with more messages to read than the rep has left waits for a pack or the reset.
+ *  [P99 · owner, Prompt 92] So does a voice note or a typed note (1 message each) when none are left. There is no
+ *  'allowance' hold: nothing waits for cost. */
+export type HoldReason = 'subscribe' | 'payment' | 'messages';
 import { careCount } from '../clients/cares-about.js';
 import { clientsById } from '../notes/list-for-clients.js';
 export interface FoundCounts { /** [P69] things the client cares about (details, asks, worries) */ caresAbout: number; promises: number; overduePromises: number; dates: number; requirements: number; people: number; needsAnswer: number }
@@ -129,11 +131,12 @@ export async function foundFor(deps: ProcessingStatusDeps, userId: string, n: No
 export class ProcessingStatusService {
   constructor(private readonly deps: ProcessingStatusDeps) {}
 
-  /** [P84-9] A queued chat not yet counted, with more messages to read than are left: it waits for messages. */
+  /** [P84-9] A queued chat not yet counted, with more messages to read than are left: it waits for messages.
+   *  [P99 · owner] The same for a queued voice note or typed note (1 message) when none are left. */
   private async messagesHold(userId: string, n: NoteRecord, cached: () => number | null, cache: (v: number) => void): Promise<HoldReason | null> {
     const m = this.deps.messages;
-    if (!m || kindOf(n) !== 'chat' || n.status !== 'pending_extraction') return null;
-    const toRead = messagesToRead(n.messages ?? []);
+    if (!m || kindOf(n) === null || (n.status !== 'pending_extraction' && n.status !== 'pending_transcription')) return null;
+    const toRead = messagesToCharge(n);
     if (toRead <= 0) return null;
     let left = cached();
     if (left === null) { left = await m.left(userId); cache(left); }

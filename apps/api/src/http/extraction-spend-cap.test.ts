@@ -1,8 +1,9 @@
 /**
- * [USAGE-ALLOWANCE · D4] At 100% of the monthly allowance, extraction must QUEUE, never fail. The sweep
- * skips exhausted reps (leaving the note UNTOUCHED — no attempt bump, never needs_review), so an
- * exhausted rep's extraction simply waits for a reset/top-up. Capture + export still work. (Replaces the
- * retired AED-45 spend-cap defer test.)
+ * [P99 · owner, Prompt 92, 8 Dec] Pin moved. This file used to prove that a rep at 100% of the monthly AI allowance
+ * had their extraction held back (the per-rep cost stop). The owner removed that stop: "A rep who has paid messages
+ * left must never be blocked for cost reasons." So it now proves the opposite for cost, and keeps the original promise
+ * for the one limit that remains, messages: a capture that must wait QUEUES, untouched (no attempt counted, never
+ * needs_review), and capture, export and delete still work.
  */
 import { describe, it, expect, beforeAll, afterAll } from 'vitest';
 import type { AddressInfo } from 'node:net';
@@ -29,35 +30,39 @@ async function signup(email: string): Promise<{ token: string; userId: string }>
   return { token: b.token, userId: b.user.id };
 }
 
-describe('[USAGE-ALLOWANCE · D4] at-allowance extraction queues (sweep skip), never fails', () => {
-  it('an exhausted rep\'s extraction stays queued and UNTOUCHED; capture + export still work', async () => {
+describe('[P99-A] a rep past the old cost line is read as usual; only messages make a capture wait', () => {
+  it('a rep whose AI cost reached the old line still has their note read (no cost stop)', async () => {
     const { token, userId } = await signup('spend-capped@example.com');
-    // Drive the rep to 100% of the monthly allowance.
-    await deps.exhaustAllowance(userId);
-    expect(await deps.allowanceExhausted!(userId)).toBe(true);
-
+    await deps.exhaustAllowance(userId); // the old AED line, reached
     const clientId = ((await (await fetch(`${base}/clients`, { method: 'POST', headers: H(token), body: JSON.stringify({ name: 'Acme' }) })).json()) as { id: string }).id;
-    // Capture still works at the cap (never lose a capture) — the note queues.
+    const noteId = ((await (await fetch(`${base}/clients/${clientId}/notes/paste`, { method: 'POST', headers: H(token), body: JSON.stringify({ text: 'Kai promised the deposit by Friday.' }) })).json()) as { id: string }).id;
+    await deps.runSweep();
+    expect((await deps.notes.findByIdForUser(userId, noteId))!.status).toBe('extracted'); // read, not held back
+  });
+
+  it('NEGATIVE: with no messages left the note stays queued and UNTOUCHED; capture + export + delete still work', async () => {
+    const { token, userId } = await signup('no-messages@example.com');
+    await deps.useAllMessages(userId);
+    const clientId = ((await (await fetch(`${base}/clients`, { method: 'POST', headers: H(token), body: JSON.stringify({ name: 'Acme' }) })).json()) as { id: string }).id;
+    // Capture still works (never lose a capture): the note queues.
     const noteId = ((await (await fetch(`${base}/clients/${clientId}/notes/paste`, { method: 'POST', headers: H(token), body: JSON.stringify({ text: 'Kai promised the deposit by Friday.' }) })).json()) as { id: string }).id;
 
     await deps.runSweep();
+    await deps.runSweep(6);
 
-    // The sweep SKIPS the exhausted rep: the note is left exactly as captured — queued, not failed, and
-    // its retry budget untouched (attempt count 0).
+    // Left exactly as captured: queued, not failed, and its retry budget untouched (attempt count 0).
     const note = (await deps.notes.findByIdForUser(userId, noteId))!;
     expect(note.status).toBe('pending_extraction');
-    expect(note.sweepAttempts).toBe(0); // UNTOUCHED — no attempt bump
+    expect(note.sweepAttempts).toBe(0);
     const promises = (await (await fetch(`${base}/promises`, { headers: H(token) })).json()) as { promises: unknown[] };
-    expect(promises.promises).toHaveLength(0); // nothing extracted, nothing spent
+    expect(promises.promises).toHaveLength(0); // nothing read
 
-    // Export + delete still work at the cap.
     expect((await fetch(`${base}/account/export`, { headers: H(token) })).status).toBe(200);
     expect((await fetch(`${base}/account`, { method: 'DELETE', headers: H(token) })).status).toBe(200);
   });
 
-  it('a rep WITH allowance extracts normally (the skip is specific to being exhausted)', async () => {
+  it('a rep with messages left extracts normally', async () => {
     const { token, userId } = await signup('spend-ok@example.com');
-    expect(await deps.allowanceExhausted!(userId)).toBe(false); // fresh rep, full allowance
     const clientId = ((await (await fetch(`${base}/clients`, { method: 'POST', headers: H(token), body: JSON.stringify({ name: 'Beta' }) })).json()) as { id: string }).id;
     const noteId = ((await (await fetch(`${base}/clients/${clientId}/notes/paste`, { method: 'POST', headers: H(token), body: JSON.stringify({ text: 'a note to analyse' }) })).json()) as { id: string }).id;
     await deps.runSweep();

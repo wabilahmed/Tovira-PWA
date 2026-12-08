@@ -22,7 +22,9 @@ import { AudioRetentionService, AUDIO_RETENTION_DAYS } from './services/media/au
 import { BulkImportService } from './services/import/bulk-import-service.js';
 import { BulkBatchNotifier } from './services/import/bulk-batch-notifier.js';
 import { withClaimHeartbeat } from './services/import/claim-heartbeat.js';
-import { messagesToRead } from './services/import/reading-estimate.js';
+import { createCostAlerts } from './services/spend/cost-alerts.js';
+import { DailyLimitService } from './services/limits/daily-limits.js';
+import { messagesToCharge, messagesToRead } from './services/import/reading-estimate.js';
 import { createPackCreditor } from './services/billing/credit-pack.js';
 import { planPriceLogLine } from './services/billing/plan-price-log.js';
 import { KeptSuggestionService } from './services/promises/kept-suggestion-service.js';
@@ -75,6 +77,7 @@ import {
   createSpendLedgerRepository,
   createAiAllowanceRepository,
   createAiPauseRepository,
+  createDailyLimitRepository,
   createEmailSender,
   createEmailLogRepository,
   createOpsAlertRepository,
@@ -141,7 +144,7 @@ import { surfacingRepos, restrictingRequirements, restrictingFacts } from './ser
 import { ImportCostMetrics } from './services/metrics/import-cost-metrics.js';
 import { ExtractionHealthRegistry } from './services/metrics/extraction-health.js';
 import { ExtractionCanaryService } from './services/extraction/extraction-canary.js';
-import { SpendService } from './services/spend/spend-service.js';
+import { COST_ALERT_AED_PER_1000_MESSAGES, SpendService } from './services/spend/spend-service.js';
 import { periodKeyFrom } from './services/spend/period.js';
 import { setSpendSink, setModelCallEventSink } from './adapters/model/metered.js';
 import { AiGate, setAiGate, PauseFlagCache } from './services/spend/ai-gate.js';
@@ -292,25 +295,16 @@ async function main(): Promise<void> {
   }
   const adminAuth = new AdminAuthService({ store: adminStore, hasher: new ScryptHasher(), adminEmails: config.adminEmails, totpKey: config.adminTotpKey, appBaseUrl: config.appBaseUrl, email: createEmailSender(config) });
   const spendPeriodFor = (uid: string, now: number) => billing.entitlement(uid, now).then((e) => periodKeyFrom({ status: e.status, trialEndsAt: e.trialEndsAt, renewsAt: e.renewsAt, periodStart: e.periodStart }, now).key);
-  // CAP-WARN: at 80% of the cap, alert OPS (not the rep — a rep on a generous cap is doing nothing
-  // wrong). Idempotent per rep per period via the dedupe key.
-  const onSpendWarn = async (e: { userId: string; periodKey: string; spentAed: number; capAed: number; dominantClass: string | null }): Promise<void> => {
-    await opsAlerts.createIfAbsent({
-      kind: 'spend_warn',
-      userId: e.userId,
-      dedupeKey: `spendcap80:${e.userId}:${e.periodKey}`,
-      detail: { spentAed: Math.round(e.spentAed * 100) / 100, capAed: e.capAed, dominantClass: e.dominantClass, warnFraction: config.spendWarnFraction },
-    });
-  };
-  const spend = new SpendService(spendLedger, spendPeriodFor, { capAed: config.spendCapAed, trialCapAed: config.trialSpendCapAed, warnFraction: config.spendWarnFraction }, () => Date.now(), (u, pk) => spendOverrides.effectiveCap(u, pk), onSpendWarn,
-    // [P83] the failsafe matches the gate: AED 60 plus the AED headroom this window's packs added (allowanceStatus is
-    // built below; this runs only at call time)
-    async (u) => (await allowanceStatus.status(u)).topupAed,
-    // [P96 · owner, Prompt 91] and scales with the plan the rep chose: AED 6 per 1,000 messages a month, times twelve
-    // for a yearly period (the ledger's period is the whole year)
+  // [P99 · owner, Prompt 92, 8 Dec] There is no per-rep cost stop. The owner (never the rep) is emailed when a rep's
+  // AI cost passes AED 9 per 1,000 messages they are entitled to, and when a single job costs more than AED 30. Both
+  // name the account and the figure, and block nothing.
+  const costAlerts = createCostAlerts({ opsAlerts, send: adminAlertSender(createEmailSender(config), config.adminEmails), emailFor });
+  const spend = new SpendService(spendLedger, spendPeriodFor, { alertAedPerThousand: COST_ALERT_AED_PER_1000_MESSAGES }, () => Date.now(), (u, pk) => spendOverrides.effectiveCap(u, pk), (e) => costAlerts.repOverLine(e),
+    // the messages the rep is entitled to in the ledger's period: plan messages (times twelve for a yearly period,
+    // whose ledger period is the whole year) plus pack messages (allowanceStatus is built below; this runs at call time)
     async (u) => {
-      const e = await billing.entitlement(u, Date.now());
-      return e.planMessages != null ? planGateAed(e.planMessages, config.monthlyAiAllowanceAed, config.monthlyMessages) * (e.planInterval === 'year' ? 12 : 1) : null;
+      const [e, s] = await Promise.all([billing.entitlement(u, Date.now()), allowanceStatus.status(u)]);
+      return s.messagesAllowance * (!s.trial && e.planInterval === 'year' ? 12 : 1) + (s.messagesTotal - s.messagesAllowance);
     });
   setSpendSink(spend); // every metered model call now records its AED against the rep's period
   // [SPEND-INSTRUMENT] Per-call event log alongside the ledger: class/model/tokens/cache/cost per call
@@ -364,12 +358,20 @@ async function main(): Promise<void> {
   // discover it.
   const allowanceStatus = new AllowanceStatusService({ allowance: aiAllowance, allowanceAed: config.monthlyAiAllowanceAed, messagesAllowance: config.monthlyMessages, trialAllowanceAed: config.trialAiAllowanceAed, trialMessagesAllowance: config.trialMessages, planFor, billingWindowFor: aiBillingWindowFor }); // [P84-5] a trial: 5,000 messages, AED 30
   // [P83 · owner] A chat's messages (stripped) are counted once, against the month and then the packs, before it is read.
-  // Not enough left → it waits, unread. Notes and voice notes have no messages, so they never count.
-  const chargeChatMessages = async (u: string, id: string): Promise<boolean> =>
-    allowanceStatus.chargeMessages(u, id, messagesToRead((await notes.findByIdForUser(u, id))?.messages ?? []));
+  // Not enough left → it waits, unread. [P99 · owner, Prompt 92, 8 Dec] Every voice note and every typed note counts
+  // as 1 message, the same way (this replaces "notes never count"). A note that is gone counts nothing.
+  const chargeChatMessages = async (u: string, id: string): Promise<boolean> => {
+    const n = await notes.findByIdForUser(u, id);
+    return n ? allowanceStatus.chargeMessages(u, id, messagesToCharge(n)) : true;
+  };
+  // [P99 · owner, Prompt 92] A capture not yet counted, with fewer messages left than it needs, waits untouched.
+  const waitsForMessages = async (u: string, id: string): Promise<boolean> => {
+    const n = await notes.findByIdForUser(u, id);
+    if (!n || (await allowanceStatus.isCharged(u, id))) return false;
+    return messagesToCharge(n) > (await allowanceStatus.status(u)).messagesLeft;
+  };
   // [P84-6 · owner] Reading a chat failed for good: give back what was counted for it.
   const refundChatMessages = async (u: string, id: string): Promise<void> => { await allowanceStatus.refundMessages(u, id); };
-  const aiExhausted = (uid: string) => allowanceStatus.isExhausted(uid);
   // [USAGE-ALLOWANCE · D12] Credit a confirmed top-up to the rep's current window (idempotent via the
   // webhook_events dedupe). Set here because the allowance repo is built after billing.
   // [P83] a pack's messages (and its AED gate headroom) are added only here, after Stripe confirms the payment.
@@ -406,7 +408,8 @@ async function main(): Promise<void> {
   // NUDGE-UNCONFIRMED: extraction persists proposed meetings (confirmed:false) so they can be
   // surfaced and confirmed; the timezone resolves a proposed wall-clock to an absolute instant.
   // COST-IMPORT-METRIC: a rolling per-rep import cost, recorded at extraction time for imports.
-  const importCost = new ImportCostMetrics();
+  // [P99 · owner, Prompt 92] each finished chat read is one job: over AED 30, the owner is told
+  const importCost = new ImportCostMetrics(undefined, undefined, (r) => { void costAlerts.job({ userId: r.userId, costAed: r.costAed, calls: r.calls }).catch(() => undefined); });
   const extractionHealth = new ExtractionHealthRegistry(); // [EXTRACT-STOPREASON] starved-output counter
   // [EXTRACTION-METRICS] extraction-log volume on /health, via the SUPERUSER pool (cross-tenant, RLS
   // would hide it). Cached by the service so the ALB health check never triggers a DB scan. Warmed at startup.
@@ -423,7 +426,7 @@ async function main(): Promise<void> {
   const keptSuggestions = new KeptSuggestionService({ suggestions: createKeptSuggestionRepository(config, appPool), facts: restrictingFacts(facts, restriction, notes, clients), clients, restriction, notes });
   // [P50-2] "Is 'Khalid' the same person as Khalid Al Mansoori?": asked after extraction, answered in Needs your answer
   const samePerson = new SamePersonService({ links: createPersonLinkRepository(config, appPool), clients, notes, aliases: contactAliases, restriction });
-  const extraction = createExtractionService(config, clients, notes, facts, extractionLogs, repGlossary, modelRouter, extractionLimiter, meetings, (userId) => auth.timezoneFor(userId), requirements, matching, importCost, aiExhausted, extractionAliasesFor(contactAliases), extractionHealth, verifiedGate, clientPointers, restriction, keptSuggestions, samePerson);
+  const extraction = createExtractionService(config, clients, notes, facts, extractionLogs, repGlossary, modelRouter, extractionLimiter, meetings, (userId) => auth.timezoneFor(userId), requirements, matching, importCost, undefined, extractionAliasesFor(contactAliases), extractionHealth, verifiedGate, clientPointers, restriction, keptSuggestions, samePerson);
   // [EXTRACT-CANARY] one real extraction call/day over the SAME Sonnet path, asserting a text block
   // comes back — the pennies/hours tripwire for the decay class that reached a blind test.
   const extractionCanary = new ExtractionCanaryService(createModelClient(config));
@@ -486,7 +489,7 @@ async function main(): Promise<void> {
   // waiting on a batch refreshes its claim every 2 minutes so the sweep never reads it a second time.
   const bulkRouter = config.bulkImportBatch ? createExtractionModelRouter(config, (uid, now) => billing.entitlement(uid, now).then((e) => e.status), { batch: true }) : undefined;
   const bulkExtraction = bulkRouter
-    ? createExtractionService(config, clients, notes, facts, extractionLogs, repGlossary, bulkRouter, extractionLimiter, meetings, (userId) => auth.timezoneFor(userId), requirements, matching, importCost, aiExhausted, extractionAliasesFor(contactAliases), extractionHealth, verifiedGate, clientPointers, restriction, keptSuggestions, samePerson)
+    ? createExtractionService(config, clients, notes, facts, extractionLogs, repGlossary, bulkRouter, extractionLimiter, meetings, (userId) => auth.timezoneFor(userId), requirements, matching, importCost, undefined, extractionAliasesFor(contactAliases), extractionHealth, verifiedGate, clientPointers, restriction, keptSuggestions, samePerson)
     : extraction;
   const claimAndExtract = createClaimAndExtract({
     claim: (u, id, now) => notes.claimForExtraction(u, id, now),
@@ -530,13 +533,14 @@ async function main(): Promise<void> {
     setAttempts: (u, id, n) => notes.update(u, id, { sweepAttempts: n }),
     markNeedsReview: (u, id) => notes.update(u, id, { status: 'needs_review' }),
     refundMessages: refundChatMessages, // [P84-6]
-    // [USAGE-ALLOWANCE · D4 / BILLING-DUNNING · D3 / P14-1] A queued note waits unless the rep may spend
-    // on a model call right now: NOT exhausted (allowance) AND canRunAi (ENTITLED and not AI-paused). The
-    // entitlement gate is the P14-1 fix — a never-subscribed / lapsed-trial account has no subscription
-    // row, so its billingState defaults to 'active'; a billingState-only gate let the sweep extract for
-    // free forever. The queue is left untouched (no attempt bump, no needs_review) and resumes intact the
-    // moment the rep subscribes or pays (same mechanism as the exhausted allowance / failed payment).
-    canSpend: async (u) => !(await aiExhausted(u)) && canRunAi(await billing.entitlement(u, Date.now())),
+    // [BILLING-DUNNING · D3 / P14-1] A queued note waits unless the rep may run AI right now: canRunAi (ENTITLED and
+    // not AI-paused for a failed payment). The entitlement gate is the P14-1 fix: a never-subscribed / lapsed-trial
+    // account has no subscription row, so its billingState defaults to 'active'; a billingState-only gate let the
+    // sweep extract for free forever. The queue is left untouched (no attempt bump, no needs_review) and resumes
+    // intact the moment the rep subscribes or pays.
+    // [P99 · owner, Prompt 92, 8 Dec] No cost check: a rep is limited only by their messages.
+    canSpend: async (u) => canRunAi(await billing.entitlement(u, Date.now())),
+    waitsForMessages,
     isVerified: (u) => verifiedGate.isVerified(u), // TRIAL-FARM: an unverified rep's queue waits too
     allow: (u) => extractionLimiter.allow(u), // ASYNC-EXTRACT: a rep at the extraction ceiling waits (no needs_review)
     onSettled: (u, id) => importCompletion.onNoteSettled(u, id), // IMPORT-DONE
@@ -711,7 +715,6 @@ async function main(): Promise<void> {
     notes,
     extract: (u, id, today) => (bulkRouter ? bulkClaimAndExtract(u, id, today) : claimAndExtract(u, id, today)),
     batch: !!bulkRouter, // [P81-2]
-    isExhausted: aiExhausted,
     isPaused: () => pauseFlag.paused(),
     concurrency: bulkConcurrency(config.sweepConcurrency),
     longChatLimit: longChatLimit(config.windowing.enabled), // [P67-1]
@@ -775,6 +778,7 @@ async function main(): Promise<void> {
     transcription,
     extraction,
     followUp,
+    dailyLimits: new DailyLimitService({ repo: createDailyLimitRepository(config, appPool), timezoneFor: (u) => auth.timezoneFor(u) }), // [P99]
     facts,
     restriction, // [TASK 2] erasure-window restriction for the book + pointer surfaces
     samePerson, // [P50-2] the "same person?" cards
@@ -784,12 +788,11 @@ async function main(): Promise<void> {
     importAck,
     longChatLimit: longChatLimit(config.windowing.enabled), // [P67-1]
     whatsapp, // [P72-1]
-    allowanceExhausted: aiExhausted,
     // [P65-1] the rep's processing status; [P65-5] whether their app is open
     processing: {
       status: new ProcessingStatusService({
         notes, clients, facts, requirements, meetings,
-        holdReason: (u) => extractionBlockReason({ billing, allowanceExhausted: aiExhausted } as never, u),
+        holdReason: (u) => extractionBlockReason({ billing }, u),
         today: async (u, nowMs) => zonedTodayIso(await auth.timezoneFor(u), new Date(nowMs)),
         // [P84-9] a chat with more to read than is left waits for messages
         messages: { left: async (u) => (await allowanceStatus.status(u)).messagesLeft, isCharged: (u, id) => allowanceStatus.isCharged(u, id) },
@@ -860,7 +863,7 @@ async function main(): Promise<void> {
     leadInvites: new LeadInviteService({ store: hotLeads, users: new PgUserRepository(appPool), email: createEmailSender(config), appBaseUrl: config.appBaseUrl, trialEndedFor: (e) => billing.inboxTrialEndedAt(e, Date.now()) }), // [P62-1]
     opsRoute: { tourFunnel, opsToken: config.opsToken, overrides: spendOverrides, spend, allUserIds: () => auth.allUserIds(), erasure, erasureRequests, modelCallEvents, accessApproval, aiPause,
       // [P44-2] the ops cost report; emails per id via auth (users-table access stays in the user repository)
-      costReport: new CostReportService(costReportStore, async (id) => (await auth.getPublicUser(id))?.email ?? null, (u, p) => spend.capForPeriod(u, p)) },
+      costReport: new CostReportService(costReportStore, async (id) => (await auth.getPublicUser(id))?.email ?? null, (u, p) => spend.alertLineForPeriod(u, p)) },
     cookieSecure: config.nodeEnv === 'production',
     // Brute-force guard: 8 failed logins per IP+email per 15 minutes, then 429.
     loginLimiter: new FixedWindowRateLimiter(8, 15 * 60 * 1000),

@@ -1,4 +1,4 @@
-import type { ImportedMessage } from '../../ports/note-repository.js';
+import type { ImportedMessage, NoteRecord } from '../../ports/note-repository.js';
 import { filterChatter } from './chatter-filter.js';
 import { planWindows } from '../extraction/windowed.js';
 
@@ -20,6 +20,13 @@ const WINDOW = { threshold: 150, size: 120, overlap: 20 };
 /** The messages Tovira will read: not held by the screen, and not chatter. */
 export function messagesToRead(messages: ImportedMessage[]): number {
   return filterChatter(messages.filter((m) => !m.excluded)).kept.length;
+}
+
+/** [P99 · owner, Prompt 92, 8 Dec] What a capture counts for: a chat, the messages Tovira reads from it; every voice
+ *  note and every typed note, exactly 1 (this replaces the earlier rule that notes were free). */
+export const NOTE_MESSAGES = 1;
+export function messagesToCharge(n: Pick<NoteRecord, 'source' | 'messages'>): number {
+  return n.source === 'whatsapp_export' ? messagesToRead(n.messages ?? []) : NOTE_MESSAGES;
 }
 
 export interface ReadingEstimate { messages: number; pieces: number; minutes: number }

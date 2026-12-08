@@ -16,6 +16,18 @@ const makeApi = (draft: string | null): FollowUpApi => ({ draftFollowUp: vi.fn()
 afterEach(() => vi.unstubAllGlobals());
 
 describe('<FollowUpDraft>', () => {
+  // [P99 · owner, Prompt 92, 8 Dec] 50 follow-up drafts a day: at the limit the rep is told kindly, with no draft, no
+  // error styling, no lock, and no word about cost.
+  it('at the daily limit it shows the kind line and that it resets tomorrow, not an error', async () => {
+    const user = userEvent.setup();
+    const line = "You've drafted 50 follow-ups today, the most for one day. It resets tomorrow.";
+    render(<FollowUpDraft noteId="n1" api={{ draftFollowUp: vi.fn().mockResolvedValue({ dailyLimit: line }) }} />);
+    await user.click(screen.getByRole('button', { name: /draft follow-up/i }));
+    expect(await screen.findByTestId('draft-daily-limit')).toHaveTextContent(line);
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByLabelText('Follow-up draft')).toBeNull();
+    expect(document.body.textContent).not.toMatch(/AED|\$|cost|allowance|trial has ended/i);
+  });
   // [LOCKED-EMBEDDED] a 402 (trial lapsed) shows the shared Locked state, not an
   // error, and its plan buttons start checkout. Entitled reps are unaffected (above).
   it('renders <Locked> on a 402 and its plan buttons start checkout', async () => {

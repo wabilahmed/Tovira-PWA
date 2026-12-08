@@ -12,8 +12,8 @@ import type { ProcessingItem } from './processingClient.js';
 const base: ProcessingItem = { noteId: 'n1', clientId: 'c1', clientName: 'Anjali Mehra', kind: 'chat', state: 'working', startedAt: 0, settledAt: null };
 const item = (o: Partial<ProcessingItem>): ProcessingItem => ({ ...base, ...o });
 beforeEach(() => { try { localStorage.clear(); } catch { /* ignore */ } });
-function show(items: ProcessingItem[]) {
-  const props = { items, onOpenSection: vi.fn(), onRetry: vi.fn(async () => true), onTopUp: vi.fn() };
+function show(items: ProcessingItem[], extra: { packs?: Array<{ id: string; label: string }> } = {}) {
+  const props = { items, onOpenSection: vi.fn(), onRetry: vi.fn(async () => true), onTopUp: vi.fn(), ...extra };
   render(<ProcessingCard {...props} />);
   return props;
 }
@@ -85,15 +85,22 @@ describe('[P65-3] when it fails', () => {
     const c = screen.getByTestId('processing-t1');
     expect(c).toHaveTextContent('Something went wrong on our side.');
   });
-  // [P83 · owner] pins moved to messages
-  it('no messages left: the reason, that it is saved, and the Add messages link', async () => {
-    const p = show([item({ state: 'held', hold: 'allowance' })]);
+  // [P83 · owner] pins moved to messages. [P99 · owner, Prompt 92, 8 Dec] pin moved again: the 'allowance' hold (the
+  // per-rep AI cost stop) is gone. No messages left is the 'messages' hold, for a chat, a voice note or a typed note
+  // (each note counts as 1 message): what it is waiting for, that it is saved, and the way to add more.
+  it('no messages left: a typed note waits for messages, is saved, and offers the packs', async () => {
+    const p = show([item({ kind: 'typed', state: 'held', hold: 'messages' })], { packs: [{ id: 'topup_50', label: '+1,500 messages' }] });
     const c = screen.getByTestId('processing-n1');
-    expect(c).toHaveTextContent("Tovira couldn't analyse this chat.");
-    expect(c).toHaveTextContent('Importing is paused: no messages left this month.');
+    expect(c).toHaveTextContent('Waiting for messages: add messages to read this note');
     expect(c).toHaveTextContent('It’s saved. Tovira reads it as soon as you add messages or the month resets.');
-    await userEvent.setup().click(within(c).getByRole('button', { name: 'Add messages' }));
+    expect(c.textContent).not.toMatch(/paused|allowance|AED|\$/i);
+    await userEvent.setup().click(within(c).getByRole('button', { name: '+1,500 messages' }));
     expect(p.onTopUp).toHaveBeenCalled();
+  });
+  it('no messages left: a voice note says "this voice note", a chat "this chat"', () => {
+    show([item({ noteId: 'v', kind: 'voice', state: 'held', hold: 'messages' }), item({ noteId: 'c', kind: 'chat', state: 'held', hold: 'messages' })]);
+    expect(screen.getByTestId('processing-v')).toHaveTextContent('Waiting for messages: add messages to read this voice note');
+    expect(screen.getByTestId('processing-c')).toHaveTextContent('Waiting for messages: add messages to read this chat');
   });
   it('NEGATIVE: a recording that never arrived offers no Try again (there is nothing to read)', () => {
     show([item({ kind: 'voice', state: 'failed', failure: { reason: 'recording_missing', canRetry: false } })]);
@@ -103,7 +110,7 @@ describe('[P65-3] when it fails', () => {
     expect(within(c).queryByRole('button', { name: 'Try again' })).toBeNull();
   });
   it('NEGATIVE: a held or working card cannot be dismissed (it is not finished)', () => {
-    show([item({ state: 'held', hold: 'allowance' }), item({ noteId: 'n2' })]);
+    show([item({ state: 'held', hold: 'messages' }), item({ noteId: 'n2' })]);
     expect(screen.queryByRole('button', { name: 'Dismiss' })).toBeNull();
   });
 });

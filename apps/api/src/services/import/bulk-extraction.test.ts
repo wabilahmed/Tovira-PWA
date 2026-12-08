@@ -20,7 +20,6 @@ function orch(over: {
     items: over.items ?? items(3),
     keyOf: (i) => i.key,
     start,
-    isExhausted: over.isExhausted ?? (async () => false),
     isPaused: over.isPaused,
     concurrency: over.concurrency ?? 4,
     onProgress: over.onProgress,
@@ -77,37 +76,18 @@ describe('[BULK-IMPORT] per-chat extraction orchestrator (RULING 2)', () => {
     expect(Object.fromEntries(jobs.map((j) => [j.key, j.state]))).toEqual({ k0: 'done', k1: 'failed', k2: 'done' });
   });
 
-  it('UNSTARTED chats fail with the usage limit and are NEVER started (content discarded)', async () => {
+  // [P99 · owner, Prompt 92, 8 Dec] pins moved: unstarted chats used to fail with 'failed_usage_limit' once the
+  // rep's AI allowance was used up, and the orchestrator took an `isExhausted` start-gate. The per-rep cost stop is
+  // removed: the orchestrator has no cost gate at all, so every chat is started. (Messages are counted per chat by
+  // the extract step itself: a chat without enough messages comes back 'waiting_messages', tested above.)
+  it('NEGATIVE: there is no cost start-gate: every chat is started and none ends on a usage limit', async () => {
     const start = vi.fn(async (i: Item) => ok(i.key));
-    const { o } = orch({ start, isExhausted: async () => true, items: items(3) });
+    const { o } = orch({ start, items: items(6), concurrency: 3 });
     const jobs = await o.run();
-    expect(jobs.every((j) => j.state === 'failed_usage_limit')).toBe(true);
-    expect(jobs.every((j) => j.noteId === undefined)).toBe(true); // no note created
-    expect(start).not.toHaveBeenCalled(); // never persisted / extracted
-  });
-
-  it('IN-FLIGHT chats always finish; only not-yet-started chats fail at the limit', async () => {
-    let startedCount = 0;
-    let release = (): void => {};
-    const gate = new Promise<void>((r) => { release = r; });
-    const started: string[] = [];
-    const start = vi.fn(async (i: Item) => {
-      startedCount += 1;
-      started.push(i.key);
-      const n = startedCount;
-      if (n >= 2 && n <= 4) await gate; // hold the 3 fan-out chats open together, in flight
-      return ok(i.key);
-    });
-    // Exhausted once the warm-up chat + 3 fan-out chats have started.
-    const { o } = orch({ start, isExhausted: async () => startedCount >= 4, items: items(6), concurrency: 3 });
-    const p = o.run();
-    await tick(6); // let warm-up finish and the 3 fan-out chats enter and block
-    release();
-    const jobs = await p;
-    const by = Object.fromEntries(jobs.map((j) => [j.key, j.state]));
-    // k0 (warm-up) + k1,k2,k3 (in flight) all complete; k4,k5 never started → usage-limit terminal.
-    expect(by).toEqual({ k0: 'done', k1: 'done', k2: 'done', k3: 'done', k4: 'failed_usage_limit', k5: 'failed_usage_limit' });
-    expect(started.sort()).toEqual(['k0', 'k1', 'k2', 'k3']); // k4/k5 were never started (discarded)
+    expect(jobs.every((j) => j.state === 'done')).toBe(true);
+    expect(jobs.some((j) => j.state === 'failed_usage_limit')).toBe(false);
+    expect(start).toHaveBeenCalledTimes(6);
+    expect('isExhausted' in (o as unknown as { deps: object }).deps).toBe(false);
   });
 
   it('the kill switch stops new chats from starting', async () => {

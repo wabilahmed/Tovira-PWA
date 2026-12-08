@@ -6,6 +6,7 @@ import type { ActivationService } from '../services/analytics/activation-service
 import type { MeetingRepository } from '../ports/meeting-repository.js';
 import type { LedgerService } from '../services/ledger/ledger-service.js';
 import { extractToken, sendJson } from './helpers.js';
+import { DAILY_LIMIT_MESSAGE, type DailyLimitService } from '../services/limits/daily-limits.js';
 
 export interface BriefRouteDeps {
   auth: AuthService;
@@ -14,6 +15,8 @@ export interface BriefRouteDeps {
   activation: ActivationService;
   meetings?: MeetingRepository;
   ledger?: LedgerService;
+  /** [P99 · owner, Prompt 92] 200 brief opens a day per rep (a guard against misuse, not a sales limit). */
+  dailyLimits?: DailyLimitService;
 }
 
 const BRIEF_RE = /^\/clients\/([^/]+)\/brief$/;
@@ -37,6 +40,11 @@ export async function handleBriefRoute(
   const entitlement = await deps.billing.entitlement(identity.userId, Date.now());
   if (!entitlement.entitled) {
     sendJson(res, 402, { error: 'payment_required', status: entitlement.status });
+    return true;
+  }
+  // [P99 · owner, Prompt 92] The 201st open in the rep's day is refused kindly: it resets tomorrow. No word about cost.
+  if (deps.dailyLimits && !(await deps.dailyLimits.take(identity.userId, 'brief_open'))) {
+    sendJson(res, 429, { error: 'daily_limit', message: DAILY_LIMIT_MESSAGE.brief_open });
     return true;
   }
   const brief = await deps.brief.buildBrief(identity.userId, decodeURIComponent(match[1]!));

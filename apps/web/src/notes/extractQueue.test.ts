@@ -1,7 +1,7 @@
 import { describe, it, expect } from 'vitest';
 import { notesToExtract } from './extractQueue.js';
 
-const n = (id: string, over: Partial<{ status: string; blockedReason: 'subscribe' | 'payment' | 'allowance' | null }> = {}) =>
+const n = (id: string, over: Partial<{ status: string; blockedReason: 'subscribe' | 'payment' | null }> = {}) =>
   ({ id, status: 'pending_extraction', blockedReason: null, ...over });
 
 describe('[P16-3c] notesToExtract', () => {

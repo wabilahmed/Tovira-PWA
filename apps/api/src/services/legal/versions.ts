@@ -10,7 +10,14 @@
  * one source of truth, not three.
  */
 
-/** Terms of Service version. [P71-L · owner] 2026-11-17 added the lawyer-approved section "9. AI-generated information",
+/** Terms of Service version. [P99 · owner, Prompt 92] 2026-12-08: the corrected Terms for "choose your messages".
+ *  6.1 and 6.3 the price per message in US dollars; 6.2 the trial's 5,000 messages; 6.5 "Payments are not refunded,
+ *  unless the law requires a refund." (the 7-day first-payment refund removed); 6.6, 6.7, 6.9, 6.10 rewritten and 6.11
+ *  to 6.13 added (plan and pack messages, raising, lowering, switching; every voice note and typed note counts as one
+ *  message); 7.1 (daily limits; "briefs" no longer in the always-works list); 11.4 the floor is USD 19; 13.4 one
+ *  sentence added. 13.3, 11.1, 14.3 and 15.8 unchanged. Prior published version: legal-archive/2026-11-17/. A bump
+ *  asks no one to re-accept: the version is only recorded when someone accepts.
+ *  [P71-L · owner] 2026-11-17 added the lawyer-approved section "9. AI-generated information",
  *  word for word, straight after section 8; the old sections 9 to 15 became 10 to 16, with the cross-references inside
  *  the Terms that point at them. Nothing else changed (prior published version: legal-archive/2026-10-21/). A bump asks
  *  no one to re-accept: the version is only recorded when someone accepts.
@@ -19,7 +26,7 @@
  *  removed the unnumbered top-up paragraph under 6.9 that contradicted 6.10 on refunds; 2026-10-20 added 6.10).
  *  The reconcile guard proves the page and this constant agree. Prior published versions are archived under
  *  legal-archive/ (2026-10-20, 2026-10-05, 2026-10-03, 2026-10-02, 2026-09-22). PRIVACY_VERSION is unchanged. */
-export const TERMS_VERSION = '2026-11-17';
+export const TERMS_VERSION = '2026-12-08';
 
 /** Privacy Policy version. [P75 · owner] 2026-11-18 added the lawyer-approved WhatsApp line, word for word, straight
  *  after the anonymous statistics lines ("…We count anonymous game interactions to improve the page."): "When you

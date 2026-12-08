@@ -113,27 +113,15 @@ describe('RecallService (P4-8)', () => {
     expect((await svc.ask('u1', '   ')).receipts).toEqual([]);
   });
 
-  // [USAGE-ALLOWANCE · D4] At 100% of the monthly allowance, Ask is PAUSED: refuse server-side with
-  // honest, non-punitive copy — before any retrieval or model call, so a crafted request can't bypass it.
-  it('at 100% of the allowance, refuses with non-punitive copy and no model call', async () => {
-    const complete = vi.fn();
-    const spy: ModelClient = { complete };
-    const exhausted = async () => true;
-    const svc = new RecallService(embedder, notesRepo([{ note: note('n1', 'x'), similarity: 0.9 }]), spy,
-      undefined, undefined, undefined, undefined, undefined, undefined, undefined, exhausted);
-    const { answer, receipts } = await svc.ask('u1', 'anything?');
-    expect(complete).not.toHaveBeenCalled(); // never spent
-    expect(receipts).toEqual([]);
-    expect(answer).toMatch(/paused/i);
-    expect(answer).not.toMatch(/[!]/); // no exclamation — never punitive
-    expect(answer.toLowerCase()).not.toMatch(/limit exceeded|too many|abuse|blocked/);
-  });
-
-  it('with allowance remaining, recall runs normally', async () => {
-    const notExhausted = async () => false;
+  // [P99 · owner, Prompt 92, 8 Dec] pins moved: Ask used to refuse at 100% of the monthly AI allowance. The per-rep
+  // cost stop is removed, so the service has no way to be told "this rep's AI has stopped": the place in the
+  // constructor is kept (so later arguments do not move) and takes nothing.
+  it('NEGATIVE: there is no cost refusal: recall answers, and no "paused" text exists', async () => {
     const svc = new RecallService(embedder, notesRepo([{ note: note('n1', 'Ahmed said pricing is high.'), similarity: 0.9 }]),
-      model('Ahmed felt pricing was high.'), undefined, undefined, undefined, undefined, undefined, undefined, undefined, notExhausted);
-    expect((await svc.ask('u1', 'pricing?')).receipts).toHaveLength(1);
+      model('Ahmed felt pricing was high.'), undefined, undefined, undefined, undefined, undefined, undefined, undefined, undefined);
+    const { answer, receipts } = await svc.ask('u1', 'pricing?');
+    expect(receipts).toHaveLength(1);
+    expect(answer).not.toMatch(/paused|allowance/i);
   });
 });
 

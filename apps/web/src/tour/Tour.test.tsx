@@ -124,7 +124,11 @@ describe('[P37] the tour', () => {
     await waitFor(() => expect(screen.getByTestId('tour-trial')).toHaveTextContent('Your free trial ends on 3 Nov 2026 (14 days). It includes 5,000 messages.'));
     expect(screen.getByTestId('tour-usage')).toHaveTextContent('3,700 of 5,000 trial messages read · trial ends 3 Nov.');
     expect(screen.getByTestId('tour-usage')).not.toHaveTextContent('resets');
-    expect(screen.getByTestId('tour-usage')).toHaveTextContent("notes and voice notes don't");
+    // [P99 · owner, Prompt 92, 8 Dec] pin moved: it said "notes and voice notes don't" count. Every voice note and
+    // every typed note now counts as 1 message, and the tour says so plainly.
+    expect(screen.getByTestId('tour-usage')).toHaveTextContent('Each message Tovira reads from a chat counts as one. So does each note and voice note.');
+    expect(document.body.textContent).not.toMatch(/notes and voice notes don.t/);
+    expect(document.body).toHaveTextContent('When they run out, new chats and notes wait. Everything else keeps working.');
     // [P96 · owner, Prompt 91, 30 Nov] moved: the rep chooses the number (it used to expect 'Subscribe here any time for
     // 10,000 messages a month.'); still no price and no fixed number of plan messages
     expect(screen.getByTestId('tour-prices').textContent).toBe('Subscribe here any time and choose how many messages a month.');

@@ -38,8 +38,6 @@ export interface BulkExtractionDeps<I> {
   /** Persist the note and extract it — called ONLY once a chat passes the start-gate. Returns the new
    *  note id (so a started-then-failed chat still shows its stored note) and the extraction outcome. */
   start: (item: I) => Promise<{ noteId: string; outcome: ExtractOutcome }>;
-  /** Allowance start-gate: true → do not START new chats (in-flight ones still finish). */
-  isExhausted: () => Promise<boolean>;
   /** Kill switch: true → do not start new chats (in-flight calls are stopped by the gate). */
   isPaused?: () => Promise<boolean>;
   concurrency: number;
@@ -85,15 +83,10 @@ export class BulkExtractionOrchestrator<I> {
     if (jobs.length === 0) return jobs;
 
     const processOne = async (item: I, job: ChatJob): Promise<void> => {
-      // START-GATE (RULING 2): the only place the allowance / kill switch is checked. A chat that does
+      // START-GATE: the kill switch (the global pause). [P99 · owner] No cost check: there is none. A chat that does
       // not pass is never started — start() is not called, so nothing is persisted (content discarded).
       if (this.deps.isPaused && (await this.deps.isPaused())) {
         job.state = 'failed';
-        this.deps.onProgress?.(jobs);
-        return;
-      }
-      if (await this.deps.isExhausted()) {
-        job.state = 'failed_usage_limit';
         this.deps.onProgress?.(jobs);
         return;
       }

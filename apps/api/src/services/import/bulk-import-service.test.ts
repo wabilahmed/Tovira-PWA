@@ -45,7 +45,6 @@ function makeService(over: Partial<ConstructorParameters<typeof BulkImportServic
   const extract = over.extract ?? vi.fn(async (): Promise<ExtractOutcome> => ({ status: 'extracted' }));
   const svc = new BulkImportService({
     clients, notes, extract,
-    isExhausted: over.isExhausted ?? (async () => false),
     isPaused: over.isPaused,
     concurrency: over.concurrency ?? 4,
     allowanceAed: over.allowanceAed ?? 45,
@@ -125,8 +124,11 @@ describe('[BULK-IMPORT] BulkImportService', () => {
     expect(removed.sort()).toEqual(notes.all.map((n) => n.id).sort()); // and unregistered at the end
   });
 
-  it('RULING 2: when the allowance is exhausted, nothing is started — no client, no note, content discarded', async () => {
-    const { svc, clients, notes, extract } = makeService({ isExhausted: async () => true });
+  // [P99 · owner, Prompt 92, 8 Dec] pin moved: with the AI allowance used up, nothing used to be started
+  // ('failed_usage_limit', content discarded). The per-rep cost stop is removed, so the service takes no
+  // `isExhausted` and every confirmed chat is started.
+  it('NEGATIVE: no chat is refused for cost: both are stored and read', async () => {
+    const { svc, clients, notes, extract } = makeService();
     const res = await svc.importConfirmed('u', [
       { name: 'a.txt', content: androidChat('Wabil', 'Layla') },
       { name: 'b.txt', content: androidChat('Wabil', 'Omar') },
@@ -134,11 +136,11 @@ describe('[BULK-IMPORT] BulkImportService', () => {
       { fileName: 'a.txt', action: 'new', name: 'Layla' },
       { fileName: 'b.txt', action: 'new', name: 'Omar' },
     ], '2026-10-04');
-    expect(res.jobs.every((j) => j.state === 'failed_usage_limit')).toBe(true);
-    expect(res.created).toBe(0);
-    expect(clients.all).toHaveLength(0); // no client created for a discarded chat
-    expect(notes.all).toHaveLength(0); // content not stored
-    expect(extract).not.toHaveBeenCalled();
+    expect(res.jobs.some((j) => j.state === 'failed_usage_limit')).toBe(false);
+    expect(res.jobs.every((j) => j.state === 'done')).toBe(true);
+    expect(clients.all).toHaveLength(2);
+    expect(notes.all).toHaveLength(2);
+    expect(extract).toHaveBeenCalledTimes(2);
   });
 
   it('a "merge" decision files under the existing client and creates NO new client', async () => {

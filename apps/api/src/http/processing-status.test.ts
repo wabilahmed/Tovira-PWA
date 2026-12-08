@@ -96,13 +96,21 @@ describe('[P65-1] failures and holds, with the reason', () => {
     await deps.runSweep(6);
     expect((await status(url, token)).items[0]).toMatchObject({ state: 'failed', failure: { reason: 'ours', canRetry: true } });
   });
-  it('the monthly allowance used up: held (saved), reason allowance, and not counted as working', async () => {
+  // [P99 · owner, Prompt 92, 8 Dec] pin moved: there is no cost hold ('allowance') any more. The one hold of this
+  // kind is messages: a typed note counts as 1, so with none left it is held (saved) for messages.
+  it('no messages left: held (saved), reason messages, and not counted as working', async () => {
+    const { url, deps, token, clientId, userId } = await start();
+    await deps.useAllMessages(userId);
+    await paste(url, token, clientId);
+    const s = await status(url, token);
+    expect(s.items[0]).toMatchObject({ state: 'held', hold: 'messages' });
+    expect(s.working).toBe(0); // the app stops polling: nothing will change until messages are added
+  });
+  it('NEGATIVE: a rep past the old AI cost line is not held: there is no cost stop', async () => {
     const { url, deps, token, clientId, userId } = await start();
     await deps.exhaustAllowance(userId);
     await paste(url, token, clientId);
-    const s = await status(url, token);
-    expect(s.items[0]).toMatchObject({ state: 'held', hold: 'allowance' });
-    expect(s.working).toBe(0); // the app stops polling: nothing will change until a top-up
+    expect((await status(url, token)).items[0]).toMatchObject({ state: 'working' });
   });
 });
 

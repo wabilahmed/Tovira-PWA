@@ -225,3 +225,40 @@ describe('[P86] NoteSweepService — only reps with notes in flight are visited'
     expect(calls.transcribe).toEqual(['b']);
   });
 });
+
+// [P99 · owner, Prompt 92, 8 Dec] Every voice note and typed note counts as 1 message, so a capture can now wait for
+// messages for a long time. Waiting is not failing: the pass must leave it exactly as it is, however often it runs.
+// (Found while building this: before, a chat waiting for messages had an attempt counted on every pass and was marked
+// needs_review after the last one.)
+describe('[P99-B] a capture waiting for messages is left untouched', () => {
+  it('NEGATIVE: not transcribed, not read, no attempt counted, never flagged, even at the attempt ceiling', async () => {
+    const { svc, calls } = make(
+      { u1: [note('v', 'pending_transcription'), note('t', 'pending_extraction'), note('old', 'pending_extraction', 3)] },
+      { waitsForMessages: async () => true }, 3,
+    );
+    for (let i = 0; i < 10; i++) expect(await svc.sweep('2026-12-08')).toEqual({ advanced: 0, flagged: 0 });
+    expect(calls).toEqual({ transcribe: [], extract: [], review: [], attempts: [] });
+  });
+  it('only the capture that waits is skipped; the rep\'s other captures go on', async () => {
+    const { svc, calls } = make(
+      { u1: [note('waits', 'pending_extraction'), note('fits', 'pending_extraction')] },
+      { waitsForMessages: async (_u, id) => id === 'waits' },
+    );
+    await svc.sweep('2026-12-08');
+    expect(calls.extract).toEqual(['fits']);
+    expect(calls.attempts).toEqual([['fits', 1]]);
+  });
+  it('once it no longer waits (messages added), it is read on the next pass', async () => {
+    let waits = true;
+    const { svc, calls } = make({ u1: [note('n', 'pending_extraction')] }, { waitsForMessages: async () => waits });
+    await svc.sweep('2026-12-08');
+    waits = false;
+    await svc.sweep('2026-12-08');
+    expect(calls.extract).toEqual(['n']);
+  });
+  it('a failing check never stops the pass: the capture is tried as before', async () => {
+    const { svc, calls } = make({ u1: [note('n', 'pending_extraction')] }, { waitsForMessages: async () => { throw new Error('db down'); } });
+    await svc.sweep('2026-12-08');
+    expect(calls.extract).toEqual(['n']);
+  });
+});

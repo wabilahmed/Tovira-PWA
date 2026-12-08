@@ -48,7 +48,9 @@ describe('[SITE / LEGAL] Privacy & Terms are published, not drafts', () => {
     const t = read(TERMS);
     expect(t).toMatch(/legal right to upload every conversation/i); // the rep warrants the right
     expect(t).toMatch(/you are the data controller/i);
-    expect(t).toMatch(/AED 299/);
+    // [P99 · owner, Prompt 92, 8 Dec] pin moved: the price was "AED 299"; it is per message, in US dollars
+    expect(t).toMatch(/USD 19\.00 a month plus USD 0\.30 for every 100 messages/);
+    expect(t).not.toMatch(/AED 299/);
     expect(t).toMatch(/third-party erasure requests/i); // 4.9
     expect(t).toMatch(/export your data first/i); // 12.4 — deletion is immediate
   });

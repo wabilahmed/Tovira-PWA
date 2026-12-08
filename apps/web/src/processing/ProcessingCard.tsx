@@ -42,19 +42,20 @@ export function foundParts(f: FoundCounts, clientName = 'they'): Array<{ text: s
   return out;
 }
 
+// [P99 · owner, Prompt 92] no 'allowance' hold: nothing waits for cost. A capture that waits for messages is below.
 const HOLD_REASON: Record<Exclude<NonNullable<ProcessingItem['hold']>, 'messages'>, string> = {
-  allowance: 'Importing is paused: no messages left this month.', // [P83] messages, never usage
   subscribe: 'Your trial has ended.',
   payment: 'Your last payment didn’t go through.',
 };
 const HOLD_SAVED: Record<Exclude<NonNullable<ProcessingItem['hold']>, 'messages'>, string> = {
-  allowance: 'It’s saved. Tovira reads it as soon as you add messages or the month resets.',
   subscribe: 'It’s saved. Tovira analyses it once you subscribe.',
   payment: 'It’s saved. Tovira analyses it once your payment is updated.',
 };
 
 /** [P84-9 · owner] the line on a chat held for messages */
 export const WAITING_FOR_MESSAGES = 'Waiting for messages: add messages to read this chat';
+/** [P99 · owner, Prompt 92] a voice note or a typed note counts as 1 message, so it waits the same way */
+export const waitingForMessages = (kind: ProcessingItem['kind']): string => (kind === 'chat' ? WAITING_FOR_MESSAGES : `Waiting for messages: add messages to read this ${NOUN[kind]}`);
 /** [P84-6 · owner] a chat that could not be read (its messages were given back) */
 export const CHAT_NOT_READ = "Couldn't read this chat. Your messages weren't used.";
 
@@ -94,7 +95,7 @@ export function ProcessingCard({ items, onOpenSection, onRetry, onTopUp, onSubsc
           return (
             <div key={i.noteId} className="ui-banner ui-banner--warning" role="status" data-testid={`processing-${i.noteId}`} data-state="held">
               <div>
-                <p className="ui-strong" style={{ margin: 0 }}>{WAITING_FOR_MESSAGES}</p>
+                <p className="ui-strong" style={{ margin: 0 }}>{waitingForMessages(i.kind)}</p>
                 <p className="ui-secondary" style={{ margin: 0 }}>{canBuy ? 'It’s saved. Tovira reads it as soon as you add messages or the month resets.' : 'It’s saved. Tovira reads it once you subscribe.'}</p>
               </div>
               <div className="ui-cluster ui-gap-3">
@@ -106,9 +107,8 @@ export function ProcessingCard({ items, onOpenSection, onRetry, onTopUp, onSubsc
           );
         }
         if (i.state === 'held') {
-          const hold = (i.hold ?? 'allowance') as keyof typeof HOLD_REASON;
-          const action = i.hold === 'allowance' ? (onTopUp && <Button size="sm" onClick={onTopUp}>Add messages</Button>)
-            : i.hold === 'subscribe' ? (onSubscribe && <Button size="sm" onClick={onSubscribe}>Subscribe</Button>)
+          const hold = (i.hold === 'payment' ? 'payment' : 'subscribe') as keyof typeof HOLD_REASON;
+          const action = hold === 'subscribe' ? (onSubscribe && <Button size="sm" onClick={onSubscribe}>Subscribe</Button>)
             : (onUpdatePayment && <Button size="sm" onClick={onUpdatePayment}>Update payment</Button>);
           return (
             <div key={i.noteId} className="ui-banner ui-banner--warning" role="status" data-testid={`processing-${i.noteId}`} data-state="held">

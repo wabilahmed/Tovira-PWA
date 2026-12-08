@@ -36,7 +36,7 @@ function windowAwareModel(seen: ModelCompletionRequest[], refuseOnCall?: number)
   return {
     complete: async (req) => {
       seen.push(req);
-      if (refuseOnCall !== undefined && seen.length === refuseOnCall) throw new AiGateRefused('account_limit');
+      if (refuseOnCall !== undefined && seen.length === refuseOnCall) throw new AiGateRefused('kill_switch');
       const text = req.messages[0]!.content;
       const at = (body: string) => /\[([^\]]+)\] [^:]+: (.*)$/m.exec(text.split('\n').find((l) => l.includes(body)) ?? '')?.[1] ?? null;
       const promises = text.includes("I'll send you three villa options") ? [{ text: 'Send three villa options', owner: 'rep', due_date: null, due_raw: 'by Thursday', confidence: 'high', source_span: "I'll send you three villa options by Thursday", source_message_at: at("I'll send you three villa options") }] : [];

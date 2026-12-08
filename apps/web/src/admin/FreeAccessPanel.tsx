@@ -5,7 +5,7 @@ import { Banner, Button, EmptyState, PageHeader, TextInput } from '../ui/index.j
 /**
  * [P72-2 · owner] Admin → Access → Free access. Type the email of an existing account and press Give free access:
  * the account is paid until revoked, with no Stripe subscription behind it (their Subscription page says "Free access
- * from Tovira"). The same spend cap applies. Revoke asks first. Every grant and revoke is in the audit log.
+ * from Tovira"). The same message limits apply. Revoke asks first. Every grant and revoke is in the audit log.
  */
 function fmt(ms: number): string {
   return new Date(ms).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' });
@@ -49,7 +49,7 @@ export function FreeAccessPanel({ api, onSignedOut }: { api: Pick<AdminApi, 'fre
 
   return (
     <section aria-label="Free access">
-      <PageHeader title="Free access" subtitle="Paid until you revoke it, with no Stripe subscription. The same spend cap applies." />
+      <PageHeader title="Free access" subtitle="Paid until you revoke it, with no Stripe subscription. The same message limits apply." />
       {notice && <Banner tone="success">{notice}</Banner>}
       {error && <Banner tone="danger">{error}</Banner>}
       <form onSubmit={(e) => { e.preventDefault(); if (email.trim()) void give(); }} style={{ display: 'flex', gap: 'var(--space-2)', alignItems: 'flex-end', flexWrap: 'wrap' }}>

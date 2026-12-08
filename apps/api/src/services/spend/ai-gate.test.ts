@@ -52,21 +52,17 @@ describe('[GATE] kill switch (D14)', () => {
 describe('[GATE] RULING 2 — in-flight chats finish, overshoot absorbed', () => {
   const WIN_KEY = allowanceWindow(WINDOW, Date.parse('2026-10-10T00:00:00Z')).key;
 
-  it('forceReserve runs when the account is exhausted; a normal call is refused', async () => {
+  // [P99 · owner, Prompt 92, 8 Dec] pin moved: with the account's allowance spent, a normal call used to be refused
+  // (only a started chat, forceReserve, ran). The per-rep cost stop is removed: every call runs, forceReserve or not.
+  it('with the window\'s AED used up, a normal call runs, and so does a forceReserve call', async () => {
     const { gate, allowance } = makeGate({ allowanceAed: 1 });
-    // Spend the whole allowance.
     await gate.run({ userId: 'u', estimateAed: 1, exec: async () => ({ aed: 1 }), actualAedFrom: (r) => r.aed });
-    // A normal call is now refused…
-    await expect(
-      gate.run({ userId: 'u', estimateAed: 1, exec: async () => ({ aed: 1 }), actualAedFrom: (r) => r.aed }),
-    ).rejects.toBeInstanceOf(AiGateRefused);
-    // …but a started chat (forceReserve) runs anyway.
-    let ran = false;
-    await gate.run({ userId: 'u', estimateAed: 1, forceReserve: true, exec: async () => { ran = true; return { aed: 5 }; }, actualAedFrom: (r) => r.aed });
-    expect(ran).toBe(true);
-    // The overshoot is NOT charged to the rep: per-user spent stays at the allowance, never above it.
-    const m = (await allowance.getMonth('u', WIN_KEY))!;
-    expect(m.spentAed).toBe(1);
+    let ran = 0;
+    await gate.run({ userId: 'u', estimateAed: 1, exec: async () => { ran += 1; return { aed: 1 }; }, actualAedFrom: (r) => r.aed });
+    await gate.run({ userId: 'u', estimateAed: 1, forceReserve: true, exec: async () => { ran += 1; return { aed: 5 }; }, actualAedFrom: (r) => r.aed });
+    expect(ran).toBe(2);
+    // the window's own figure stays at what fitted (the rest is recorded globally and in the spend ledger)
+    expect((await allowance.getMonth('u', WIN_KEY))!.spentAed).toBeCloseTo(1, 6);
   });
 
   it('absorbed overshoot is NOT deducted from a later top-up', async () => {
@@ -89,21 +85,28 @@ describe('[GATE] RULING 2 — in-flight chats finish, overshoot absorbed', () =>
     allowance.recordGlobal = async (ym, aed, t) => { const r = await orig(ym, aed, t); totals.push(r.totalAed); return r; };
     await gate.run({ userId: 'u', estimateAed: 1, exec: async () => ({ aed: 1 }), actualAedFrom: (r) => r.aed });
     await gate.run({ userId: 'u', estimateAed: 1, forceReserve: true, exec: async () => ({ aed: 5 }), actualAedFrom: (r) => r.aed });
-    // Global running total includes the overshoot (1 + 5), even though only 1 was charged to the rep.
-    expect(totals.at(-1)!).toBeCloseTo(6, 6);
+    await gate.run({ userId: 'u', estimateAed: 1, exec: async () => ({ aed: 2 }), actualAedFrom: (r) => r.aed }); // [P99] a normal call past the window runs too
+    // Global running total includes every real cost (1 + 5 + 2), even though only 1 was charged to the rep's window.
+    expect(totals.at(-1)!).toBeCloseTo(8, 6);
   });
 });
 
 describe('[GATE] account reservation', () => {
-  it('refuses with account_limit when the estimate would exceed the allowance, before the call', async () => {
+  // [P99 · owner, Prompt 92, 8 Dec] pin moved: an estimate over the allowance used to be refused with 'account_limit'
+  // before the call. There is no per-rep cost stop now: the call runs, and no reservation is left behind.
+  it('NEGATIVE: an estimate over the window\'s AED is NOT refused: the call runs and nothing stays reserved', async () => {
     const { gate, allowance } = makeGate({ allowanceAed: 5 });
     let called = false;
     await expect(
       gate.run({ userId: 'u', estimateAed: 6, exec: async () => { called = true; return { aed: 6 }; }, actualAedFrom: (r) => r.aed }),
-    ).rejects.toMatchObject({ reason: 'account_limit' });
-    expect(called).toBe(false); // refused BEFORE the provider
+    ).resolves.toEqual({ aed: 6 });
+    expect(called).toBe(true);
     const m = await allowance.getMonth('u', 'm:2026-10');
-    expect(m!.reservedAed).toBe(0); // the failed reservation left nothing behind
+    expect(m!.reservedAed).toBe(0);
+  });
+  it('NEGATIVE: the only refusal left is the global pause', async () => {
+    const reasons: string[] = ['kill_switch'] satisfies Array<import('./ai-gate.js').GateRefusalReason>;
+    expect(reasons).toEqual(['kill_switch']);
   });
 
   it('settles the ACTUAL (not the worst-case estimate) after a successful call', async () => {

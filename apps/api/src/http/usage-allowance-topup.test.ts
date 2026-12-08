@@ -61,11 +61,19 @@ describe('[USAGE-ALLOWANCE · D3/D10] the meter status', () => {
     expect(s.options).toHaveLength(3);
   });
 
-  it('shows exhausted once the allowance is used up', async () => {
+  // [P99 · owner, Prompt 92, 8 Dec] pin moved: "exhausted" means no messages left, and nothing else. Reaching the old
+  // AI cost line no longer sets it (there is no cost stop).
+  it('shows exhausted once the messages are used up', async () => {
     const { token, userId } = await signup('meter-exhausted@example.com');
-    await deps.exhaustAllowance(userId);
+    await deps.useAllMessages(userId);
     const s = (await (await fetch(`${base}/allowance/status`, { headers: H(token) })).json()) as { exhausted: boolean };
     expect(s.exhausted).toBe(true);
+  });
+  it('NEGATIVE: a rep past the old AI cost line with messages left is not exhausted', async () => {
+    const { token, userId } = await signup('meter-cost@example.com');
+    await deps.exhaustAllowance(userId);
+    const s = (await (await fetch(`${base}/allowance/status`, { headers: H(token) })).json()) as { exhausted: boolean };
+    expect(s.exhausted).toBe(false);
   });
 });
 

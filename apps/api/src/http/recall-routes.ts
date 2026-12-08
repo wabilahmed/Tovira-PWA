@@ -4,6 +4,7 @@ import type { BillingService } from '../services/billing/billing-service.js';
 import type { AskCaptureService } from '../services/recall/ask-capture-service.js';
 import { BadJsonError, extractToken, readJsonBody, sendJson, requireEntitled } from './helpers.js';
 import { ANSWERS_REQUIRED } from './access-answers-routes.js';
+import { NOTE_ADD_MESSAGES_LINE, NOTE_NO_MESSAGES_LINE, NOTE_SUBSCRIBE_LINE } from '../services/spend/messages-copy.js';
 
 export interface RecallRouteDeps {
   /** [P46-6c.2] True while a hot-lead invitee has not answered and confirmed: captures are refused. */
@@ -12,6 +13,9 @@ export interface RecallRouteDeps {
   billing: BillingService;
   /** [ASK-CAPTURE] the pending-capture queue + confirm/reject; [P39-7] POST /captures holds an "Add a note". */
   capture?: AskCaptureService;
+  /** [P99 · owner, Prompt 92] A held note is a typed note: it counts as 1 message. `left` is asked before it is read
+   *  (none left → refused, in messages); `take` counts it once it has been read. Absent → not counted (old wiring). */
+  messages?: { left: (userId: string) => Promise<{ left: number; trial: boolean }>; take: (userId: string, noteId: string) => Promise<boolean> };
 }
 
 const CONFIRM_RE = /^\/captures\/([^/]+)\/confirm$/;
@@ -66,8 +70,15 @@ export async function handleRecallRoute(
       sendJson(res, 400, { error: 'validation', message: 'Write the note first.' });
       return true;
     }
+    // [P99 · owner, Prompt 92] every typed note counts as 1 message; with none left it is not read
+    const left = deps.messages ? await deps.messages.left(identity.userId) : null;
+    if (left && left.left < 1) {
+      sendJson(res, 402, { error: 'out_of_messages', message: `${NOTE_NO_MESSAGES_LINE} ${left.trial ? NOTE_SUBSCRIBE_LINE : NOTE_ADD_MESSAGES_LINE}`, messagesLeft: 0 });
+      return true;
+    }
     const held = await deps.capture.capture(identity.userId, clientId, statement, new Date().toISOString().slice(0, 10));
     if (!held) { sendJson(res, 404, { error: 'not_found' }); return true; }
+    await deps.messages?.take(identity.userId, held.noteId);
     sendJson(res, 201, { capture: held });
     return true;
   } catch (err) {

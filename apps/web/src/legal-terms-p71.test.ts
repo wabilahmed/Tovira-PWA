@@ -11,6 +11,11 @@ import { PRIVACY_VERSION, TERMS_VERSION } from '../../api/src/services/legal/ver
  * the Terms that point at them. Nothing else in the wording changed from the 2026-10-21 version, which stays archived.
  * The version moves to 2026-11-17 by the legal-archive process. Bumping it asks no one to re-accept: the version is
  * only recorded when someone accepts.
+ *
+ * [P99 · owner, Prompt 92, 8 Dec] Pins moved: the Terms moved on to 2026-12-08 (the corrected pricing clauses), so the
+ * "everything else is the 2026-10-21 wording" and version pins now read the frozen legal-archive/2026-11-17 copy, which
+ * must never change. The section itself, its place and the 16 headings are still checked on the LIVE page; the live
+ * wording as a whole is pinned by legal-terms-p99.test.ts.
  */
 const HEADING = '9. AI-generated information';
 const SECTION = [
@@ -59,13 +64,14 @@ describe('[P71-L] Terms: the AI-generated information section', () => {
     ]);
   });
 
-  it('is version 2026-11-17, last updated 17 November 2026; Privacy is unchanged', () => {
-    expect(TERMS_VERSION).toBe('2026-11-17');
-    expect(page).toContain('data-doc-version="2026-11-17">Last updated: 17 November 2026 · Version 2026-11-17</p>');
+  it('the archived copy is version 2026-11-17, last updated 17 November 2026; Privacy is unchanged', () => {
+    expect(TERMS_VERSION >= '2026-11-17').toBe(true); // [P99] now 2026-12-08, pinned by legal-terms-p99.test.ts
+    expect(read('legal-archive/2026-11-17/terms.html')).toContain('data-doc-version="2026-11-17">Last updated: 17 November 2026 · Version 2026-11-17</p>');
     expect(PRIVACY_VERSION).toBe('2026-11-18'); // [P75 · owner] Privacy moved on separately (the WhatsApp line); the Terms did not
   });
 
-  it('everything else is the archived 2026-10-21 wording, word for word, renumbered only', () => {
+  it('everything else in the 2026-11-17 version is the archived 2026-10-21 wording, word for word, renumbered only', () => {
+    const v1117 = blocks(read('legal-archive/2026-11-17/terms.html')); // [P99] was the live page; it has moved on
     const before = blocks(read('legal-archive/2026-10-21/terms.html'));
     const at = before.findIndex((b) => /^8\.6 No warranty\./.test(b)) + 1;
     const expected = [...before.slice(0, at), HEADING, ...SECTION, ...before.slice(at).map((b) => {
@@ -73,7 +79,7 @@ describe('[P71-L] Terms: the AI-generated information section', () => {
       for (const [from, to] of REFS) out = out.replace(from, to);
       return out;
     })].map((b) => (STAMP.test(b) ? 'STAMP' : b));
-    expect(live.map((b) => (STAMP.test(b) ? 'STAMP' : b))).toEqual(expected);
+    expect(v1117.map((b) => (STAMP.test(b) ? 'STAMP' : b))).toEqual(expected);
   });
 
   it('NEGATIVE: references to the Privacy Policy and to unshifted clauses are not renumbered', () => {
@@ -84,7 +90,10 @@ describe('[P71-L] Terms: the AI-generated information section', () => {
     for (const [from] of REFS) expect(text).not.toContain(from);
   });
 
-  it('the new wording is frozen in legal-archive/2026-11-17', () => {
-    expect(blocks(read('legal-archive/2026-11-17/terms.html'))).toEqual(live);
+  it('the 2026-11-17 wording is frozen in legal-archive/2026-11-17, with the section in it', () => {
+    const v1117 = blocks(read('legal-archive/2026-11-17/terms.html')); // [P99] the live page moved on to 2026-12-08
+    const h = v1117.indexOf(HEADING);
+    expect(v1117.slice(h + 1, h + 1 + SECTION.length)).toEqual(SECTION);
+    expect(v1117).not.toEqual(live); // the live page is a later version
   });
 });

@@ -70,12 +70,14 @@ describe('[P83] the messages allowance', () => {
     expect((await svc.status('u')).messagesUsed).toBe(0);
   });
 
-  it('NEGATIVE: the AED gate still stops reading when it is spent, even with messages left', async () => {
+  // [P99 · owner, Prompt 92, 8 Dec] pin moved: "the AED gate still stops reading when it is spent, even with messages
+  // left". The owner removed that stop: "A rep who has paid messages left must never be blocked for cost reasons."
+  it('NEGATIVE: with the window\'s AED fully spent, a rep with messages left may still read', async () => {
     const { repo, svc } = make();
     await svc.status('u');
     const r = await repo.reserve('u', 'm:2026-10', 60, nowMs + 1000);
     await repo.settle('u', r.reservationId!, 60);
-    expect((await svc.canRead('u', 10)).ok).toBe(false);
+    expect((await svc.canRead('u', 10)).ok).toBe(true);
   });
 });
 

@@ -82,6 +82,7 @@ INSERT INTO recall_sessions (id, user_id, created_at, last_activity_at)
 SELECT gen_random_uuid(), id, now() - (g || ' days')::interval, now() - (g || ' days')::interval FROM u, generate_series(1, 50) g;
 INSERT INTO recall_messages (user_id, session_id, role, content, created_at)
 SELECT s.user_id, s.id, CASE WHEN g % 2 = 0 THEN 'user' ELSE 'assistant' END, 'what did Omar want', s.created_at + (g || ' minutes')::interval FROM recall_sessions s, generate_series(1, 4) g;
+INSERT INTO daily_limits (user_id, day, kind, count) SELECT id, (current_date - g)::text, k, 5 FROM u, generate_series(0, 60) g, (VALUES ('follow_up_draft'), ('brief_open')) AS kinds(k);
 INSERT INTO recall_daily (user_id, day, count) SELECT id::text, (current_date - g)::text, 5 FROM u, generate_series(0, 60) g;
 
 INSERT INTO model_call_events (user_id, period_key, spend_class, model, input_tokens, output_tokens, thinking_tokens, cache_read_tokens, cache_creation_tokens, cache_hit, cost_aed, created_at, conversation_id, turn_index)

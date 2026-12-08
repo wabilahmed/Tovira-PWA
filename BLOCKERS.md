@@ -248,6 +248,25 @@ The seven game pages are static files at `game/index.html` and `game/<industry>/
   2. Check the ops health view: the annual plan check must read `ok: true` with interval `year`.
   3. Then set `ANNUAL_AVAILABLE` to true, and separately restore the landing line ([P89-annual]).
 
+## [P99] No cost cap, notes count as messages, daily limits, the corrected Terms (owner, Prompt 92, 8 Dec)
+
+Owner decisions (these replace earlier locked ones: the per-rep AED allowance gate and failsafe of USAGE-ALLOWANCE, P83 and P96; "notes and voice notes do not count" of P83):
+- **No per-rep AI cost stop.** A rep is limited only by messages (plan plus packs). The gate never refuses for an account's cost; `account_limit`, `allowance_exhausted`, the `allowance` hold, `isExhausted`, `canSpend` (cost half) and the bulk start-gate are gone. Kept: the global pause switch, the per-job limits (3,000 messages a chat, output ceilings, upload sizes, retry bounds, extraction count ceilings).
+- **Owner alerts, blocking nothing:** a rep's Claude cost passes AED 9 per 1,000 messages they are entitled to in the billing period (once per rep per period); one chat read costs more than AED 30. Email to ADMIN_EMAILS plus an ops alert (`cost_alert_rep`, `cost_alert_job`).
+- **Every voice note and typed note counts as 1 message**, counted once when it is read. With none left it is saved and waits (not transcribed, not read, no attempt counted).
+- **Daily limits:** 50 follow-up drafts and 200 brief opens a day per rep, the rep's own day (migration 0124 `daily_limits`).
+- **Terms 2026-12-08** published from the owner's decisions; the lawyer has the changes (`~/Tovira-p96-2026-11-30/terms-changes-for-lawyer.md`). No one is made to re-accept.
+
+Open, for the owner:
+- **[P99-typed-limit]** The typed note limit that already existed is 100,000 characters (kept, as instructed). At 1 message a note, a rep can paste a whole chat as one "note" for 1 message. The owner's fallback figure was 5,000. Decide.
+- **[P99-7.1]** Terms 7.1 was changed without being asked: the daily limit on briefs made "Capture, briefs, export and deletion always continue to work" untrue. Lawyer to confirm the wording.
+- **[P99-notice]** Terms 15.5 promises 30 days' notice of material changes; no notice was sent to existing accounts and nothing in the code sends one.
+- **[P99-6.5-13.3]** 6.5 says payments are not refunded unless the law requires it; 13.3 (kept) refunds prepaid fees when we end the contract without cause. The two read against each other. Lawyer.
+- **[P99-alert-scope]** The AED 9 alert counts Claude cost only (the spend ledger never held transcription or embeddings). The AED 30 job alert covers a chat read, not a single note.
+- **[P99-leftovers]** Still in the code, unused by anything a rep can hit: the window's AED bookkeeping (`ai_usage_month.allowance_aed`, `spent_aed`, `display_exhausted`), the settings `SPEND_CAP_AED`, `SPEND_WARN_FRACTION`, `MONTHLY_AI_ALLOWANCE_AED`, the `/ops/spend-cap/override` route (it now sets the alert line), the `recall_daily` table, and the admin report's `cap` field names.
+- **[P99-landing]** The landing page never said what counts as a message, so nothing was changed there. Suggested line under the picker: "A message is one message read from a chat, one voice note, or one note."
+- **Found and fixed:** a chat waiting for messages had a retry counted on every background pass and was marked "couldn't read" after five (about 75 seconds). Anything waiting for messages is now left untouched.
+
 ## [P98] Landing: lighter headings, the cuts, and the home screen guide (owner, Prompt 93, 7 Dec)
 
 ### [P98-routing] Owner: apply the CloudFront routing for /install

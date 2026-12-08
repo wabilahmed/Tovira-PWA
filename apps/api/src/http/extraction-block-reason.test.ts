@@ -25,9 +25,11 @@ describe('[IMP-17] extractionBlockReason', () => {
     }
   });
 
-  it('maps a spent allowance (while otherwise entitled) to "allowance"', async () => {
-    expect(await extractionBlockReason(deps({ status: 'active', allowanceExhausted: true }), 'u')).toBe('allowance');
-    expect(await extractionBlockReason(deps({ status: 'trialing', allowanceExhausted: true }), 'u')).toBe('allowance');
+  // [P99 · owner, Prompt 92, 8 Dec] pin moved: a spent AI allowance used to map to "allowance". There is no cost stop
+  // now, so it is not a reason at all (a capture that waits for messages is the processing status's 'messages' hold).
+  it('NEGATIVE: a spent AI allowance is not a reason: there is no cost stop', async () => {
+    expect(await extractionBlockReason(deps({ status: 'active', allowanceExhausted: true }), 'u')).toBeNull();
+    expect(await extractionBlockReason(deps({ status: 'trialing', allowanceExhausted: true }), 'u')).toBeNull();
   });
 
   it('returns null when the account can extract (active/trialing, allowance left)', async () => {

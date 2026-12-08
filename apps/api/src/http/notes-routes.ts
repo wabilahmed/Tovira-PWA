@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto';
+import { DAILY_LIMIT_MESSAGE, type DailyLimitService } from '../services/limits/daily-limits.js';
 import { runOutLine, trialRunOutLine, notEnoughLine, ADD_MESSAGES_LINE, SUBSCRIBE_LINE } from '../services/spend/messages-copy.js';
 import { messagesToRead, readingEstimate, readingLine } from '../services/import/reading-estimate.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
@@ -63,8 +64,9 @@ function zipFailureReason(reason: string): string {
 /** [IMP-17] Why extraction can't run for this account right now, or null if it can. The sweep silently
  *  skips a blocked account, so a saved note would otherwise spin on "queued…" forever. Billing state maps
  *  to the rep's action: a lapsed trial / ended subscription → subscribe; a failed/suspended payment →
- *  update card; a spent monthly allowance → top up. It clears itself once billing is fixed. */
-export async function extractionBlockReason(deps: NoteRouteDeps, userId: string): Promise<'subscribe' | 'payment' | 'allowance' | null> {
+ *  update card. It clears itself once billing is fixed. [P99 · owner, Prompt 92] There is no cost stop, so no
+ *  'allowance' reason: a capture that waits for messages is the 'messages' hold (processing-status.ts). */
+export async function extractionBlockReason(deps: Pick<NoteRouteDeps, 'billing'>, userId: string): Promise<'subscribe' | 'payment' | null> {
   if (deps.billing) {
     const ent = await deps.billing.entitlement(userId, Date.now()).catch(() => null);
     // The billing module owns the lifecycle-state → action mapping (billing-state-guard); we never
@@ -72,7 +74,6 @@ export async function extractionBlockReason(deps: NoteRouteDeps, userId: string)
     const billingBlock = ent ? extractionBillingBlock(ent.status) : null;
     if (billingBlock) return billingBlock;
   }
-  if (deps.allowanceExhausted && (await deps.allowanceExhausted(userId))) return 'allowance';
   return null;
 }
 // [VOICE-GATE] Server-side length cap on a stored voice note. True duration enforcement would require
@@ -112,6 +113,8 @@ function messageDateRange(messages: Array<{ sentAt: string | null }>): { from: s
 }
 
 export interface NoteRouteDeps {
+  /** [P99 · owner, Prompt 92] 50 follow-up drafts a day per rep (a guard against misuse, not a sales limit). */
+  dailyLimits?: DailyLimitService;
   auth: AuthService;
   clients: ClientRepository;
   notes: NoteRepository;
@@ -128,9 +131,6 @@ export interface NoteRouteDeps {
   repNames?: RepNameRepository;
   /** [PRIVACY-5] first-import acknowledgement store — gates the first chat-export upload per account. */
   importAck: ImportAckRepository;
-  /** [USAGE-ALLOWANCE · D4] at 100% of the allowance, a chat-export upload is REFUSED (not queued).
-   *  Optional — without it, imports are never allowance-gated (local/old wiring). */
-  allowanceExhausted?: (userId: string) => Promise<boolean>;
   /** [P83 · owner] The rep's messages left (the month's, then packs), the month's messages and the reset. A chat with
    *  more messages to read than are left is refused before anything is stored. Optional (old wiring: no check). */
   messagesLeft?: (userId: string) => Promise<{ left: number; allowance: number; resetAtMs: number; trial?: boolean; timeZone?: string }>;
@@ -323,17 +323,10 @@ export async function handleNoteRoute(
         sendJson(res, 404, { error: 'not_found' });
         return true;
       }
-      // [USAGE-ALLOWANCE · D4] At 100% of the allowance, a chat import is REFUSED up front — not parsed,
-      // not queued — because it is the heaviest AI operation. The rep adds usage (or subscribes, in trial)
-      // and retries. Everything else about the account still works.
       // [P82-B · owner] A PREVIEW (X-Tovira-Preview: 1) reads the file and answers "This chat has 1,240 messages to read.
       // About 3 minutes." before the rep confirms: nothing is stored and no model is called, so it needs no allowance,
       // no first-import acknowledgement and no consent tick yet (all still required by the import itself).
       const preview = req.headers['x-tovira-preview'] === '1';
-      if (!preview && deps.allowanceExhausted && (await deps.allowanceExhausted(userId))) {
-        sendJson(res, 402, { error: 'allowance_exhausted', message: 'Importing is paused for now. Add more messages, or wait for the monthly reset, then try again.' });
-        return true;
-      }
       // [FIX 1] A chat uploads as RAW BINARY (no base64 + no 1 MB JSON cap, so a long-history export —
       // the Book Scan's core case — fits). The file bytes ARE the body; the small metadata (consent,
       // acks, counterpart) ride in X-Tovira-* HEADERS — never the URL, since a counterpart name is
@@ -761,6 +754,11 @@ export async function handleNoteRoute(
     if (followUpMatch) {
       // Follow-up drafting is premium (capture itself stays free); gate it.
       if (deps.billing && !(await requireEntitled(deps.billing, userId, res))) return true;
+      // [P99 · owner, Prompt 92] The 51st draft in the rep's day is refused kindly: it resets tomorrow. No word about cost.
+      if (deps.dailyLimits && !(await deps.dailyLimits.take(userId, 'follow_up_draft'))) {
+        sendJson(res, 429, { error: 'daily_limit', message: DAILY_LIMIT_MESSAGE.follow_up_draft });
+        return true;
+      }
       // Draft only — never sends. Returns editable text for the rep.
       const result = await deps.followUp.draft(userId, decodeURIComponent(followUpMatch[1]!));
       if (!result) {

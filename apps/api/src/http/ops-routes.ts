@@ -19,7 +19,7 @@ export interface OpsRouteDeps {
   opsToken?: string;
   overrides: SpendOverrideRepository;
   spend: {
-    status(userId: string): Promise<{ periodKey: string; spentAed: number; capAed: number; state: string }>;
+    status(userId: string): Promise<{ periodKey: string; spentAed: number; alertLineAed: number; state: string }>;
     /** [SPEND-REPORT] per-rep Claude spend this period (AED + USD, per-class), for the ops cost view. */
     report(userIds: string[]): Promise<unknown[]>;
   };
@@ -237,7 +237,8 @@ export async function handleOpsRoute(req: IncomingMessage, res: ServerResponse, 
     }
     const status = await deps.spend.status(userId); // the CURRENT period the override applies to
     const override = await deps.overrides.set({ userId, periodKey: status.periodKey, capAed, raisedBy, reason });
-    // The rep is now under cap → the sweep releases their queued extraction on its next pass.
+    // [P99 · owner, Prompt 92] There is no cap now: this sets the rep's cost ALERT line for the period (nothing is
+    // stopped by it either way). The route and its field name are kept for the ops audit trail.
     sendJson(res, 200, { override, spend: await deps.spend.status(userId) });
     return true;
   }

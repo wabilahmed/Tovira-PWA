@@ -75,8 +75,9 @@ export function exhaustedAction(s: Pick<AllowanceStatus, 'canTopUp' | 'subscript
   return 'subscribe';
 }
 
-/** The run-out message, as the server behaves: imports pause; notes, voice notes, the book, Find, briefs already made
- *  and exporting your data keep working. A subscriber is offered the packs (named by their messages) and "Choose your
+/** The run-out message, as the server behaves: new chats, notes and voice notes are saved and wait to be read; the
+ *  book, Find, briefs and exporting your data keep working. [P99 · owner, Prompt 92] Only messages run out: there is
+ *  no cost stop, so there is no "paused" line for it. A subscriber is offered the packs (named by their messages) and "Choose your
  *  own amount"; a trial subscribes; a failed payment updates the card. */
 export function exhaustedMessage(s: Pick<AllowanceStatus, 'canTopUp' | 'subscription' | 'messagesAllowance' | 'resetAt' | 'messagesExhausted'> & Who): string {
   switch (exhaustedAction(s)) {
@@ -87,9 +88,7 @@ export function exhaustedMessage(s: Pick<AllowanceStatus, 'canTopUp' | 'subscrip
     case 'update_card':
       return 'Your last payment failed, so importing is paused. Update your card to keep going.';
     default:
-      return s.messagesExhausted === false
-        ? `Importing is paused until ${resetDay(s.resetAt, s.timeZone)}. Add more messages to keep going now.`
-        : runOutLine(s);
+      return runOutLine(s);
   }
 }
 

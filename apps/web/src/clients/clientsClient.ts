@@ -8,6 +8,11 @@ import type { CareItem } from './page/CaresAbout.js';
 /** [LEAD-STATUS] The rep's manual pipeline label; null = Unsorted (the default). Only a rep changes it. */
 export type LeadStatus = 'warm' | 'cold' | 'done';
 
+/** [P99 · owner, Prompt 92] A daily limit was reached (50 follow-up drafts, 200 brief opens): the kind line to show. */
+export interface DailyLimit { dailyLimit: string }
+export const isDailyLimit = (v: unknown): v is DailyLimit => typeof v === 'object' && v !== null && typeof (v as DailyLimit).dailyLimit === 'string';
+const DAILY_LIMIT_FALLBACK = "You've reached today's limit. It resets tomorrow.";
+
 export interface ClientSummary {
   id: string;
   name: string;
@@ -80,7 +85,7 @@ export interface NoteSummary {
   extractionState?: ExtractionState;
   /** [IMP-17] set on a PENDING note when billing stops it from being read right now, so the book can say
    *  so (not spin on "queued…" forever). Clears itself once billing is fixed. */
-  blockedReason?: 'subscribe' | 'payment' | 'allowance';
+  blockedReason?: 'subscribe' | 'payment';
   /** [TASK 2 / erasure] set while a note about a restricted counterparty is held during a privacy
    *  review — its content is withheld server-side; the book shows `restrictionNotice` instead. */
   restricted?: boolean;
@@ -469,11 +474,11 @@ export class ClientsClient {
     }
     if (res.status === 404) return { ok: false, error: 'not_found', message: 'Client not found.' };
     if (res.status === 402) {
-      // [AUDIT item 5] Distinguish the two reasons AI is locked so the rep sees the right action: an
-      // exhausted monthly allowance (top up) vs a failed/suspended payment (update card). UI copy only.
+      // [AUDIT item 5] Distinguish the two reasons an import is refused so the rep sees the right action: not
+      // enough messages left (add messages) vs a failed/suspended payment (update card). UI copy only.
       const b = (await res.json().catch(() => ({}))) as { error?: string; message?: string };
-      // [P83] not enough messages left, or importing paused: both lead to "Add messages"
-      if (b.error === 'out_of_messages' || b.error === 'allowance_exhausted') return { ok: false, error: 'allowance', message: b.message ?? 'Importing is paused for now. Add more messages, or wait for the monthly reset.' };
+      // [P83] not enough messages left: "Add messages". [P99 · owner] The only such reason: there is no cost stop.
+      if (b.error === 'out_of_messages') return { ok: false, error: 'allowance', message: b.message ?? 'You have no messages left. Add more messages, or wait for the monthly reset.' };
       return { ok: false, error: 'payment', message: b.message ?? 'Payment failed, so AI is paused. Update your card in Billing to resume.' };
     }
     if (res.status === 428) {
@@ -526,9 +531,11 @@ export class ClientsClient {
     }
   }
 
-  async getBrief(clientId: string): Promise<Brief | Locked | null> {
+  async getBrief(clientId: string): Promise<Brief | Locked | DailyLimit | null> {
     const res = await fetch(this.url(`/clients/${clientId}/brief`), { credentials: 'include' });
     if (res.status === 402) return LOCKED; // trial lapsed → the embedded surface shows <Locked>
+    // [P99 · owner, Prompt 92] 200 brief opens a day: the server's kind line ("... It resets tomorrow.")
+    if (res.status === 429) return { dailyLimit: ((await res.json().catch(() => ({}))) as { message?: string }).message ?? DAILY_LIMIT_FALLBACK };
     if (res.status !== 200) return null;
     return (await res.json()) as Brief;
   }
@@ -546,10 +553,12 @@ export class ClientsClient {
   }
 
   /** Draft an editable follow-up message from a note (P4-4). Never sends. */
-  async draftFollowUp(noteId: string): Promise<string | Locked | null> {
+  async draftFollowUp(noteId: string): Promise<string | Locked | DailyLimit | null> {
     try {
       const res = await fetch(this.url(`/notes/${noteId}/follow-up`), { method: 'POST', credentials: 'include' });
       if (res.status === 402) return LOCKED;
+      // [P99 · owner, Prompt 92] 50 drafts a day: the server's kind line ("... It resets tomorrow.")
+      if (res.status === 429) return { dailyLimit: ((await res.json().catch(() => ({}))) as { message?: string }).message ?? DAILY_LIMIT_FALLBACK };
       if (res.status !== 200) return null;
       return ((await res.json()) as { draft: string }).draft;
     } catch {

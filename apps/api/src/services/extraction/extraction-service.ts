@@ -168,8 +168,9 @@ export class ExtractionService {
     private readonly matching?: MatchingService,
     /** [COST-IMPORT-METRIC] rolling per-rep import cost sink. Optional — extraction runs unchanged. */
     private readonly importCost?: { record(r: ImportCostRecord): void },
-    /** [SPEND-CAP] over-cap gate: when canSpend is false, extraction defers (note stays pending). */
-    private readonly allowanceExhausted?: (userId: string) => Promise<boolean>,
+    /** [P99 · owner, Prompt 92] Was the per-rep cost stop; removed. The place is kept so the arguments after it do
+     *  not move. Always undefined. */
+    _noCostStop?: undefined,
     /** [ALIAS-NORMALISE] learned aliases for a client, to normalise counterpart attribution. */
     private readonly aliasesFor?: (userId: string, clientId: string) => Promise<ExtractionAlias[]>,
     /** [EXTRACT-STOPREASON] observability sink for starved (no-text) extraction outputs. */
@@ -314,19 +315,10 @@ export class ExtractionService {
     if (this.limiter && !(await this.limiter.allow(userId))) {
       return { status: 'trial_limit', flagged: true };
     }
-    // [USAGE-ALLOWANCE · D4] At 100% of the monthly allowance: DEFER extraction (the expensive,
-    // deferrable path). Return before any model call — the raw note is already stored and simply stays
-    // pending; the sweep drains it once the rep has allowance again (reset or top-up). Never a model
-    // call, never a lost note. (Replaces the retired AED-45 canSpend cap.)
-    // [RULING 2 items 5b/6] forceAllowance is HONOURED only for a note already claimed ('extracting') —
-    // a STARTED chat, which must finish even if the account is now exhausted (skip the defer; its calls
-    // force-reserve, overshoot absorbed by the gate). A forceAllowance on an unclaimed note is NOT
-    // honoured, so it can never pre-authorise spend for a chat that hasn't been started.
+    // [P99 · owner, Prompt 92, 8 Dec] No cost stop here: a rep is limited only by their messages, which are counted
+    // before this is called (claim-and-extract). `honourForce` is passed on to the calls as before; it no longer
+    // changes anything, because no call is refused for cost.
     const honourForce = opts?.forceAllowance === true && note.status === 'extracting';
-    if (!honourForce && this.allowanceExhausted && (await this.allowanceExhausted(userId))) {
-      return { status: 'spend_capped', flagged: true };
-    }
-
     const client = await this.clients.findByIdForUser(userId, note.clientId);
     // [TASK 2] Processing restriction: while an erasure review window is open, the restricted
     // counterparty's messages and structured facts are withheld from the model — the same effect as a
@@ -684,7 +676,7 @@ export class ExtractionService {
    * [POINTERS · Task 2] The SEPARATE pointer call, made after extraction has succeeded and been saved.
    * Best-effort and fully isolated from extraction: any failure is logged and swallowed — the chat's
    * pointers stay as they were, and the extraction (facts) is never failed or rolled back. The call is
-   * NOT covered by forceAllowance: if the account is exhausted it is skipped SILENTLY and runs on this
+   * [P99 · owner] It is no longer skipped for cost (there is no cost stop). If it fails it runs on this
    * client's next extraction. One chat per call (isolation guard), same deterministic post-check + save.
    */
   private async generatePointers(
@@ -698,11 +690,6 @@ export class ExtractionService {
     referenceDate: string,
   ): Promise<void> {
     if (!this.pointers) return; // pointers not wired (local/old config)
-    // NOT covered by forceAllowance — skip silently when exhausted (never force-reserve for pointers).
-    if (this.allowanceExhausted && (await this.allowanceExhausted(userId))) {
-      console.info(`[pointers] note ${note.id}: allowance exhausted — pointer call skipped, runs on next extraction`);
-      return;
-    }
     try {
       const userMessage = buildPointerUserMessage({
         today: referenceDate,
