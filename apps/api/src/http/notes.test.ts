@@ -322,26 +322,28 @@ describe('voice note upload', () => {
     expect(list.notes).toEqual([]); // nothing stored
   });
 
-  it('accepts a long paste up to the limit and rejects beyond it with a clear message (no silent truncation)', async () => {
+  // [P99 follow-up · owner, 8 Dec] pin moved: the limit was 100,000 characters (50,000 accepted, 200,000 refused). The
+  // owner set it to 5,000: a note counts as 1 message, so a whole chat must not go in as one note.
+  it('accepts a paste up to the limit and rejects beyond it with a clear message (no silent truncation)', async () => {
     const token = await signup('longpaste@example.com');
     const clientId = await createClient(token, 'Long Paste');
-    const ok = 'x'.repeat(50_000);
+    const ok = 'x'.repeat(5_000);
     const okRes = await fetch(`${base}/clients/${clientId}/notes/paste`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify({ text: ok }),
     });
     expect(okRes.status).toBe(201);
-    expect(((await okRes.json()) as { rawText: string }).rawText.length).toBe(50_000);
+    expect(((await okRes.json()) as { rawText: string }).rawText.length).toBe(5_000);
 
-    const tooLong = 'x'.repeat(200_000);
+    const tooLong = 'x'.repeat(5_001);
     const bigRes = await fetch(`${base}/clients/${clientId}/notes/paste`, {
       method: 'POST',
       headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
       body: JSON.stringify({ text: tooLong }),
     });
     expect(bigRes.status).toBe(413);
-    expect(((await bigRes.json()) as { message?: string }).message).toBeTruthy();
+    expect(((await bigRes.json()) as { message?: string }).message).toBe('This looks like a whole chat. A note holds up to 5,000 characters. Import the chat instead and Tovira reads every message.');
   });
 
   it('does not let a rep paste under another rep\'s client (404)', async () => {

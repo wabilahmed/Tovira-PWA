@@ -160,11 +160,44 @@ describe('[P99-B] every typed note and every voice note counts as 1 message', ()
     expect(((await (await fetch(`${base}/captures`, { headers: r.H })).json()) as { captures: unknown[] }).captures).toHaveLength(1); // the refused one was not stored
     expect(await used(r)).toBe(10_000);
   });
-  it('a typed note over the size limit is refused; the limit that already existed is kept', async () => {
+  // [P99 follow-up · owner, 8 Dec] pin moved: the limit that already existed (100,000 characters) was kept at first.
+  // The owner set it to 5,000: at 1 message a note, a whole chat must not go in as one note. Nothing is lost: the
+  // server stores nothing and says, kindly, that it looks like a whole chat and to import it; the app keeps the text.
+  it('a typed note of 5,000 characters is saved; NEGATIVE: 5,001 is refused kindly, nothing is stored or counted', async () => {
     const r = await rep('b8@x.io');
-    expect((await paste(r, 'x'.repeat(100_000))).status).toBe(201);
-    const res = await paste(r, 'x'.repeat(100_001));
+    expect((await paste(r, 'x'.repeat(5000))).status).toBe(201);
+    const res = await paste(r, 'x'.repeat(5001));
     expect(res.status).toBe(413);
+    const b = (await res.json()) as { error: string; message: string; maxChars: number };
+    expect(b).toEqual({ error: 'note_too_long', maxChars: 5000, message: 'This looks like a whole chat. A note holds up to 5,000 characters. Import the chat instead and Tovira reads every message.' });
+    expect(b.message).not.toMatch(MONEY);
+    expect(await deps.notes.listByClient(r.userId, r.clientId)).toHaveLength(1);
+    await deps.runSweep();
+    expect(await used(r)).toBe(1);
+  });
+  it('NEGATIVE: a longer note that already exists is untouched: still there, still read', async () => {
+    const r = await rep('b8b@x.io');
+    const old = await deps.notes.create(r.userId, { clientId: r.clientId, source: 'paste', rawText: 'Sara wants the quote by Friday. '.repeat(1000), audioKey: null, status: 'pending_extraction' });
+    expect(old.rawText!.length).toBeGreaterThan(5000);
+    await deps.runSweep();
+    const after = (await deps.notes.findByIdForUser(r.userId, old.id))!;
+    expect(after.status).toBe('extracted');
+    expect(after.rawText).toBe(old.rawText);
+  });
+  it('a held note has the same 5,000 limit', async () => {
+    const r = await rep('b8c@x.io');
+    const res = await fetch(`${base}/captures`, { method: 'POST', headers: r.H, body: JSON.stringify({ clientId: r.clientId, statement: 'x'.repeat(5001) }) });
+    expect(res.status).toBe(413);
+    expect(((await res.json()) as { error: string }).error).toBe('note_too_long');
+    expect(await used(r)).toBe(0);
+  });
+  it('NEGATIVE: a voice note is not held to the character limit; its limit stays 10 minutes', async () => {
+    const r = await rep('b8d@x.io');
+    expect((await voice(r)).status).toBe(201);
+    const big = new Uint8Array(11_000_001); big.set(WEBM);
+    const res = await fetch(`${base}/clients/${r.clientId}/notes/voice`, { method: 'POST', headers: { authorization: `Bearer ${r.token}`, 'content-type': 'audio/webm' }, body: big });
+    expect(res.status).toBe(413);
+    expect(((await res.json()) as { message: string }).message).toBe('This recording is over the 10-minute limit for a voice note.');
   });
 });
 

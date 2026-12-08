@@ -49,7 +49,10 @@ function redactForStore(text: string, noteHint: string): string {
   return r.redacted;
 }
 
-const MAX_PASTE_CHARS = 100_000;
+// [P99 follow-up · owner, 8 Dec] 5,000 (was 100,000): a note counts as 1 message, so a whole chat must not go in as
+// one note. Notes stored before the change are untouched. Voice notes keep their own limit (10 minutes).
+export const MAX_PASTE_CHARS = 5_000;
+export const NOTE_TOO_LONG_MESSAGE = `This looks like a whole chat. A note holds up to ${MAX_PASTE_CHARS.toLocaleString('en-US')} characters. Import the chat instead and Tovira reads every message.`;
 const MAX_IMPORT_CHARS = 5_000_000; // a full multi-year chat export
 // [IMP-10] Any upload that claims to be a chat export but can't be opened (corrupt/truncated/empty zip)
 // → a calm 422 with the way out. NEVER a 500.
@@ -294,10 +297,7 @@ export async function handleNoteRoute(
         return true;
       }
       if (text.length > MAX_PASTE_CHARS) {
-        sendJson(res, 413, {
-          error: 'too_large',
-          message: `Message is too long (max ${MAX_PASTE_CHARS.toLocaleString()} characters). Split it into smaller notes.`,
-        });
+        sendJson(res, 413, { error: 'note_too_long', message: NOTE_TOO_LONG_MESSAGE, maxChars: MAX_PASTE_CHARS });
         return true;
       }
       // Tier-1 sensitive values are redacted BEFORE storage (never stored). Emojis and

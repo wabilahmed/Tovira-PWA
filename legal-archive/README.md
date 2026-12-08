@@ -9,8 +9,12 @@ drifts from its constant.
 
 ## Contents
 
-- `2026-12-08/`: the current **published Terms** (owner's decisions of 8 Dec 2026, Prompt 92; the drafts are with the
-  lawyer, see `terms-changes-for-lawyer.md` in the owner's folder). New acceptances record this `TERMS_VERSION`. The
+- `2026-12-09/`: the current **published Terms** (owner, 8 Dec 2026, Prompt 92 follow-up). New acceptances record this
+  `TERMS_VERSION`. One sentence changed from `2026-12-08`: 6.5 ends "Payments are not refunded, except as set out in
+  clause 13.3 or where the law requires a refund." It took the next identifier because `2026-12-08` had already been
+  published that day with the earlier sentence. Privacy unchanged (`2026-11-18`).
+- `2026-12-08/`: the prior published Terms, live for a few hours on 8 Dec 2026 (owner's decisions of 8 Dec 2026, Prompt 92; the drafts are with the
+  lawyer, see `terms-changes-for-lawyer.md` in the owner's folder). The
   corrected Terms for "choose your messages": 6.1 and 6.3 (price per message, US dollars), 6.2 (the trial's 5,000
   messages), 6.5 ("Payments are not refunded, unless the law requires a refund."; the 7-day first-payment refund
   removed), 6.6, 6.7, 6.9 and 6.10 rewritten, 6.11 to 6.13 added, 7.1 (daily limits), 11.4 (the floor is USD 19) and

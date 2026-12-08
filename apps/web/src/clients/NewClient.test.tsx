@@ -55,6 +55,24 @@ describe('[P57] + New client', () => {
     expect(api.createNew).toHaveBeenCalledWith(expect.objectContaining({ company: 'Emaar', title: 'Head of leasing' }));
   });
 
+  // [P99 follow-up · owner, 8 Dec] a typed note holds up to 5,000 characters; over it nothing is lost
+  it('NEGATIVE: notes over 5,000 characters: nothing is created or sent, the text stays in the box, and the import is offered', async () => {
+    const { user, api, onImportChat } = setup();
+    await user.click(screen.getByRole('button', { name: /^Type it/ }));
+    await user.type(screen.getByLabelText('Name'), 'Sara Khan');
+    const long = 'x'.repeat(5001);
+    await user.click(screen.getByLabelText('Notes'));
+    await user.paste(long);
+    await user.click(screen.getByRole('button', { name: 'Save' }));
+    expect(await screen.findByTestId('note-too-long')).toHaveTextContent('This looks like a whole chat. A note holds up to 5,000 characters, and your text is still here.');
+    expect(api.createNew).not.toHaveBeenCalled();
+    expect(api.createPasteNote).not.toHaveBeenCalled();
+    expect(screen.getByLabelText('Notes')).toHaveValue(long);
+    expect(screen.getByLabelText('Name')).toHaveValue('Sara Khan');
+    await user.click(screen.getByRole('button', { name: 'Import a WhatsApp chat' }));
+    expect(onImportChat).toHaveBeenCalled();
+  });
+
   it('NEGATIVE: a duplicate is a question; "Add to Sara Khan" adds the note to her client and creates nothing; "Create new" makes a separate one', async () => {
     const createNew = vi.fn(async (i: { name: string; confirmDuplicate?: boolean }) => i.confirmDuplicate
       ? { ok: true as const, client: client('new2', i.name) }

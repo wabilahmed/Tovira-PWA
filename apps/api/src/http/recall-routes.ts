@@ -4,6 +4,7 @@ import type { BillingService } from '../services/billing/billing-service.js';
 import type { AskCaptureService } from '../services/recall/ask-capture-service.js';
 import { BadJsonError, extractToken, readJsonBody, sendJson, requireEntitled } from './helpers.js';
 import { ANSWERS_REQUIRED } from './access-answers-routes.js';
+import { MAX_PASTE_CHARS, NOTE_TOO_LONG_MESSAGE } from './notes-routes.js';
 import { NOTE_ADD_MESSAGES_LINE, NOTE_NO_MESSAGES_LINE, NOTE_SUBSCRIBE_LINE } from '../services/spend/messages-copy.js';
 
 export interface RecallRouteDeps {
@@ -70,6 +71,8 @@ export async function handleRecallRoute(
       sendJson(res, 400, { error: 'validation', message: 'Write the note first.' });
       return true;
     }
+    // [P99 follow-up · owner, 8 Dec] a held note is a typed note: the same 5,000 characters
+    if (statement.length > MAX_PASTE_CHARS) { sendJson(res, 413, { error: 'note_too_long', message: NOTE_TOO_LONG_MESSAGE, maxChars: MAX_PASTE_CHARS }); return true; }
     // [P99 · owner, Prompt 92] every typed note counts as 1 message; with none left it is not read
     const left = deps.messages ? await deps.messages.left(identity.userId) : null;
     if (left && left.left < 1) {

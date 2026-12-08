@@ -78,6 +78,27 @@ describe('[P36-3] capture lives inside a client', () => {
     expect(await screen.findByLabelText(/consent to import/i)).toBeInTheDocument();
   });
 
+  // [P99 follow-up · owner, 8 Dec] a typed note holds up to 5,000 characters; over it nothing is lost
+  it('NEGATIVE: a note over 5,000 characters is not sent; the text stays in the box, and the chat import opens with the text in it', async () => {
+    stub({ seeded: true, clients: [client('c1', 'Sara Khan')] });
+    const user = userEvent.setup();
+    render(<App />);
+    await user.click(await screen.findByText('Sara Khan'));
+    await waitFor(() => expect(screen.getByRole('heading', { level: 1, name: 'Sara Khan' })).toBeInTheDocument());
+    await user.click(screen.getByRole('button', { name: '+ Add note' }));
+    await user.click(screen.getByRole('button', { name: /^Type/ }));
+    const long = 'x'.repeat(5001);
+    await user.click(screen.getByLabelText('Type a note'));
+    await user.paste(long);
+    const posts = () => (globalThis.fetch as unknown as { mock: { calls: Array<[unknown, RequestInit | undefined]> } }).mock.calls.filter(([u, i]) => String(u).includes('/notes/paste') && i?.method === 'POST').length;
+    await user.click(screen.getByRole('button', { name: 'Save note' }));
+    expect(await screen.findByTestId('note-too-long')).toHaveTextContent('This looks like a whole chat. A note holds up to 5,000 characters, and your text is still here.');
+    expect(posts()).toBe(0);
+    expect(screen.getByLabelText('Type a note')).toHaveValue(long);
+    await user.click(screen.getByRole('button', { name: 'Import a WhatsApp chat' }));
+    expect(await screen.findByLabelText('Pasted chat export')).toHaveValue(long); // carried over: nothing to paste again
+  });
+
   it('[owner, 20 Oct] recording a voice note shows the mm:ss timer and the time left (10-minute cap)', async () => {
     stub({ seeded: true, clients: [client('c1', 'Sara Khan')] });
     const stream = { getTracks: () => [] } as unknown as MediaStream;

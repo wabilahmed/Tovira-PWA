@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { NoteTooLong, noteTooLong } from '../notes/noteLimit.js';
 import { Sheet, Button, ActionRow, TextInput, TextArea, Select } from '../ui/index.js';
 import { RecordingTimer } from './page/RecordingTimer.js';
 import { MAX_RECORDING_MS } from '../capture/recorder.js';
@@ -80,8 +81,9 @@ export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, 
   unsaved.current = step === 'recording' || step === 'transcribing' || ((step === 'confirm' || step === 'duplicate') && source === 'voice');
   useEffect(() => registerUnsavedSource(() => unsaved.current), []);
 
+  const [notesTooLong, setNotesTooLong] = useState(false);
   function reset(): void {
-    setStep('menu'); setFields(EMPTY); setNotes(''); setTranscript(''); setNameHeard(false); setDuplicate(null); setCreated(null); setError(null); setBusy(false);
+    setStep('menu'); setFields(EMPTY); setNotes(''); setTranscript(''); setNameHeard(false); setDuplicate(null); setCreated(null); setError(null); setBusy(false); setNotesTooLong(false);
     setRecStartedAt(null); stopRef.current = null; recording.current = null;
   }
   function close(): void { reset(); onClose(); }
@@ -109,6 +111,8 @@ export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, 
   }
   async function save(confirmDuplicate = false): Promise<void> {
     setError(null);
+    // [P99 follow-up · owner, 8 Dec] notes over 5,000 characters: nothing is created or sent; the text stays in the box
+    if (source === 'type' && noteTooLong(notes)) { setNotesTooLong(true); return; }
     setBusy(true);
     try {
       if (created) { const kind = sentKind(); if (await attach(created.id)) { const c = created; reset(); onDone(c.id, c); if (kind) onSent?.(c, kind); } return; }
@@ -201,7 +205,8 @@ export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, 
           <form className="ui-stack" onSubmit={(e) => { e.preventDefault(); void save(); }}>
             <TextInput label="Name" value={fields.name} onChange={(e) => set('name')(e.target.value)} maxLength={80} required autoFocus autoComplete="off" disabled={!!created} />
             {contactFields}
-            <TextArea label="Notes" value={notes} onChange={(e) => setNotes(e.target.value)} rows={4} dir="auto" placeholder={NOTES_PROMPT} />
+            <TextArea label="Notes" value={notes} onChange={(e) => { setNotes(e.target.value); if (!noteTooLong(e.target.value)) setNotesTooLong(false); }} rows={4} dir="auto" placeholder={NOTES_PROMPT} />
+            {notesTooLong && <NoteTooLong onImport={() => { close(); onImportChat(); }} />}
             {errorLine}
             <ActionRow>
               <Button type="submit" variant="primary" loading={busy} disabled={!fields.name.trim()}>{created ? 'Try saving the note again' : 'Save'}</Button>

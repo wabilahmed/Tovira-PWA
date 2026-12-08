@@ -56,6 +56,7 @@ import { PromisesTracker } from './promises/PromisesTracker.js';
 import { ConfirmChitQueue, type StatusSuggestionsApi } from './confirm/ConfirmChitQueue.js';
 import { Locked, PaymentLocked } from './billing/Locked.js';
 import { LOCKED } from './billing/gated.js';
+import { NoteTooLong, noteTooLong } from './notes/noteLimit.js';
 import { HeroClient } from './hero/heroClient.js';
 import { HeroInsights } from './hero/HeroInsights.js';
 import { ProactiveClient } from './proactive/proactiveClient.js';
@@ -1261,10 +1262,15 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
     refresh();
   }
 
+  const [pasteTooLong, setPasteTooLong] = useState(false);
+  /** [P99 follow-up] the over-long note's text, carried into the chat import's paste box so nothing is typed twice */
+  const [importFromNote, setImportFromNote] = useState<string | null>(null);
   async function savePaste(e: React.FormEvent): Promise<void> {
     e.preventDefault();
     if (!paste.trim()) return;
     setStatus(null);
+    // [P99 follow-up · owner, 8 Dec] over 5,000 characters: nothing is sent and nothing is lost (the text stays in the box)
+    if (noteTooLong(paste)) { setPasteTooLong(true); return; }
     try {
       await clientsApi.createPasteNote(client.id, paste);
       hapticTick(); // the message is saved — a commit
@@ -1353,13 +1359,14 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
           <form onSubmit={savePaste} className="tov-capture">
             <textarea
               value={paste}
-              onChange={(e) => setPaste(e.target.value)}
+              onChange={(e) => { setPaste(e.target.value); if (!noteTooLong(e.target.value)) setPasteTooLong(false); }}
               placeholder="What do you know? Needs, budget, dates, what you promised."
               aria-label="Type a note"
               rows={3}
               style={{ width: '100%' }}
               dir="auto"
             />
+            {pasteTooLong && <NoteTooLong onImport={() => { setImportFromNote(paste); setCapture('import'); }} />}
             <button type="submit" disabled={!paste.trim()}>Save note</button>
           </form>
         )}
@@ -1369,6 +1376,7 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
               clientId={client.id}
               api={clientsApi}
               onImported={() => {
+                if (importFromNote !== null) { setImportFromNote(null); setPaste(''); setPasteTooLong(false); } // [P99 follow-up] the over-long note went in as a chat
                 setShowImport(false);
                 setCapture(null);
                 setAddOpen(false);
@@ -1376,7 +1384,8 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
                 onCaptured?.('chat'); // [P65]
               }}
               onOpenClient={onOpenClient}
-              initialContent={initialImport?.content}
+              key={importFromNote ? 'from-note' : 'import'}
+              initialContent={importFromNote ?? initialImport?.content}
               initialContentBase64={initialImport?.contentB64}
               onOpenSubscription={onOpenSubscription}
             />

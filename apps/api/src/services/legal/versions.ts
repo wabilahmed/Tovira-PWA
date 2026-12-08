@@ -10,7 +10,11 @@
  * one source of truth, not three.
  */
 
-/** Terms of Service version. [P99 · owner, Prompt 92] 2026-12-08: the corrected Terms for "choose your messages".
+/** Terms of Service version. [P99 follow-up · owner, 8 Dec] 2026-12-09: 6.5 ends "Payments are not refunded, except as
+ *  set out in clause 13.3 or where the law requires a refund." (the 2026-12-08 sentence read against 13.3). Nothing else
+ *  changed. 2026-12-08 was live for a few hours on 8 December and stays in the archive, so the new wording took the
+ *  next identifier.
+ *  [P99 · owner, Prompt 92] 2026-12-08: the corrected Terms for "choose your messages".
  *  6.1 and 6.3 the price per message in US dollars; 6.2 the trial's 5,000 messages; 6.5 "Payments are not refunded,
  *  unless the law requires a refund." (the 7-day first-payment refund removed); 6.6, 6.7, 6.9, 6.10 rewritten and 6.11
  *  to 6.13 added (plan and pack messages, raising, lowering, switching; every voice note and typed note counts as one
@@ -26,7 +30,7 @@
  *  removed the unnumbered top-up paragraph under 6.9 that contradicted 6.10 on refunds; 2026-10-20 added 6.10).
  *  The reconcile guard proves the page and this constant agree. Prior published versions are archived under
  *  legal-archive/ (2026-10-20, 2026-10-05, 2026-10-03, 2026-10-02, 2026-09-22). PRIVACY_VERSION is unchanged. */
-export const TERMS_VERSION = '2026-12-08';
+export const TERMS_VERSION = '2026-12-09';
 
 /** Privacy Policy version. [P75 · owner] 2026-11-18 added the lawyer-approved WhatsApp line, word for word, straight
  *  after the anonymous statistics lines ("…We count anonymous game interactions to improve the page."): "When you

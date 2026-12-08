@@ -10,7 +10,12 @@ import { PRIVACY_VERSION, TERMS_VERSION } from '../../api/src/services/legal/ver
  * refunded, unless the law requires a refund." (6.5), the plan-change and message rules (6.6, 6.7, 6.9 to 6.13, 13.4),
  * and the liability floor is USD 19 (11.4). 13.3 and the consumer-rights clauses 11.1, 14.3 and 15.8 stay exactly as
  * they were. 7.1 was also changed (found, not asked: the new daily limits made "briefs ... always continue to work"
- * untrue; reported to the owner). The version is 2026-12-08; the outgoing 2026-11-17 text stays in the archive.
+ * untrue; reported to the owner). The outgoing 2026-11-17 text stays in the archive.
+ *
+ * [P99 follow-up · owner, 8 Dec] 6.5 now ends "Payments are not refunded, except as set out in clause 13.3 or where the
+ * law requires a refund." (the first sentence read against 13.3, which gives a refund). The version moved to 2026-12-09:
+ * 2026-12-08 was published for a few hours on 8 December with the first sentence and stays frozen in the archive, so a
+ * second wording could not carry the same identifier.
  */
 const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
@@ -39,7 +44,7 @@ const CHANGED: Array<[RegExp, string[]]> = [
   [/^6\.1 Tovira costs/, ['6.1 Price. You choose how many messages you want each month: any multiple of 100, from 1,000 to 50,000. On a monthly plan the price is USD 19.00 a month plus USD 0.30 for every 100 messages. On a yearly plan the price is USD 190.00 a year plus USD 3.00 for every 100 messages in your monthly number, and you get the same number of messages every month for twelve months. For example, 10,000 messages cost USD 49.00 a month on a monthly plan, or USD 490.00 a year on a yearly plan. Prices are charged in US dollars. If you need more than 50,000 messages a month, write to hello@tovira.io.']],
   [/^6\.2 Trial\./, ["6.2 Trial. New accounts receive a 14-day free trial. No card is needed to start it. You must verify your email address before Tovira will process your conversations; until then, anything you capture is saved and waits. A free trial does not reduce anyone's privacy rights: everything in the Privacy Policy applies from your first upload. Trials include 5,000 messages; if you use them all, capture, export and deletion keep working and processing resumes when you subscribe. When the trial ends, you will need to add a card and subscribe to keep processing."]],
   [/^6\.3 Payment/, ['6.3 Payment is by card through Stripe, charged in US dollars. Subscriptions renew automatically until you cancel, on the same date and at the same time as your original payment: monthly plans each month, yearly plans each year. Changing your number of messages does not move your renewal date. You authorise us to charge your card for each renewal, for any change to your plan that you choose to start straight away, and for any pack of messages you buy.']],
-  [/^6\.5 Cancellation\./, ['6.5 Cancellation and refunds. You may cancel at any time from your account. Access continues until the end of the period you have paid for, and on a yearly plan your messages keep refilling each month until the year ends. If you cancel, any change you had set for your next renewal does not happen. Payments are not refunded, unless the law requires a refund.']],
+  [/^6\.5 Cancellation\./, ['6.5 Cancellation and refunds. You may cancel at any time from your account. Access continues until the end of the period you have paid for, and on a yearly plan your messages keep refilling each month until the year ends. If you cancel, any change you had set for your next renewal does not happen. Payments are not refunded, except as set out in clause 13.3 or where the law requires a refund.']],
   [/^6\.6 Price changes\./, ["6.6 Price changes. We may change the prices in 6.1 on at least 30 days' notice. A new price applies only from your next renewal, and you may cancel before the new amount is charged. A change you make to your own number of messages is not a price change under this clause; 6.11 and 6.12 say when you are charged for it."]],
   [/^If your subscription ends this way/, ['If your subscription ends this way, we keep your data for 90 days so your account can be restored, then delete it. We will email you 30 days and 7 days before we do.', 'This clause is about a renewal payment. If a payment for a change to your plan or for a pack of messages fails, nothing changes: your plan, your messages and your renewal date stay as they were, and nothing is paused.']],
   [/^6\.9 Usage allowance\./, SIX_NINE_TO_THIRTEEN],
@@ -49,10 +54,10 @@ const CHANGED: Array<[RegExp, string[]]> = [
   [/^13\.4 /, ['13.4 If you close your account, everything is deleted immediately and cannot be recovered. Export your data first — export works right up to the moment you delete. If you close your account, you lose the rest of the period you paid for and any pack messages, and nothing is refunded unless the law requires a refund (6.5). If we close your account under 13.2 or 13.3, we will give you the chance to export before closure wherever practical.']],
 ];
 
-describe('[P99-D] the corrected Terms, version 2026-12-08', () => {
-  it('is version 2026-12-08, last updated 8 December 2026; the Privacy Policy is unchanged', () => {
-    expect(TERMS_VERSION).toBe('2026-12-08');
-    expect(page).toContain('data-doc-version="2026-12-08">Last updated: 8 December 2026 · Version 2026-12-08</p>');
+describe('[P99-D] the corrected Terms, version 2026-12-09', () => {
+  it('is version 2026-12-09, last updated 9 December 2026; the Privacy Policy is unchanged', () => {
+    expect(TERMS_VERSION).toBe('2026-12-09');
+    expect(page).toContain('data-doc-version="2026-12-09">Last updated: 9 December 2026 · Version 2026-12-09</p>');
     expect(PRIVACY_VERSION).toBe('2026-11-18');
     expect(read('apps/web/privacy/index.html')).toContain('Version 2026-11-18');
   });
@@ -79,7 +84,8 @@ describe('[P99-D] the corrected Terms, version 2026-12-08', () => {
   });
   it('refunds: the owner\'s sentence, word for word, and the 7-day refund is gone (6.5)', () => {
     const c = live.find((b) => b.startsWith('6.5 '))!;
-    expect(c.endsWith('Payments are not refunded, unless the law requires a refund.')).toBe(true);
+    expect(c.endsWith('Payments are not refunded, except as set out in clause 13.3 or where the law requires a refund.')).toBe(true);
+    expect(c).not.toContain('unless the law requires a refund'); // the first sentence, which read against 13.3
     expect(live.join(' ')).not.toMatch(/within 7 days of being charged|no questions asked|do not generally refund/);
   });
   it('the message rules are all stated', () => {
@@ -123,8 +129,14 @@ describe('[P99-D] the corrected Terms, version 2026-12-08', () => {
     expect(numbered).toEqual(['6.1', '6.2', '6.3', '6.4', '6.5', '6.6', '6.7', '6.8', '6.9', '6.10', '6.11', '6.12', '6.13']);
     expect(live.filter((b) => /^\d+\. /.test(b))).toHaveLength(16);
   });
-  it('the new wording is frozen in legal-archive/2026-12-08, and the outgoing 2026-11-17 text is still there', () => {
-    expect(blocks(read('legal-archive/2026-12-08/terms.html'))).toEqual(live);
+  it('the new wording is frozen in legal-archive/2026-12-09; 2026-12-08 differs from it only in 6.5 and the version line', () => {
+    expect(blocks(read('legal-archive/2026-12-09/terms.html'))).toEqual(live);
+    const v1208 = blocks(read('legal-archive/2026-12-08/terms.html'));
+    expect(read('legal-archive/2026-12-08/terms.html')).toContain('Version 2026-12-08');
+    const differ = live.map((b, i) => [b, v1208[i]] as const).filter(([a, b]) => a !== b);
+    expect(v1208).toHaveLength(live.length);
+    expect(differ.map(([a]) => a.slice(0, 12))).toEqual(['Last updated', '6.5 Cancella']);
+    expect(differ[1]![1]!.endsWith('Payments are not refunded, unless the law requires a refund.')).toBe(true);
     expect(read('legal-archive/2026-11-17/terms.html')).toContain('Version 2026-11-17');
   });
 });

@@ -55,7 +55,12 @@ describe('[ASYNC-EXTRACT] /extract accepts and queues', () => {
 
     // A large note — size must not matter, because the model is never called in the request.
     const bigText = `Kai promised the signed contract by Friday. ${'filler sentence about the deal. '.repeat(3000)}`;
-    const noteId = ((await (await fetch(`${base}/clients/${clientId}/notes/paste`, { method: 'POST', headers: H(token), body: JSON.stringify({ text: bigText }) })).json()) as { id: string }).id;
+    // [P99 follow-up · owner, 8 Dec] pin moved: this large note (about 96,000 characters) was created through the paste
+    // route. A typed note now holds 5,000 characters, so the route refuses it; the point of this test is unchanged
+    // (size must not matter to /extract), so the large note is one stored before the limit, put straight in the store.
+    const userId = ((await (await fetch(`${base}/me`, { headers: H(token) })).json()) as { user: { id: string } }).user.id;
+    expect(bigText.length).toBeGreaterThan(5000);
+    const noteId = (await deps.notes.create(userId, { clientId, source: 'paste', rawText: bigText, audioKey: null, status: 'pending_extraction' })).id;
 
     // /extract returns FAST (well under the model's 2s) and with the note already persisted+queued.
     const t0 = Date.now();
