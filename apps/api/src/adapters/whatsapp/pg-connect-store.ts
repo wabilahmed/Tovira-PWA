@@ -3,7 +3,7 @@ import type { NewFeedMessage, WaConnectStore, WaConnection, WaContact, WaFeedMes
 import { withTenant } from '../../db/tenant.js';
 
 /**
- * [P100 · owner, Prompt 94] Connect WhatsApp in Postgres (migrations 0125 and 0126). wa_connections and wa_connect_windows are
+ * [P100 · owner, Prompt 94] Connect WhatsApp in Postgres (migrations 0125 to 0127). wa_connections and wa_connect_windows are
  * read before any tenant is known (the signed webhook, the one-time sign-up page), so they use the pool directly;
  * wa_contacts and wa_feed_messages are tenant tables and every statement runs inside withTenant (RLS).
  */
@@ -187,14 +187,17 @@ export class PgWaConnectStore implements WaConnectStore {
     await withTenant(this.pool, userId, async (c) => {
       await c.query(
         `INSERT INTO wa_unsaved_numbers (user_id, phone)
-         SELECT $1, p FROM (SELECT DISTINCT p FROM unnest($2::text[]) AS p WHERE p NOT IN (SELECT phone FROM wa_unsaved_numbers WHERE user_id = $1) ORDER BY p LIMIT GREATEST($3 - (SELECT count(*) FROM wa_unsaved_numbers WHERE user_id = $1), 0)) AS x
+         SELECT $1, p FROM (SELECT DISTINCT p FROM unnest($2::text[]) AS p WHERE p NOT IN (SELECT phone FROM wa_unsaved_numbers WHERE user_id = $1) ORDER BY p LIMIT GREATEST($3 - (SELECT count(*) FROM wa_unsaved_numbers WHERE user_id = $1 AND hidden = false), 0)) AS x
          ON CONFLICT (user_id, phone) DO NOTHING`,
         [userId, phones, cap],
       );
     });
   }
   async listUnsaved(userId: string): Promise<string[]> {
-    return withTenant(this.pool, userId, async (c) => ((await c.query(`SELECT phone FROM wa_unsaved_numbers WHERE user_id = $1 ORDER BY phone`, [userId])).rows as Array<{ phone: string }>).map((r) => r.phone));
+    return withTenant(this.pool, userId, async (c) => ((await c.query(`SELECT phone FROM wa_unsaved_numbers WHERE user_id = $1 AND hidden = false ORDER BY phone`, [userId])).rows as Array<{ phone: string }>).map((r) => r.phone));
+  }
+  async hideUnsaved(userId: string, phone: string): Promise<boolean> {
+    return withTenant(this.pool, userId, async (c) => (await c.query(`UPDATE wa_unsaved_numbers SET hidden = true WHERE user_id = $1 AND phone = $2 AND hidden = false RETURNING phone`, [userId, phone])).rows.length > 0);
   }
   async removeUnsaved(userId: string, phones?: string[]): Promise<void> {
     await withTenant(this.pool, userId, async (c) => { await c.query(`DELETE FROM wa_unsaved_numbers WHERE user_id = $1 AND ($2::text[] IS NULL OR phone = ANY($2::text[]))`, [userId, phones ?? null]); });

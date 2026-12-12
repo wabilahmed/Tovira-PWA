@@ -803,7 +803,8 @@ async function main(): Promise<void> {
        RETURNING c.id`, [cid])).rows.length > 0),
     remind: async (u, msLeft) => {
       const hours = Math.max(1, Math.round(msLeft / 3_600_000));
-      const key = `wa-pick-${Math.round((Date.now() + msLeft) / 3_600_000)}`; // one per connection (its closing hour)
+      // one per connection (its closing hour) and per reminder (12 hours left, 3 hours left)
+      const key = `wa-pick-${Math.round((Date.now() + msLeft) / 3_600_000)}-${msLeft > 3 * 3_600_000 ? 12 : 3}`;
       await pushDispatch.dispatch(u, [{ type: 'whatsapp_pick', dedupeKey: key, clientId: null, title: WA_CONNECT_COPY.remindTitle(hours), body: WA_CONNECT_COPY.remindBody, url: '/app?view=connect' }]);
       const to = await emailFor(u);
       if (to) await accountEmail.sendWhatsAppPickReminder(u, to, hours, key);

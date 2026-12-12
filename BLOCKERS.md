@@ -352,7 +352,8 @@ Built behind a switch that is off for everyone (WA_CONNECT_ENABLED false, empty 
   rep's own voice notes are not documented as echoed.
 - **CLOSED 12 Dec (Prompt 94 follow-up):** a number that is not a saved contact and writes to the rep is listed under
   "Not followed yet" by its number alone (at most 200, cleared on disconnect; old history and the rep's own outgoing
-  messages do not list a number). The rep adds it with a name. There is no way yet to remove one number from the list.
+  messages do not list a number). The rep adds it with a name, or hides it (Prompt 94 small fixes): a hidden number is
+  kept, marked hidden, so it stays hidden when it writes again; disconnecting forgets it.
 - **The contact list is stored** (names and numbers of every WhatsApp contact, no messages) while connected, for the
   picker. Deleted on "delete everything" and with the account; kept on "keep".
 - **CLOSED 12 Dec (Prompt 94 follow-up):** the owner's rule is one or two yellow marks per screen on what matters most;
@@ -371,9 +372,9 @@ Built behind a switch that is off for everyone (WA_CONNECT_ENABLED false, empty 
 - **[Prompt 94 follow-up] Joining a client by phone number** needs the same digits, a "00" prefix, or a local form with
   a leading 0 whose 7+ remaining digits end the WhatsApp number. Anything else is a new client (or the rep is asked,
   when the name is the same).
-- **[Prompt 94 follow-up] Read on demand does not make the brief wait.** Opening a client hands its waiting messages to
-  the reader at once; the read itself takes the usual time, so a brief opened in the same minute may not include them.
-- **[Prompt 94 follow-up] One reminder** (push and email) when 12 of Meta's 24 hours are left. Push has never been
+- **[Prompt 94 small fixes] Read on demand:** opening a client or a brief hands its waiting messages to the reader at
+  once and shows "Reading N new messages"; the page and the brief refresh when the read is done.
+- **[Prompt 94 small fixes] Two reminders** (push and email) when 12 and when 3 of Meta's 24 hours are left. Push has never been
   proven on a real phone ([P46]); the email is the one that can be relied on.
 
 ## [P94] Recolour follow-ups: one mark at a time, plain grey bubbles, one status colour (owner, 30 Nov)

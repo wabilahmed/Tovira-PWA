@@ -105,6 +105,18 @@ describe('ConnectClient', () => {
     stub(() => json(400, { error: 'confirm_first' }));
     expect(await new ConnectClient('/api').start()).toEqual({ ok: false, reason: 'failed' });
   });
+  it('hide: posts the number; only the server\'s yes counts (owner, Prompt 94 small fixes)', async () => {
+    const f = stub(() => json(200, { ok: true }));
+    expect(await new ConnectClient('/api').hide('+15550009999')).toBe(true);
+    expect(f.mock.calls[0]![0]).toBe('/api/whatsapp/connect/hide');
+    expect(f.mock.calls[0]![1]).toMatchObject({ method: 'POST', body: JSON.stringify({ number: '+15550009999' }) });
+  });
+  it('NEGATIVE: hide: switched off or not listed (404), a server error, a body without ok, or no network is a failure', async () => {
+    for (const answer of [() => json(404, {}), () => json(500, { ok: true }), () => json(200, {}), () => new Response('<html>', { status: 200 }), () => { throw new Error('offline'); }]) {
+      stub(answer);
+      expect(await new ConnectClient('/api').hide('+15550009999')).toBe(false);
+    }
+  });
   it('read on demand: posts the client, answers how many were handed to the reader and how many wait', async () => {
     const f = stub(() => json(200, { read: 12, waiting: 3 }));
     expect(await new ConnectClient('/api').read('c1')).toEqual({ read: 12, waiting: 3 });

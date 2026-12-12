@@ -43,8 +43,9 @@ export const SYNC_DEADLINE_MS = 24 * 60 * 60 * 1000;
 export const HISTORY_SETTLE_MS = 10 * 60 * 1000;
 const CLAIM_STALE_MS = 15 * 60 * 1000;
 const MAX_VOICE_BYTES = 16 * 1024 * 1024;
-/** One reminder to pick, when this much of Meta's 24 hours is left; never once less than an hour is left. */
-export const REMIND_WHEN_LEFT_MS = 12 * 60 * 60 * 1000;
+/** Two reminders to pick: when 12 hours and when 3 hours of Meta's 24 are left (owner, 12 Dec). Each once; a reminder
+ *  whose moment passed is not sent late; none once less than an hour is left. */
+export const REMIND_WHEN_LEFT_MS = [12 * 60 * 60 * 1000, 3 * 60 * 60 * 1000] as const;
 const REMIND_TOO_LATE_MS = 60 * 60 * 1000;
 /** "Not followed yet" holds at most this many numbers per rep. */
 export const UNSAVED_CAP = 200;
@@ -284,6 +285,12 @@ export class WaConnectService {
     return { ok: true, fromToday };
   }
 
+  /** Hide a number under "Not followed yet". It stays hidden when it writes again. */
+  async hide(userId: string, number: string): Promise<boolean> {
+    if (!(await this.live(userId))) return false;
+    return this.deps.store.hideUnsaved(userId, digitsOf(number));
+  }
+
   /** Stop following one contact: the feed for that chat stops at once. `keep` false deletes what came through it. */
   async unfollow(userId: string, key: string, keep: boolean): Promise<{ removedClients: string[] } | null> {
     const contact = (await this.deps.store.listContacts(userId)).find((x) => x.key === key);
@@ -496,7 +503,12 @@ export class WaConnectService {
   private async pickWindow(c: WaConnection): Promise<void> {
     const left = c.connectedAt + SYNC_DEADLINE_MS - this.now();
     if (left <= 0) { await this.deps.store.patchConnection(c.userId, { historyState: 'unavailable' }); return; }
-    if (left > REMIND_WHEN_LEFT_MS || left < REMIND_TOO_LATE_MS || c.pickRemindedAt !== null || !this.deps.remind) return;
+    if (left < REMIND_TOO_LATE_MS || !this.deps.remind) return;
+    // The reminder that is due now: the latest stage already reached. Sent once: the stamp says when the last one went.
+    const due = [...REMIND_WHEN_LEFT_MS].reverse().find((stage) => left <= stage);
+    if (due === undefined) return;
+    const dueAt = c.connectedAt + SYNC_DEADLINE_MS - due;
+    if (c.pickRemindedAt !== null && c.pickRemindedAt >= dueAt) return;
     await this.deps.store.patchConnection(c.userId, { pickRemindedAt: this.now() }); // marked first: never twice
     try { await this.deps.remind(c.userId, left); } catch { console.warn('[wa-connect] a reminder to pick could not be sent'); }
   }

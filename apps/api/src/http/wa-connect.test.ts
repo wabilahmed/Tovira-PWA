@@ -750,15 +750,37 @@ describe('[P100-F2] the 24 hours for bringing in history', () => {
     expect(await windowOf(r)).toEqual({ state: 'used', closesAt: null, msLeft: null });
   });
 
-  it('one reminder with 12 hours left, never twice, never after a pick', async () => {
+  // [owner, Prompt 94 small fixes, 12 Dec] PIN MOVED. Before: one reminder, at 12 hours left. Now two: 12 hours and 3 hours.
+  it('two reminders, with 12 hours left and with 3 hours left, each once', async () => {
     const r = await rep(); await connect(r);
     now += 11 * 3_600_000; await wa.service.tick();
     expect(reminders).toEqual([]);
-    now += 61 * 60_000; await wa.service.tick();
+    now += 61 * 60_000; await wa.service.tick(); await wa.service.tick();
     expect(reminders).toHaveLength(1);
     expect(reminders[0]!.userId).toBe(r.userId);
     expect(reminders[0]!.msLeft).toBeGreaterThan(11 * 3_600_000);
-    now += 3_600_000; await wa.service.tick(); await wa.service.tick();
+    now += 8 * 3_600_000; await wa.service.tick(); // just under 4 hours left
+    expect(reminders).toHaveLength(1);
+    now += 3_600_000; await wa.service.tick(); await wa.service.tick(); // just under 3 hours left
+    expect(reminders).toHaveLength(2);
+    expect(reminders[1]!.msLeft).toBeLessThanOrEqual(3 * 3_600_000);
+    expect(reminders[1]!.msLeft).toBeGreaterThan(2 * 3_600_000);
+    now += 3_600_000; await wa.service.tick();
+    expect(reminders).toHaveLength(2);
+  });
+
+  it('a reminder missed while 12 to 3 hours were left is not sent late: only the 3-hour one goes out', async () => {
+    const r = await rep(); await connect(r);
+    now += 21 * 3_600_000 + 60_000; await wa.service.tick(); await wa.service.tick();
+    expect(reminders).toHaveLength(1);
+    expect(reminders[0]!.msLeft).toBeLessThan(3 * 3_600_000);
+  });
+
+  it('NEGATIVE: picking after the first reminder stops the second', async () => {
+    const r = await rep(); await connect(r);
+    now += 12 * 3_600_000 + 60_000; await wa.service.tick();
+    await follow(r, [NADIA]);
+    now += 9 * 3_600_000; await wa.service.tick();
     expect(reminders).toHaveLength(1);
   });
 
@@ -883,7 +905,7 @@ describe('[P100-F5] a number that is not saved and not followed', () => {
     await inbound(UNSAVED, 'SECRET-UNSAVED second message');
     expect(await everythingHeld(r)).not.toMatch(/SECRET-/);
     expect((await picker(r)).notFollowedYet).toEqual([`+${UNSAVED}`]);
-    expect(store.kept(r.userId)).toEqual({ unsaved: [UNSAVED], blocked: [] }); // the number only, nothing else
+    expect(store.kept(r.userId)).toEqual({ unsaved: [UNSAVED], blocked: [], hidden: [] }); // the number only, nothing else
   });
 
   it('NEGATIVE: a saved contact who is not followed, the rep\'s own outgoing message, and old history are not listed', async () => {
@@ -991,5 +1013,48 @@ describe('[P100-F7] read on demand: opening a client reads its waiting messages 
     const nadia = (await deps.clients.listByUser(r.userId))[0]!;
     expect(await (await read(other, nadia.id)).json()).toEqual({ read: 0, waiting: 0 });
     expect(store.dump(r.userId).map((m) => m.state)).toEqual(['pending']);
+  });
+});
+
+describe('[P100-F5b · owner, Prompt 94 small fixes] the rep can hide a number under "Not followed yet"', () => {
+  const hide = (r: Rep, number: unknown) => api(r, '/whatsapp/connect/hide', 'POST', { number });
+  it('a hidden number leaves the list and stays hidden when it writes again; the others stay', async () => {
+    const r = await rep(); await connect(r);
+    await inbound(UNSAVED, 'hello'); await inbound('15550005555', 'hello');
+    const res = await hide(r, `+${UNSAVED}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ ok: true });
+    expect((await picker(r)).notFollowedYet).toEqual(['+15550005555']);
+    await inbound(UNSAVED, 'SECRET-AGAIN hello again');
+    expect((await picker(r)).notFollowedYet).toEqual(['+15550005555']);
+    expect(await everythingHeld(r)).not.toMatch(/SECRET-/);
+  });
+
+  it('NEGATIVE: a hidden number cannot be followed from the list, and does not use up the list\'s room', async () => {
+    const r = await rep(); await connect(r);
+    await inbound(UNSAVED, 'hello');
+    await hide(r, `+${UNSAVED}`);
+    expect((await api(r, '/whatsapp/connect/follow', 'POST', { keys: [], numbers: [{ number: `+${UNSAVED}`, name: 'Omar Vale' }] })).status).toBe(400);
+    expect(store.kept(r.userId)).toEqual({ unsaved: [], blocked: [], hidden: [UNSAVED] });
+  });
+
+  it('NEGATIVE: a number that is not listed, or a bad body, is a plain 404 or 400; another rep cannot hide it', async () => {
+    const r = await rep(); await connect(r);
+    await inbound(UNSAVED, 'hello');
+    expect((await hide(r, '+15550001234')).status).toBe(404);
+    expect((await hide(r, 7)).status).toBe(400);
+    const other = await rep('other@example.com');
+    expect((await hide(other, `+${UNSAVED}`)).status).toBe(404);
+    expect((await picker(r)).notFollowedYet).toEqual([`+${UNSAVED}`]);
+  });
+
+  it('saving a hidden number as a contact brings it into the contact list; disconnecting forgets what was hidden', async () => {
+    const r = await rep(); await connect(r);
+    await inbound(UNSAVED, 'hello'); await hide(r, `+${UNSAVED}`);
+    await contactsSync([[UNSAVED, 'Omar Vale']]);
+    expect((await picker(r)).contacts.map((c) => c.name)).toContain('Omar Vale');
+    await inbound('15550005555', 'hello'); await hide(r, '+15550005555');
+    await api(r, '/whatsapp/connect', 'DELETE', { keep: true });
+    expect(store.kept(r.userId)).toEqual({ unsaved: [], blocked: [], hidden: [] });
   });
 });

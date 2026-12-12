@@ -8,6 +8,7 @@ export class InMemoryWaConnectStore implements WaConnectStore {
   private readonly messages = new Map<string, Map<string, WaFeedMessage & { claimedAt: number | null }>>();
   private readonly unsaved = new Map<string, Set<string>>();
   private readonly blocked = new Map<string, Set<string>>();
+  private readonly hidden = new Map<string, Set<string>>();
   constructor(private readonly now: () => number = () => Date.now()) {}
 
   private cs(u: string): Map<string, WaContact> { let m = this.contacts.get(u); if (!m) { m = new Map(); this.contacts.set(u, m); } return m; }
@@ -101,12 +102,20 @@ export class InMemoryWaConnectStore implements WaConnectStore {
 
   async addUnsaved(userId: string, phones: string[], cap: number): Promise<void> {
     let s = this.unsaved.get(userId); if (!s) { s = new Set(); this.unsaved.set(userId, s); }
-    for (const p of [...new Set(phones)].filter((x) => !s!.has(x)).sort().slice(0, Math.max(cap - s.size, 0))) s.add(p);
+    const h = this.hidden.get(userId);
+    for (const p of [...new Set(phones)].filter((x) => !s!.has(x) && !h?.has(x)).sort().slice(0, Math.max(cap - s.size, 0))) s.add(p);
   }
   async listUnsaved(userId: string): Promise<string[]> { return [...(this.unsaved.get(userId) ?? [])].sort(); }
+  async hideUnsaved(userId: string, phone: string): Promise<boolean> {
+    if (!this.unsaved.get(userId)?.delete(phone)) return false;
+    let h = this.hidden.get(userId); if (!h) { h = new Set(); this.hidden.set(userId, h); }
+    h.add(phone);
+    return true;
+  }
   async removeUnsaved(userId: string, phones?: string[]): Promise<void> {
-    if (!phones) { this.unsaved.delete(userId); return; }
-    const s = this.unsaved.get(userId); if (s) for (const p of phones) s.delete(p);
+    if (!phones) { this.unsaved.delete(userId); this.hidden.delete(userId); return; }
+    const s = this.unsaved.get(userId); const h = this.hidden.get(userId);
+    for (const p of phones) { s?.delete(p); h?.delete(p); }
   }
   async addBlocked(userId: string, fingerprints: string[]): Promise<void> {
     let s = this.blocked.get(userId); if (!s) { s = new Set(); this.blocked.set(userId, s); }
@@ -115,8 +124,8 @@ export class InMemoryWaConnectStore implements WaConnectStore {
   async listBlocked(userId: string): Promise<string[]> { return [...(this.blocked.get(userId) ?? [])].sort(); }
 
   /** Tests: the two number lists, exactly as held. */
-  kept(userId: string): { unsaved: string[]; blocked: string[] } { return { unsaved: [...(this.unsaved.get(userId) ?? [])].sort(), blocked: [...(this.blocked.get(userId) ?? [])].sort() }; }
+  kept(userId: string): { unsaved: string[]; blocked: string[]; hidden: string[] } { return { unsaved: [...(this.unsaved.get(userId) ?? [])].sort(), blocked: [...(this.blocked.get(userId) ?? [])].sort(), hidden: [...(this.hidden.get(userId) ?? [])].sort() }; }
   /** Tests: everything held for a rep, bodies included. */
   dump(userId: string): WaFeedMessage[] { return [...this.ms(userId).values()].map((x) => ({ ...x })); }
-  purgeUser(userId: string): void { this.connections.delete(userId); this.contacts.delete(userId); this.messages.delete(userId); this.unsaved.delete(userId); this.blocked.delete(userId); for (const [k, w] of this.windows) if (w.userId === userId) this.windows.delete(k); }
+  purgeUser(userId: string): void { this.connections.delete(userId); this.contacts.delete(userId); this.messages.delete(userId); this.unsaved.delete(userId); this.hidden.delete(userId); this.blocked.delete(userId); for (const [k, w] of this.windows) if (w.userId === userId) this.windows.delete(k); }
 }

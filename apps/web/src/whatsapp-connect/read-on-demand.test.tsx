@@ -3,7 +3,7 @@ import { render, screen, waitFor, configure } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { App } from '../App.js';
 import { WhatsAppConnectProvider } from './useWhatsAppConnect.js';
-import { useReadWaiting, WaitingWhatsApp } from './useReadWaiting.js';
+import { useReadWaiting, ReadingWhatsApp, WaitingWhatsApp } from './useReadWaiting.js';
 import type { ConnectApi, ConnectStatus } from './connectClient.js';
 import { FOLLOWING, NOT_CONNECTED, fakeApi } from './testkit.js';
 
@@ -66,6 +66,78 @@ describe('read on demand: the hook', () => {
   });
 });
 
+// (owner, Prompt 94 small fixes, 12 Dec) "Reading 4 new messages" for as long as they are being read; then the line goes
+// and the page (and an open brief) is read again. Never for ever: after the cap the line is simply removed.
+function Reading({ inFlight, onDone, capMs, graceMs }: { inFlight: boolean; onDone: () => void; capMs?: number; graceMs?: number }): JSX.Element {
+  const r = useReadWaiting('c1', () => undefined, { inFlight, onDone, ...(capMs !== undefined ? { capMs } : {}), ...(graceMs !== undefined ? { graceMs } : {}) });
+  return <div><span data-testid="reading">{r.reading}</span><ReadingWhatsApp reading={r.reading} /></div>;
+}
+function reading(read: number, props: { inFlight?: boolean; capMs?: number; graceMs?: number } = {}) {
+  const api = fakeApi({ status: vi.fn(async () => FOLLOWING), read: vi.fn(async () => ({ read, waiting: 0 })) });
+  const onDone = vi.fn();
+  const ui = (inFlight: boolean): JSX.Element => <WhatsAppConnectProvider api={api}><Reading inFlight={inFlight} onDone={onDone} capMs={props.capMs} graceMs={props.graceMs} /></WhatsAppConnectProvider>;
+  const view = render(ui(props.inFlight ?? false));
+  return { api, onDone, set: (inFlight: boolean) => view.rerender(ui(inFlight)) };
+}
+describe('read on demand: "Reading N new messages" while they are read', () => {
+  it('the count, calm: a status line, not an error and not marked', async () => {
+    reading(4, { graceMs: 60_000 });
+    const line = await screen.findByTestId('wa-reading');
+    expect(line).toHaveTextContent(/^Reading 4 new messages$/);
+    expect(line).toHaveAttribute('role', 'status');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(document.querySelector('.ui-danger, .ui-alert, .tov-marker')).toBeNull();
+  });
+  it('one message: "Reading 1 new message"; thousands are grouped', async () => {
+    reading(1, { graceMs: 60_000 });
+    expect(await screen.findByTestId('wa-reading')).toHaveTextContent(/^Reading 1 new message$/);
+    const { container } = render(<ReadingWhatsApp reading={1200} />);
+    expect(container).toHaveTextContent('Reading 1,200 new messages');
+  });
+  it('on a brief it says the brief will update', () => {
+    const { container, rerender } = render(<ReadingWhatsApp reading={4} brief />);
+    expect(container).toHaveTextContent(/^Reading 4 new messages\. This brief will update when it is done\.$/);
+    rerender(<ReadingWhatsApp reading={1} brief />);
+    expect(container).toHaveTextContent(/^Reading 1 new message\. This brief will update when it is done\.$/);
+  });
+  it('NEGATIVE: nothing was read: no line', async () => {
+    const { api } = reading(0);
+    await waitFor(() => expect(api.read).toHaveBeenCalled());
+    await new Promise((r) => setTimeout(r, 30));
+    expect(screen.queryByTestId('wa-reading')).toBeNull();
+    const { container } = render(<ReadingWhatsApp reading={0} />);
+    expect(container).toBeEmptyDOMElement();
+  });
+  it('it stays while this client has something in flight, and goes when that is done; done is told once', async () => {
+    const { onDone, set } = reading(4, { graceMs: 60_000 });
+    await screen.findByTestId('wa-reading');
+    set(true); // the processing status now shows this client's messages being read
+    await new Promise((r) => setTimeout(r, 40));
+    expect(screen.getByTestId('wa-reading')).toBeInTheDocument();
+    expect(onDone).not.toHaveBeenCalled();
+    set(false); // done
+    await waitFor(() => expect(screen.queryByTestId('wa-reading')).toBeNull());
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+  it('nothing ever shows as in flight (it was read before the status was asked): after a short wait it counts as done', async () => {
+    const { onDone } = reading(4, { graceMs: 60 });
+    await screen.findByTestId('wa-reading');
+    expect(onDone).not.toHaveBeenCalled(); // not at once: the status has not been asked yet
+    await waitFor(() => expect(screen.queryByTestId('wa-reading')).toBeNull());
+    expect(onDone).toHaveBeenCalledTimes(1);
+  });
+  it('NEGATIVE: never for ever: still in flight at the cap, the line is simply removed', async () => {
+    const { onDone } = reading(4, { inFlight: true, capMs: 80, graceMs: 60_000 });
+    await screen.findByTestId('wa-reading');
+    await waitFor(() => expect(screen.queryByTestId('wa-reading')).toBeNull());
+    expect(onDone).not.toHaveBeenCalled();
+  });
+  it('the cap is three minutes', async () => {
+    const { READING_CAP_MS } = await import('./useReadWaiting.js');
+    expect(READING_CAP_MS).toBe(180_000);
+  });
+});
+
 describe('read on demand: what waits is said in the existing words', () => {
   it('"Waiting for messages", how many, and the way to add more', async () => {
     const onAdd = vi.fn();
@@ -91,7 +163,7 @@ const SESSION = { user: { id: 'u1', email: 'rep@example.com', referralCode: 'r1'
 const seeding = { hasClient: true, hasNote: true, briefReachable: true, seeded: true, bookScanReady: true, nextStep: '', seeding: { primary: 'whatsapp_export', requiresPasteEntry: false, steps: { android: [], ios: [] } }, fallbacks: [] };
 const client = { id: 'c1', name: 'Client A', phone: null, createdAt: Date.parse('2026-10-01'), leadStatus: null };
 const BRIEF = { clientName: 'Client A', empty: true, openPromises: [], needsConfirmation: [], keyPeople: [], personalNotes: [], concerns: [], relatedNotes: [] };
-function stubApp(opts: { connect: unknown | null; read?: () => Response | Promise<Response> }): string[] {
+function stubApp(opts: { connect: unknown | null; read?: () => Response | Promise<Response>; processing?: () => unknown; brief?: () => unknown }): string[] {
   const calls: string[] = [];
   vi.stubGlobal('fetch', vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
     const url = typeof input === 'string' ? input : input.toString();
@@ -99,10 +171,10 @@ function stubApp(opts: { connect: unknown | null; read?: () => Response | Promis
     calls.push(`${method} ${url.replace(/^.*?(\/whatsapp|\/clients|\/processing)/, '$1')}${method === 'POST' && url.includes('/whatsapp/connect/read') ? ` ${String(init?.body)}` : ''}`);
     if (url.endsWith('/whatsapp/connect/read')) return opts.read ? opts.read() : json(200, { read: 0, waiting: 0 });
     if (url.endsWith('/whatsapp/connect')) return opts.connect ? json(200, opts.connect) : json(404, {});
-    if (url.includes('/processing')) return json(200, { items: [], working: 0 });
+    if (url.includes('/processing')) return json(200, opts.processing ? opts.processing() : { items: [], working: 0 });
     if (url.includes('/me')) return json(200, SESSION);
     if (url.includes('onboarding')) return json(200, seeding);
-    if (/\/clients\/c1\/brief/.test(url)) return json(200, BRIEF);
+    if (/\/clients\/c1\/brief/.test(url)) return json(200, opts.brief ? opts.brief() : BRIEF);
     if (/\/clients(\?|$)/.test(url)) return json(200, { clients: [client] });
     if (/\/clients\/[^/]+\/notes/.test(url)) return json(200, { notes: [] });
     return json(404, {});
@@ -129,6 +201,29 @@ describe('read on demand: in the app', () => {
     await waitFor(() => expect(calls.slice(at + 1).some((c) => c.startsWith('GET /processing'))).toBe(true));
     await waitFor(() => expect(calls.slice(at + 1).some((c) => c.startsWith('GET /clients/c1/notes'))).toBe(true));
     expect(screen.queryByTestId('wa-waiting')).toBeNull();
+  });
+  it('"Reading 4 new messages" on the page and on the brief while they are read; when done both lines go and the brief is fetched again', async () => {
+    const phase = { working: false, read: 4, briefs: 0 };
+    const item = { noteId: 'w1', clientId: 'c1', clientName: 'Client A', kind: 'chat', startedAt: Date.now(), settledAt: null, state: 'working', stage: 'reading', etaMinutes: 1 };
+    const calls = stubApp({
+      connect: CONNECTED_STATUS,
+      read: () => { const r = json(200, { read: phase.read, waiting: 0 }); if (phase.read > 0) phase.working = true; phase.read = 0; return r; },
+      processing: () => (phase.working ? { items: [item], working: 1 } : { items: [], working: 0 }),
+      brief: () => { phase.briefs += 1; return phase.briefs === 1 ? BRIEF : { ...BRIEF, empty: false, clientName: 'Client A', concerns: ['Wants delivery before the holidays'] }; },
+    });
+    const user = await openClient();
+    expect(await screen.findByTestId('wa-reading')).toHaveTextContent(/^Reading 4 new messages$/);
+    await user.click(await screen.findByRole('button', { name: 'Pre-meeting brief' }));
+    expect(await screen.findByText(/Nothing logged yet for Client A/)).toBeInTheDocument();
+    expect(screen.getByTestId('wa-reading-brief')).toHaveTextContent(/^Reading 4 new messages\. This brief will update when it is done\.$/);
+    expect(screen.queryByRole('alert')).toBeNull();
+    const briefCalls = (): number => calls.filter((c) => c.startsWith('GET /clients/c1/brief')).length;
+    expect(briefCalls()).toBe(1);
+    phase.working = false; // the reader is done
+    await waitFor(() => expect(screen.queryByTestId('wa-reading')).toBeNull(), { timeout: 15_000 });
+    expect(screen.queryByTestId('wa-reading-brief')).toBeNull();
+    await waitFor(() => expect(briefCalls()).toBe(2));
+    await waitFor(() => expect(screen.queryByText(/Nothing logged yet for Client A/)).toBeNull()); // the new brief is on screen
   });
   it('opening a brief reads first, then the brief', async () => {
     const calls = stubApp({ connect: CONNECTED_STATUS });

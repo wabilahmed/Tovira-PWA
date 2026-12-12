@@ -222,6 +222,7 @@ textarea.ui-input { padding: var(--space-3); min-height: var(--space-7); resize:
 .wac-ask { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); margin-bottom: var(--space-3); border: var(--border-1); border-radius: var(--radius-2); background: var(--color-raised); }
 .wac-ask p { margin: 0; }
 .wac-flat { margin: 0; }
+.wac-row__acts { flex: none; flex-wrap: nowrap; }
 .wa-status { display: grid; gap: var(--space-2); margin: 0; }
 .wa-status > div { display: flex; gap: var(--space-3); }
 .wa-status dt { min-width: 4.5rem; color: var(--color-muted); }

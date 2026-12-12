@@ -13,13 +13,36 @@ import { useWhatsAppConnect } from './useWhatsAppConnect.js';
  * (its processing state). `waiting` is how many stay unread because the rep has no messages left.
  */
 const PATIENCE_MS = 4000;
+/** (owner, Prompt 94 small fixes, 12 Dec) "It must never spin forever": after this the "Reading" line is removed. */
+export const READING_CAP_MS = 180_000;
+/** How long to wait for the processing status to show the messages in flight before taking them as already read. */
+const GRACE_MS = 10_000;
 
-export function useReadWaiting(clientId: string, onRead: () => void, patienceMs = PATIENCE_MS): { waiting: number; read: () => Promise<void> } {
+export interface ReadWaitingOptions {
+  /** this client has something in flight in the app's processing status (the reader is working on it) */
+  inFlight?: boolean;
+  /** the messages that were being read are read: the page (and an open brief) reads its data again */
+  onDone?: () => void;
+  patienceMs?: number;
+  capMs?: number;
+  graceMs?: number;
+}
+
+/**
+ * `reading`: how many messages were handed to the reader and are still being read ("Reading 4 new messages"). It ends
+ * when the processing status showed this client in flight and no longer does; or, when it never showed (read before the
+ * status was asked), after a short wait; `onDone` is then called once. At the cap the line just goes, with no call.
+ */
+export function useReadWaiting(clientId: string, onRead: () => void, opts: ReadWaitingOptions = {}): { waiting: number; reading: number; read: () => Promise<void> } {
+  const { inFlight = false, patienceMs = PATIENCE_MS, capMs = READING_CAP_MS, graceMs = GRACE_MS } = opts;
   const { status, api } = useWhatsAppConnect();
   const connected = !!api && status?.state === 'connected';
   const [waiting, setWaiting] = useState(0);
+  const [reading, setReading] = useState<{ n: number; at: number; seen: boolean } | null>(null);
   const onReadRef = useRef(onRead);
   onReadRef.current = onRead;
+  const onDoneRef = useRef(opts.onDone);
+  onDoneRef.current = opts.onDone;
   const current = useRef(clientId);
   current.current = clientId;
 
@@ -33,11 +56,35 @@ export function useReadWaiting(clientId: string, onRead: () => void, patienceMs 
     ]);
     if (current.current !== asked) return; // the rep moved on to another client
     if (r.waiting >= 0) setWaiting(r.waiting);
-    if (r.read > 0) onReadRef.current();
+    if (r.read > 0) {
+      setReading((prev) => ({ n: (prev?.n ?? 0) + r.read, at: Date.now(), seen: false }));
+      onReadRef.current();
+    }
   }, [api, connected, clientId, patienceMs]);
 
-  useEffect(() => { setWaiting(0); void read(); }, [read]);
-  return { waiting, read };
+  useEffect(() => { setWaiting(0); setReading(null); void read(); }, [read]);
+
+  // the processing status shows this client in flight: from here, "no longer in flight" means done
+  useEffect(() => { if (inFlight) setReading((r) => (r && !r.seen ? { ...r, seen: true } : r)); }, [inFlight, reading]);
+  const seen = reading?.seen ?? false;
+  const at = reading?.at ?? null;
+  useEffect(() => {
+    if (at === null) return;
+    const done = (): void => { setReading(null); onDoneRef.current?.(); };
+    if (seen && !inFlight) { done(); return; }
+    const timers = [setTimeout(() => setReading(null), Math.max(0, at + capMs - Date.now()))]; // the cap: the line just goes
+    if (!seen) timers.push(setTimeout(done, Math.max(0, at + graceMs - Date.now()))); // never showed in flight: already read
+    return () => { for (const t of timers) clearTimeout(t); };
+  }, [at, seen, inFlight, capMs, graceMs]);
+
+  return { waiting, reading: reading?.n ?? 0, read };
+}
+
+/** (owner, Prompt 94 small fixes, 12 Dec) "Reading 4 new messages": calm, a status line; never an error, never marked. */
+export function ReadingWhatsApp({ reading, brief = false }: { reading: number; brief?: boolean }): JSX.Element | null {
+  if (reading <= 0) return null;
+  const line = `Reading ${reading.toLocaleString('en-US')} new ${reading === 1 ? 'message' : 'messages'}`;
+  return <p className="ui-secondary wac-flat" role="status" data-testid={brief ? 'wa-reading-brief' : 'wa-reading'}>{brief ? `${line}. This brief will update when it is done.` : line}</p>;
 }
 
 /** What stays unread for want of messages, in the words a held chat already uses, with the way to add more. */

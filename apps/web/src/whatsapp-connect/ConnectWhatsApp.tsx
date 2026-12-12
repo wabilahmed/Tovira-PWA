@@ -21,7 +21,7 @@ import { EXPORT_BUTTON, WINDOW_CLOSED_LINE, timeLeftLine, useTimeLeft, windowClo
  * same name asks "Is this the same person?" and defaults to a new client. Numbers that are not saved contacts are
  * listed under "Not followed yet". One or two marks a screen: the clients picked, the message count, "Connected".
  */
-type ErrorKind = 'start' | 'expired' | 'already_connected' | 'contacts' | 'follow' | 'unfollow' | 'history' | 'skip' | 'out_of_messages' | 'cannot_follow';
+type ErrorKind = 'start' | 'expired' | 'already_connected' | 'contacts' | 'follow' | 'unfollow' | 'history' | 'skip' | 'hide' | 'out_of_messages' | 'cannot_follow';
 /** The kinds whose line is the server's own. */
 type ServerLine = 'out_of_messages' | 'cannot_follow';
 interface Problem { kind: ErrorKind; message: string }
@@ -34,6 +34,7 @@ export const CONNECT_ERRORS: Record<Exclude<ErrorKind, ServerLine>, string> = {
   unfollow: 'Couldn’t stop following just now. Nothing changed. Try again.',
   history: 'Couldn’t start reading those chats. Your messages weren’t used. Try again.',
   skip: 'Couldn’t skip the older messages just now. Nothing changed. Try again.',
+  hide: 'Couldn’t hide that number just now. Nothing changed. Try again.',
 };
 export const DISCONNECTED_LINE = {
   whatsapp: 'WhatsApp was disconnected from your phone. Nothing is lost. Connect again when you are ready.',
@@ -141,11 +142,11 @@ export function ConnectWhatsApp({ onImportChat, onOpenSubscription, onClientsRem
                 <li>You pick which clients Tovira follows.</li>
                 <li>Tovira reads only those chats.</li>
                 <li>Tovira never sends a message and never replies for you.</li>
-                <li>You keep using your WhatsApp Business app as before.</li>
               </ul>
             </Section>
             <Section title="Before you connect" testId="connect-before">
-              <p className="ui-secondary">Connecting changes three things on your WhatsApp.</p>
+              {/* (owner, Prompt 94 small fixes, 12 Dec) the owner's sentence, leading straight into the three changes */}
+              <p className="ui-body">You keep using your WhatsApp Business app. Three things change:</p>
               <ul className="wac-points">
                 <li>Disappearing messages and view once are turned off.</li>
                 <li>Your linked devices are logged out, such as WhatsApp Web. You can link them again afterwards, up to four. WhatsApp for Windows and WearOS cannot be linked.</li>
@@ -258,7 +259,7 @@ function Picker({ api, following, problem, problemLine, timeLeft, closed, onImpo
   /** the 24 hours passed with nobody picked */
   closed: boolean;
   onImportChat: () => void;
-  onProblem: (kind: 'contacts' | 'follow' | 'unfollow' | 'cannot_follow' | null, line?: string) => void;
+  onProblem: (kind: 'contacts' | 'follow' | 'unfollow' | 'hide' | 'cannot_follow' | null, line?: string) => void;
   onFollowed: (s: ConnectStatus & { fromToday: boolean }) => void;
   onUnfollowed: (s: ConnectStatus) => void;
   onDone: () => void;
@@ -338,6 +339,17 @@ function Picker({ api, following, problem, problemLine, timeLeft, closed, onImpo
     setTicked((prev) => { const next = new Set(prev); next.delete(c.key); return next; });
     setStopping(null);
     onUnfollowed(s);
+  }
+
+  /** (owner, Prompt 94 small fixes) Hide a number that is not a client: it leaves the list and stays hidden. */
+  async function hideNumber(number: string): Promise<void> {
+    onProblem(null); setBusy(true);
+    const ok = await api.hide(number);
+    if (!alive.current) return;
+    setBusy(false);
+    if (!ok) { onProblem('hide'); return; }
+    setUnsaved((prev) => prev.filter((n) => n !== number));
+    if (adding === number) { setAdding(null); setNewName(''); }
   }
 
   const chosen = ticked.size;
@@ -427,13 +439,18 @@ function Picker({ api, following, problem, problemLine, timeLeft, closed, onImpo
           {unsaved.length > 0 && (
             <div className="ui-stack ui-gap-2" data-testid="connect-unsaved">
               <h3 className="ui-section-title">Not followed yet</h3>
-              <p className="ui-secondary">These numbers messaged you and are not in your contacts. Tovira keeps only the number until you add it.</p>
+              <p className="ui-secondary">These numbers messaged you and are not in your contacts. Tovira keeps only the number until you add it. Hide a number and it stays hidden, even if it messages again.</p>
               <ul className="ui-list wac-list">
                 {unsaved.map((n) => (
                   <li key={n} className="wac-row">
                     <div className="wac-row__line">
                       <span className="wac-row__name">{n}</span>
-                      {adding !== n && <Button size="sm" aria-label={`Add ${n}`} onClick={() => { onProblem(null); setNewName(''); setAdding(n); }}>Add</Button>}
+                      {adding !== n && (
+                        <span className="ui-cluster ui-gap-2 wac-row__acts">
+                          <Button size="sm" aria-label={`Add ${n}`} disabled={busy} onClick={() => { onProblem(null); setNewName(''); setAdding(n); }}>Add</Button>
+                          <Button size="sm" variant="text" aria-label={`Hide ${n}`} disabled={busy} onClick={() => void hideNumber(n)}>Hide</Button>
+                        </span>
+                      )}
                     </div>
                     {adding === n && (
                       <div className="wac-ask">

@@ -23,7 +23,7 @@ export interface WaConnection {
   historyLastChunkAt: number | null;
   /** Messages to read per followed contact, counted once when the history has arrived. */
   historyCounts: Record<string, number> | null;
-  /** [P100-F2] When the rep was reminded to pick before Meta's 24 hours for history run out. Null = not reminded. */
+  /** [P100-F2] When the rep was last reminded to pick before Meta's 24 hours for history run out. Null = not reminded. */
   pickRemindedAt: number | null;
 }
 
@@ -107,9 +107,12 @@ export interface WaConnectStore {
   forgetContacts(userId: string): Promise<void>;
 
   // ----- [P100-F5] numbers that wrote to the rep, are not saved contacts and are not followed: THE NUMBER ONLY -----
-  /** Add numbers (digits). Already listed = ignored; nothing is added once `cap` numbers are held. */
+  /** Add numbers (digits). Already held (listed or hidden) = ignored; nothing is added once `cap` numbers are listed. */
   addUnsaved(userId: string, phones: string[], cap: number): Promise<void>;
+  /** The listed numbers: never a hidden one. */
   listUnsaved(userId: string): Promise<string[]>;
+  /** Hide a listed number: it leaves the list and stays hidden when it writes again. False when it was not listed. */
+  hideUnsaved(userId: string, phone: string): Promise<boolean>;
   /** Remove these numbers, or every number when `phones` is omitted. */
   removeUnsaved(userId: string, phones?: string[]): Promise<void>;
 

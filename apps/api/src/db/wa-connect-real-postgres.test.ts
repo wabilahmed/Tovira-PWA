@@ -10,7 +10,7 @@ import { InMemoryWaConnectStore } from '../adapters/whatsapp/in-memory-connect-s
 import type { NewFeedMessage, WaConnectStore, WaConnection } from '../ports/wa-connect.js';
 
 /**
- * [P100 · owner, Prompt 94] The Connect WhatsApp store on REAL Postgres (migrations 0125 and 0126): the in-memory store the other
+ * [P100 · owner, Prompt 94] The Connect WhatsApp store on REAL Postgres (migrations 0125 to 0127): the in-memory store the other
  * tests use never runs this SQL. The same script runs against both stores and must give the same answers. Gated on
  * MIGRATIONS_TEST_DB_URL (CI sets it). The test makes its own database under a fresh name and leaves it behind: the
  * Postgres it runs on is thrown away with the job.
@@ -83,6 +83,13 @@ async function script(store: WaConnectStore, a: string, b: string, clientId: str
   out.unsavedOther = await store.listUnsaved(b);
   await store.removeUnsaved(a, ['555']);
   out.unsavedLess = await store.listUnsaved(a);
+  // [Prompt 94 small fixes] a hidden number leaves the list, stays hidden when it is added again, and frees its place
+  out.hid = [await store.hideUnsaved(a, '666'), await store.hideUnsaved(a, '666'), await store.hideUnsaved(a, 'nope'), await store.hideUnsaved(b, '777')];
+  await store.addUnsaved(a, ['666', '999', '888'], 3);
+  out.afterHide = await store.listUnsaved(a);
+  await store.removeUnsaved(a);
+  await store.addUnsaved(a, ['666'], 3); // disconnecting forgot what was hidden
+  out.afterClear = await store.listUnsaved(a);
   await store.removeUnsaved(a);
   out.unsavedNone = await store.listUnsaved(a);
   await store.addBlocked(a, ['f2', 'f1', 'f1']);
@@ -127,6 +134,9 @@ suite('[P100] the Connect WhatsApp store behaves the same on real Postgres as in
     expect(real.restStillPending).toEqual(['n1']);
     expect(real.unsaved).toEqual(['555', '666', '777']);
     expect(real.blocked).toEqual([['f1', 'f2'], []]);
+    expect(real.hid).toEqual([true, false, false, false]);
+    expect(real.afterHide).toEqual(['777', '888', '999']);
+    expect(real.afterClear).toEqual(['666']);
   });
 
   it('deleting the user removes the connection, the contacts and every held message', async () => {

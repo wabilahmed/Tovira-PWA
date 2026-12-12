@@ -107,7 +107,7 @@ import { WhatsAppConnectProvider } from './whatsapp-connect/useWhatsAppConnect.j
 import { ConnectWhatsApp } from './whatsapp-connect/ConnectWhatsApp.js';
 import { WhatsAppConnectSetting } from './whatsapp-connect/WhatsAppConnectSetting.js';
 import { ConnectWindowNotice } from './whatsapp-connect/ConnectWindowNotice.js';
-import { useReadWaiting, WaitingWhatsApp } from './whatsapp-connect/useReadWaiting.js';
+import { useReadWaiting, ReadingWhatsApp, WaitingWhatsApp } from './whatsapp-connect/useReadWaiting.js';
 import { DisclosureLine } from './settings/DisclosureLine.js';
 import { BriefOpenPromises } from './brief/BriefOpenPromises.js';
 import { AppShell } from './shell/AppShell.js';
@@ -1255,7 +1255,18 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
   // Connect WhatsApp (owner, Prompt 94 follow-up): "Opening a client or a brief reads any waiting messages for that
   // client first, if the rep has messages left." Messages handed to the reader show the way an import does: the
   // processing status is asked again (the status card) and so are this client's notes. Never holds the page.
-  const waRead = useReadWaiting(client.id, () => { onWaitingRead?.(); refresh(); });
+  // (owner, Prompt 94 small fixes) While they are read the page and an open brief say "Reading N new messages"; when
+  // this client has nothing left in flight the line goes, the page reads its data again and so does the open brief.
+  const briefRef = useRef(brief);
+  briefRef.current = brief;
+  const waRead = useReadWaiting(client.id, () => { onWaitingRead?.(); refresh(); }, {
+    inFlight: processing.some((i) => i.state === 'working'),
+    onDone: () => {
+      refresh();
+      const b = briefRef.current;
+      if (b && b !== LOCKED && !isDailyLimit(b)) void clientsApi.getBrief(client.id).then(setBrief);
+    },
+  });
   // [ASYNC-EXTRACT] Extraction runs in the background sweep now, so the timeline must POLL to reflect
   // completion (before this, a note sat on "analysing…" forever until a manual action). Poll every 4s
   // while any note is queued/processing; stop the moment all notes are terminal (done/failed).
@@ -1445,6 +1456,7 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
         packs={packs}
       />
       {/* Connect WhatsApp: new messages that wait because the rep has none left */}
+      <ReadingWhatsApp reading={waRead.reading} />
       <WaitingWhatsApp waiting={waRead.waiting} onAddMessages={onOpenSubscription} />
 
       {/* [P69 · owner] the core promise, first on the page: what the client said they care about, each with its source */}
@@ -1461,7 +1473,7 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
           /* [P99 · owner, Prompt 92] 200 brief opens a day: said kindly, and that it resets tomorrow */
           <p role="status" data-testid="brief-daily-limit" className="ui-secondary">{brief.dailyLimit}</p>
         ) : (
-          brief && <BriefPanel brief={brief} clientId={client.id} onChange={() => void clientsApi.getBrief(client.id).then(setBrief)} />
+          brief && <><ReadingWhatsApp reading={waRead.reading} brief /><BriefPanel brief={brief} clientId={client.id} onChange={() => void clientsApi.getBrief(client.id).then(setBrief)} /></>
         )}
       </Accordion>
 

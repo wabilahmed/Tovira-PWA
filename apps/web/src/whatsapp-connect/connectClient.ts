@@ -75,6 +75,8 @@ export interface ConnectApi {
   /** Read on demand: hand this client's waiting WhatsApp messages to the reader. `waiting` stay unread because the rep
    *  has no messages left. Never fails: anything but a real answer is { read: 0, waiting: 0 }. */
   read(clientId: string): Promise<{ read: number; waiting: number }>;
+  /** "Not followed yet": hide a number for good (it stays hidden even if it messages again). false = it did not happen. */
+  hide(number: string): Promise<boolean>;
 }
 
 const STATES: readonly string[] = ['not_connected', 'connected', 'disconnected'];
@@ -175,6 +177,10 @@ export class ConnectClient implements ConnectApi {
     const b = r?.status === 200 ? (r.body as { read?: unknown; waiting?: unknown } | null) : null;
     const n = (v: unknown): number => (typeof v === 'number' && Number.isFinite(v) && v > 0 ? Math.floor(v) : 0);
     return { read: n(b?.read), waiting: n(b?.waiting) };
+  }
+  async hide(number: string): Promise<boolean> {
+    const r = await this.send('/whatsapp/connect/hide', 'POST', { number });
+    return r?.status === 200 && (r.body as { ok?: unknown } | null)?.ok === true;
   }
 }
 const isRef = (x: unknown): x is ClientRef => !!x && typeof x === 'object' && typeof (x as ClientRef).id === 'string' && typeof (x as ClientRef).name === 'string';

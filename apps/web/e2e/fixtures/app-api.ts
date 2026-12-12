@@ -109,6 +109,13 @@ export async function stubConnect(context: BrowserContext, stub: ConnectStub): P
     };
     if (method === 'GET' && path === '/') return route.fulfill(json(200, stub.status));
     if (method === 'GET' && path === '/contacts') return route.fulfill(json(200, { contacts: stub.contacts.map((c) => ({ joins: null, ask: [], ...c })), notFollowedYet: stub.notFollowedYet ?? [] }));
+    if (method === 'POST' && path === '/hide') {
+      // "Not followed yet": a listed number is hidden for good; a number that is not listed answers 404
+      const number = (body as { number?: unknown } | null)?.number;
+      if (typeof number !== 'string' || !(stub.notFollowedYet ?? []).includes(number)) return route.fulfill(json(404, {}));
+      stub.notFollowedYet = (stub.notFollowedYet ?? []).filter((n) => n !== number);
+      return route.fulfill(json(200, { ok: true }));
+    }
     if (method === 'POST' && path === '/read') return route.fulfill(json(200, stub.read ?? { read: 0, waiting: 0 }));
     if (method === 'POST' && path === '/start') {
       // the server refuses to open Meta's window until the rep has ticked "I understand"

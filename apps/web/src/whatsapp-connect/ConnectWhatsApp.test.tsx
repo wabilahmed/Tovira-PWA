@@ -61,7 +61,22 @@ describe('Connect WhatsApp: the intro', () => {
     expect(intro).toHaveTextContent('You pick which clients Tovira follows.');
     expect(intro).toHaveTextContent('Tovira reads only those chats.');
     expect(intro).toHaveTextContent('Tovira never sends a message and never replies for you.');
-    expect(intro).toHaveTextContent('You keep using your WhatsApp Business app as before.');
+    // Pin moved (owner, Prompt 94 small fixes, 12 Dec): the line read "You keep using your WhatsApp Business app as
+    // before." and sat right above three things that change. The owner's words now lead into them: "You keep using your
+    // WhatsApp Business app. Three things change:". The old bullet and "Connecting changes three things on your
+    // WhatsApp." are gone.
+    expect(intro).not.toHaveTextContent('as before');
+    expect(intro).not.toHaveTextContent('Connecting changes three things on your WhatsApp.');
+    const before = within(intro).getByTestId('connect-before');
+    expect(before).toHaveTextContent('You keep using your WhatsApp Business app. Three things change:');
+    const lead = within(before).getByText('You keep using your WhatsApp Business app. Three things change:');
+    expect(lead.nextElementSibling?.tagName, 'the sentence leads straight into the list').toBe('UL');
+    expect([...lead.nextElementSibling!.children].map((li) => li.textContent)).toEqual([
+      'Disappearing messages and view once are turned off.',
+      'Your linked devices are logged out, such as WhatsApp Web. You can link them again afterwards, up to four. WhatsApp for Windows and WearOS cannot be linked.',
+      'Your broadcast lists become read-only.',
+    ]);
+    expect(intro.textContent!.match(/You keep using your WhatsApp Business app/g), 'said once').toHaveLength(1);
     expect(screen.getByRole('button', { name: 'Connect WhatsApp' })).toBeInTheDocument();
     noErrorStyling();
   });
@@ -434,6 +449,32 @@ describe('Connect WhatsApp: Not followed yet (owner, Prompt 94 follow-up)', () =
     await user.click(screen.getByRole('button', { name: 'Follow this client' }));
     expect(await screen.findByTestId('connect-error-follow')).toHaveTextContent('Couldn’t follow those clients just now. Nothing changed. Try again.');
     expect(screen.getByRole('textbox', { name: 'Client’s name for +15550008888' })).toHaveValue('Buyer E');
+  });
+  it('Hide: next to Add; it tells the server, the number leaves the list, and hidden numbers stay hidden (owner, Prompt 94 small fixes)', async () => {
+    const a = api();
+    const { user } = setup(a);
+    const box = await screen.findByTestId('connect-unsaved');
+    expect(box).toHaveTextContent('Hide a number and it stays hidden, even if it messages again.');
+    const row = within(box).getByText('+15550009999').closest('li')!;
+    expect(within(row).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Add +15550009999', 'Hide +15550009999']);
+    await user.click(within(box).getByRole('button', { name: 'Hide +15550009999' }));
+    expect(a.hide).toHaveBeenCalledTimes(1);
+    expect(a.hide).toHaveBeenCalledWith('+15550009999');
+    await waitFor(() => expect(box).not.toHaveTextContent('+15550009999'));
+    expect(box).toHaveTextContent('+15550008888'); // the other stays
+    expect(a.follow).not.toHaveBeenCalled();
+    noErrorStyling();
+    // the last one hidden: the whole section goes
+    await user.click(within(box).getByRole('button', { name: 'Hide +15550008888' }));
+    await waitFor(() => expect(screen.queryByTestId('connect-unsaved')).toBeNull());
+  });
+  it('NEGATIVE: the hide failed: a plain line, and the number stays', async () => {
+    const a = api({ hide: vi.fn(async () => false) });
+    const { user } = setup(a);
+    await user.click(await screen.findByRole('button', { name: 'Hide +15550009999' }));
+    expect(await screen.findByTestId('connect-error-hide')).toHaveTextContent('Couldn’t hide that number just now. Nothing changed. Try again.');
+    expect(screen.getByRole('alert')).toBeInTheDocument();
+    expect(screen.getByTestId('connect-unsaved')).toHaveTextContent('+15550009999');
   });
   it('NEGATIVE: hidden when there are none', async () => {
     setup(statusApi(CONNECTED));

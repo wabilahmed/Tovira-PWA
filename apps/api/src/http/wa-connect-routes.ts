@@ -23,6 +23,7 @@ import { BadJsonError, extractToken, readJsonBody, readRawBody, sendJson } from 
  *   POST   /whatsapp/connect/unfollow      { key, keep }                                                 rep
  *   POST   /whatsapp/connect/history       { keys }  confirm which clients' history to read.             rep
  *   POST   /whatsapp/connect/read          { clientId }  read that client's waiting messages now.        rep
+ *   POST   /whatsapp/connect/hide          { number }  hide a number under "Not followed yet".            rep
  *   DELETE /whatsapp/connect               { keep }  disconnect.                                         rep
  *
  * There is no route that sends a message, and none that registers or deregisters a number.
@@ -155,6 +156,13 @@ export async function handleWaConnectRoute(req: IncomingMessage, res: ServerResp
     if (!r.ok && r.reason === 'out_of_messages') { sendJson(res, 402, { error: 'out_of_messages', message: COPY.notEnough }); return true; }
     if (!r.ok) { sendJson(res, 409, { error: r.reason }); return true; }
     sendJson(res, 200, await wa.service.status(userId));
+    return true;
+  }
+  if (path === '/whatsapp/connect/hide') {
+    const b = await jsonBody(req, res); if (!b) return true;
+    if (typeof b.number !== 'string' || !/\d{5,}/.test(b.number.replace(/\D/g, ''))) { sendJson(res, 400, { error: 'validation' }); return true; }
+    if (!(await wa.service.hide(userId, b.number))) { sendJson(res, 404, { error: 'not_found' }); return true; }
+    sendJson(res, 200, { ok: true });
     return true;
   }
   if (path === '/whatsapp/connect/read') {

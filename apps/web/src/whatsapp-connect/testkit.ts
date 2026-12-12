@@ -35,6 +35,7 @@ export function fakeApi(over: Partial<ConnectApi> = {}): ConnectApi {
     history: vi.fn(async () => ({ ok: true as const, status: { ...FOLLOWING, history: { state: 'reading' as const, progress: null } } })),
     disconnect: vi.fn(async () => ({ ...NOT_CONNECTED, state: 'disconnected' as const, disconnectedBy: 'you' as const })),
     read: vi.fn(async () => ({ read: 0, waiting: 0 })),
+    hide: vi.fn(async () => true),
     ...over,
   };
 }

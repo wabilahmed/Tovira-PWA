@@ -96,6 +96,9 @@ test('390px: from + New client to connected, the picker, older messages and the 
 
   // 2c. before you connect: the three things connecting changes, and "I understand" (never ticked for the rep)
   const before = page.getByTestId('connect-before');
+  // (owner, Prompt 94 small fixes, 12 Dec) the owner's sentence leads into the three changes; "as before" is gone
+  await expect(before).toContainText('You keep using your WhatsApp Business app. Three things change:');
+  await expect(page.getByTestId('connect-intro')).not.toContainText('as before');
   await expect(before).toContainText('Disappearing messages and view once are turned off.');
   await expect(before).toContainText('Your linked devices are logged out, such as WhatsApp Web. You can link them again afterwards, up to four.');
   await expect(before).toContainText('Your broadcast lists become read-only.');
@@ -158,9 +161,22 @@ test('390px: from + New client to connected, the picker, older messages and the 
   await expect(unsaved.getByRole('button', { name: 'Follow this client' })).toBeDisabled();
   await unsaved.getByRole('textbox', { name: 'Client’s name for +15550009999' }).fill('Buyer J');
   await centre(page, 'connect-unsaved');
+  await expect(unsaved.getByRole('button', { name: 'Hide +15550008888' })).toBeVisible(); // Hide sits next to Add
   await shot(page, 'p94-23-not-followed-yet-name');
   await unsaved.getByRole('button', { name: 'Cancel' }).click();
   expect(stub.calls.some((c) => c.path === '/follow')).toBe(false);
+
+  // 7b2. Hide (owner, Prompt 94 small fixes): the number leaves the list, and it stays hidden
+  await expect(unsaved).toContainText('Hide a number and it stays hidden, even if it messages again.');
+  const [addBox, hideBox] = [await unsaved.getByRole('button', { name: 'Add +15550008888' }).boundingBox(), await unsaved.getByRole('button', { name: 'Hide +15550008888' }).boundingBox()];
+  expect(Math.abs(addBox!.y - hideBox!.y), 'Hide is on the same line as Add').toBeLessThan(2);
+  await unsaved.getByRole('button', { name: 'Hide +15550008888' }).click();
+  await expect(unsaved).not.toContainText('+15550008888');
+  await expect(unsaved).toContainText('+15550009999');
+  expect(stub.calls.find((c) => c.path === '/hide')?.body).toEqual({ number: '+15550008888' });
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  await centre(page, 'connect-unsaved');
+  await shot(page, 'p94-25-not-followed-yet-hidden');
 
   // 7c. never merged by name: Client A shares a name with a client, so the rep is asked; a new client is the default
   await page.getByRole('button', { name: 'Follow these clients' }).click();
@@ -405,6 +421,55 @@ test('390px: read on demand: opening a client reads its waiting messages; with n
   await expect(page.getByRole('heading', { level: 1, name: 'Sara Khan' })).toBeVisible();
   await expect.poll(() => stub.calls.filter((c) => c.path === '/read').length).toBe(3);
   await expect(page.getByTestId('wa-waiting')).toHaveCount(0);
+});
+
+test('390px: "Reading 4 new messages" on the client page and on the brief while they are read; then both go and the brief is read again', async ({ page, context }) => {
+  const stub = connectStub({ status: connected({ following: 3, history: { state: 'done', progress: null } }), read: { read: 4, waiting: 0 } });
+  await stubApi(context);
+  await stubConnect(context, stub);
+  // the app's processing status: this client's new messages are being read, until the test says they are done
+  const state = { working: true, briefs: 0 };
+  const item = { noteId: 'w1', clientId: 'c1', clientName: 'Sara Khan', kind: 'chat', state: 'working', stage: 'reading', messageCount: 4, etaMinutes: 1, startedAt: Date.now(), settledAt: null };
+  const answer = (body: unknown) => ({ status: 200, contentType: 'application/json', body: JSON.stringify(body) });
+  await context.route((u) => u.pathname === '/api/processing', (route) => route.fulfill(answer(state.working ? { items: [item], working: 1 } : { items: [], working: 0 })));
+  const brief = (concerns: string[]) => ({ clientName: 'Sara Khan', empty: false, openPromises: [], needsConfirmation: [], keyPeople: [], personalNotes: [], concerns, relatedNotes: [] });
+  await context.route((u) => u.pathname === '/api/clients/c1/brief', (route) => { state.briefs += 1; return route.fulfill(answer(brief(state.working ? ['Wants the larger unit'] : ['Wants the larger unit', 'Needs delivery before the holidays']))); });
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, stub, '/app?client=c1');
+
+  // 26. the client page
+  const line = page.getByTestId('wa-reading');
+  await expect(line).toHaveText('Reading 4 new messages');
+  expect(await line.evaluate((el) => getComputedStyle(el).color), 'calm: not the alert colour').not.toBe(ALERT);
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(await marks(page)).toEqual([]);
+  stub.read = { read: 0, waiting: 0 }; // they were handed over once; a later read finds nothing new
+  await line.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await shot(page, 'p94-26-client-reading-new-messages');
+
+  // 27. the brief
+  await page.getByRole('button', { name: 'Pre-meeting brief' }).click();
+  const onBrief = page.getByTestId('wa-reading-brief');
+  await expect(onBrief).toHaveText('Reading 4 new messages. This brief will update when it is done.');
+  await expect(page.getByText('Needs delivery before the holidays')).toHaveCount(0);
+  expect(state.briefs).toBe(1);
+  await onBrief.evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await shot(page, 'p94-27-brief-reading-new-messages');
+
+  // done: both lines go, and the brief is read again and shows the new detail
+  state.working = false;
+  await expect(line).toHaveCount(0, { timeout: 20_000 });
+  await expect(onBrief).toHaveCount(0);
+  await expect(page.getByText('Needs delivery before the holidays')).toBeVisible();
+  expect(state.briefs).toBe(2);
+});
+
+test('390px: one new message reads "Reading 1 new message"', async ({ page, context }) => {
+  const stub = connectStub({ status: connected({ following: 3, history: { state: 'done', progress: null } }), read: { read: 1, waiting: 0 } });
+  await stubApi(context);
+  await stubConnect(context, stub);
+  await open(page, stub, '/app?client=c1');
+  await expect(page.getByTestId('wa-reading')).toHaveText('Reading 1 new message');
 });
 
 test('switched off: a client page asks nothing of the connection', async ({ page, context }) => {
