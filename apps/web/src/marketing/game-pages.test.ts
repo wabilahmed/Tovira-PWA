@@ -136,6 +136,16 @@ describe('[P89] search: sitemap and robots', () => {
     expect(robots).toContain('Disallow: /app');
     expect(robots).not.toMatch(/Disallow: \/game/);
   });
+
+  // [owner, 12 Dec] "Disallow: /app" is a prefix rule: it would also block a future page such as /apply. The app is
+  // kept out by two exact rules instead: the address /app itself, and everything under /app/.
+  it('robots.txt keeps out /app and everything under it, and nothing else that starts with "app"', () => {
+    const lines = read('apps/web/public/robots.txt').split('\n').map((l) => l.trim());
+    expect(lines).toContain('Disallow: /app$');
+    expect(lines).toContain('Disallow: /app/');
+    expect(lines).not.toContain('Disallow: /app');
+    expect(lines.filter((l) => /^(Allow|Disallow|Sitemap|User-agent):/.test(l))).toEqual(['User-agent: *', 'Allow: /', 'Disallow: /app$', 'Disallow: /app/', 'Disallow: /ops', 'Disallow: /reset-password', 'Disallow: /verify-email', 'Sitemap: https://tovira.io/sitemap.xml']);
+  });
 });
 
 describe('[P89] routing: the clean addresses reach the pages', () => {
