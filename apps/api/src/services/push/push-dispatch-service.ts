@@ -26,6 +26,7 @@ export const TIME_CRITICAL: ReadonlySet<string> = new Set<NotificationType>([
   'daily_digest', // the single daily discretionary push (DailyDigestService)
   'erasure_pending', // ERASURE: a legal notice the rep must see, not silent
   'erasure_completed',
+  'whatsapp_pick', // [P100-F2] time-critical by nature: Meta's 24 hours for chat history are running
 ]);
 
 export interface PushableAlert {

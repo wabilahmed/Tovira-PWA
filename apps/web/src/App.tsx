@@ -106,6 +106,8 @@ import { ConnectClient } from './whatsapp-connect/connectClient.js';
 import { WhatsAppConnectProvider } from './whatsapp-connect/useWhatsAppConnect.js';
 import { ConnectWhatsApp } from './whatsapp-connect/ConnectWhatsApp.js';
 import { WhatsAppConnectSetting } from './whatsapp-connect/WhatsAppConnectSetting.js';
+import { ConnectWindowNotice } from './whatsapp-connect/ConnectWindowNotice.js';
+import { useReadWaiting, WaitingWhatsApp } from './whatsapp-connect/useReadWaiting.js';
 import { DisclosureLine } from './settings/DisclosureLine.js';
 import { BriefOpenPromises } from './brief/BriefOpenPromises.js';
 import { AppShell } from './shell/AppShell.js';
@@ -741,6 +743,7 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
               processing={itemsFor(open.id)}
               onCaptured={(kind) => announce(kind, open.name)}
               onRetry={async (noteId) => { const ok = await processingApi.retry(noteId); processing.kick(); return ok; }}
+              onWaitingRead={processing.kick}
             />
             <LeadStatusSheet client={statusSheetFor} suggestion={statusSheetFor ? suggestions.get(statusSheetFor.id) ?? null : null} onClose={() => setStatusSheetFor(null)} onPick={(s, outcome) => void changeLeadStatus(statusSheetFor!, s, { outcome })} />
             <OutcomeSheet client={outcomeFor} onClose={() => setOutcomeFor(null)} onPick={(o) => { const c = outcomeFor!; setOutcomeFor(null); void setClientOutcome(c, o); }} />
@@ -842,6 +845,9 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
 
       <AiPausedBanner paused={aiPaused} />{/* [AUDIT item 4] ops AI-pause — processing delayed, not broken */}
       <PaymentBanner ent={billing} />{/* [BILLING-DUNNING] shown on every visit while a payment has failed */}
+      {/* Connect WhatsApp (owner, Prompt 94 follow-up): connected, nobody picked yet, and the 24 hours to bring in chat
+          history are running. Shown on every screen but the Connect screen itself (which says it too); no dismiss. */}
+      {view !== 'connect' && <ConnectWindowNotice onPick={() => { setConnectPicker(true); navigate('connect'); }} />}
 
       {view === 'getstarted' && seeding && (
         <Page testId="getstarted-page" label="Get started">
@@ -959,7 +965,7 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
           <Section title="Notifications"><NotificationSetup state={readPushState()} api={notificationApi} /></Section>
           <WhatsAppSetting />
           {/* Connect WhatsApp (absent while switched off for the rep) */}
-          <WhatsAppConnectSetting onOpen={(where) => { setConnectPicker(where === 'picker'); navigate('connect'); }} />
+          <WhatsAppConnectSetting onOpen={(where) => { setConnectPicker(where === 'picker'); navigate('connect'); }} onClientsRemoved={() => void reloadClients()} />
           <Section title="Tell clients you keep notes"><DisclosureLine /></Section>
         </Page>
       )}
@@ -973,6 +979,7 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
           back={backTo('clients')}
           onImportChat={() => { setClientsAction('newFromChat'); navigate('clients'); }}
           onOpenSubscription={openSubscription}
+          onClientsRemoved={() => void reloadClients()}
         />
       )}
 
@@ -1145,7 +1152,7 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
           {isDesktop && (
             <div className="tov-split__detail">
               {open ? (
-                <ClientDetail client={open} clients={clients.map((c) => ({ id: c.id, name: c.name }))} onBack={() => setOpen(null)} onSubscribe={startCheckout} onOpenLeadSheet={() => setStatusSheetFor(open)} timeZone={session.user.timezone} billingStatus={billing?.status} onOpenClient={(id) => { const c = clients.find((x) => x.id === id); if (c) setOpen(c); }} onRenamed={applyRename} initialImport={sharedFor && sharedFor.clientId === open.id ? sharedFor : undefined} onOpenSubscription={openSubscription} processing={itemsFor(open.id)} onCaptured={(kind) => announce(kind, open.name)} onRetry={async (noteId) => { const ok = await processingApi.retry(noteId); processing.kick(); return ok; }} />
+                <ClientDetail client={open} clients={clients.map((c) => ({ id: c.id, name: c.name }))} onBack={() => setOpen(null)} onSubscribe={startCheckout} onOpenLeadSheet={() => setStatusSheetFor(open)} timeZone={session.user.timezone} billingStatus={billing?.status} onOpenClient={(id) => { const c = clients.find((x) => x.id === id); if (c) setOpen(c); }} onRenamed={applyRename} initialImport={sharedFor && sharedFor.clientId === open.id ? sharedFor : undefined} onOpenSubscription={openSubscription} processing={itemsFor(open.id)} onCaptured={(kind) => announce(kind, open.name)} onRetry={async (noteId) => { const ok = await processingApi.retry(noteId); processing.kick(); return ok; }} onWaitingRead={processing.kick} />
               ) : (
                 <p style={{ color: 'var(--text-secondary)' }}>Select a client to open their book.</p>
               )}
@@ -1180,7 +1187,7 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
   );
 }
 
-function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onSubscribe, onOpenLeadSheet, timeZone, billingStatus, onOpenClient, initialImport, onOpenSubscription, onRenamed, processing = [], onCaptured, onRetry }: { client: ClientSummary; clients?: Array<{ id: string; name: string }>; onBack: () => void; /** [P39-8] where back goes ("Clients", "Find", "Today") */ backLabel?: string; onSubscribe: (plan: Plan) => void; onOpenLeadSheet?: () => void; timeZone?: string; billingStatus?: string; onOpenClient?: (clientId: string) => void; /** [P36-2] a shared chat to import here, prefilled */ initialImport?: { content: string; contentB64: string }; /** [P37] */ onOpenSubscription?: () => void; /** [P49] the client was renamed (or the rename undone) */ onRenamed?: (c: ClientSummary) => void; /** [P65] what Tovira is doing with this client's captures */ processing?: ProcessingItem[]; /** [P65] the rep just sent something */ onCaptured?: (kind: CaptureKind) => void; /** [P65] Try again */ onRetry?: (noteId: string) => Promise<boolean> }): JSX.Element {
+function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onSubscribe, onOpenLeadSheet, timeZone, billingStatus, onOpenClient, initialImport, onOpenSubscription, onRenamed, processing = [], onCaptured, onRetry, onWaitingRead }: { client: ClientSummary; clients?: Array<{ id: string; name: string }>; onBack: () => void; /** [P39-8] where back goes ("Clients", "Find", "Today") */ backLabel?: string; onSubscribe: (plan: Plan) => void; onOpenLeadSheet?: () => void; timeZone?: string; billingStatus?: string; onOpenClient?: (clientId: string) => void; /** [P36-2] a shared chat to import here, prefilled */ initialImport?: { content: string; contentB64: string }; /** [P37] */ onOpenSubscription?: () => void; /** [P49] the client was renamed (or the rename undone) */ onRenamed?: (c: ClientSummary) => void; /** [P65] what Tovira is doing with this client's captures */ processing?: ProcessingItem[]; /** [P65] the rep just sent something */ onCaptured?: (kind: CaptureKind) => void; /** [P65] Try again */ onRetry?: (noteId: string) => Promise<boolean>; /** Connect WhatsApp: waiting messages were just handed to the reader */ onWaitingRead?: () => void }): JSX.Element {
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [pending, setPending] = useState<PendingRecording[]>([]);
   // [P84-9] the packs a chat waiting for messages offers (labels only); none for a trial
@@ -1245,6 +1252,10 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
   useEffect(() => {
     void outbox.flush().then(refresh);
   }, []);
+  // Connect WhatsApp (owner, Prompt 94 follow-up): "Opening a client or a brief reads any waiting messages for that
+  // client first, if the rep has messages left." Messages handed to the reader show the way an import does: the
+  // processing status is asked again (the status card) and so are this client's notes. Never holds the page.
+  const waRead = useReadWaiting(client.id, () => { onWaitingRead?.(); refresh(); });
   // [ASYNC-EXTRACT] Extraction runs in the background sweep now, so the timeline must POLL to reflect
   // completion (before this, a note sat on "analysing…" forever until a manual action). Poll every 4s
   // while any note is queued/processing; stop the moment all notes are terminal (done/failed).
@@ -1433,6 +1444,8 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
         onUpdatePayment={onOpenSubscription}
         packs={packs}
       />
+      {/* Connect WhatsApp: new messages that wait because the rep has none left */}
+      <WaitingWhatsApp waiting={waRead.waiting} onAddMessages={onOpenSubscription} />
 
       {/* [P69 · owner] the core promise, first on the page: what the client said they care about, each with its source */}
       <Accordion id="cares" title={CARES_TITLE} summary={caresSummary(overview?.caresAbout)} open={sections.cares} onToggle={() => toggle('cares')}>
@@ -1441,7 +1454,7 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
 
       <Accordion id="meeting" title="Before your next meeting" summary={thingsToKeep > 0 ? `${thingsToKeep} thing${thingsToKeep === 1 ? '' : 's'} to keep in mind` : null} open={sections.meeting} onToggle={() => toggle('meeting')}>
         {pointers.pointers.length > 0 && <PointersCard clientName={client.name} clientId={client.id} pointers={pointers.pointers} disclosure={pointers.disclosure} />}
-        <button onClick={() => void clientsApi.getBrief(client.id).then(setBrief)} style={{ marginTop: 'var(--space-3)' }}>Pre-meeting brief</button>
+        <button onClick={() => void waRead.read().then(() => clientsApi.getBrief(client.id)).then(setBrief)} style={{ marginTop: 'var(--space-3)' }}>Pre-meeting brief</button>
         {brief === LOCKED ? (
           <Locked onSubscribe={onSubscribe} status={billingStatus} />
         ) : isDailyLimit(brief) ? (

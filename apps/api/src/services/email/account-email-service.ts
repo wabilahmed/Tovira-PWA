@@ -227,6 +227,23 @@ export class AccountEmailService {
       });
   }
 
+  /** [P100-F2 · owner, Prompt 94 follow-up] Connect WhatsApp: the rep connected but has not picked who Tovira follows,
+   *  and Meta only lets past chats be brought in for 24 hours. Once per connection (`connectionKey`). */
+  async sendWhatsAppPickReminder(userId: string, to: string, hoursLeft: number, connectionKey: string): Promise<boolean> {
+    const hours = `${hoursLeft} ${hoursLeft === 1 ? 'hour' : 'hours'}`;
+    const url = `${this.links.open}?view=connect`;
+    const intro = [
+      `Your WhatsApp is connected, but you have not picked who Tovira follows yet.`,
+      `You have about ${hours} left to bring in your past chats. WhatsApp only allows it in the first day after you connect.`,
+      `Pick your clients now and their history comes in with them. After that, a client you add starts from the day you add them, and you can still send older chats by export.`,
+    ];
+    return this.once(userId, `wa_pick_reminder:${connectionKey}`, to, `Pick your clients: about ${hours} left`, `${intro.join('\n\n')}\n\nPick your clients:\n${url}`, {
+      heading: `About ${hours} left to bring in your chats`,
+      intro,
+      button: { label: 'Pick your clients', url },
+    });
+  }
+
   async sendTrialEnded(userId: string, to: string): Promise<boolean> {
     return this.once(userId, 'trial_ended', to, 'Your Tovira trial has ended',
       `Your Tovira trial has ended. Your book is preserved and you can still export it any time.\n\n` +

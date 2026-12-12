@@ -44,7 +44,9 @@ describe('[NOTIF-REWORK] time-critical alerts push uncapped', () => {
     const { sent } = await svc.dispatch('u', alerts, NOW);
     expect(sent).toHaveLength(4);
     expect(sender.send).toHaveBeenCalledTimes(4);
-    expect([...TIME_CRITICAL].sort()).toEqual(['daily_digest', 'erasure_completed', 'erasure_pending', 'import_complete', 'pre_meeting_nudge', 'promise_due_today']);
+    // [owner, Prompt 94 follow-up, 12 Dec] 'whatsapp_pick' added: the owner asked for a push reminder to pick clients
+    // while Meta's 24 hours for chat history are still open. Nothing else in the list changed.
+    expect([...TIME_CRITICAL].sort()).toEqual(['daily_digest', 'erasure_completed', 'erasure_pending', 'import_complete', 'pre_meeting_nudge', 'promise_due_today', 'whatsapp_pick']);
   });
 
   it('the same alert firing twice produces one push, not two (dedup preserved)', async () => {

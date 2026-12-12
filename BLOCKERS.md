@@ -342,27 +342,39 @@ Built behind a switch that is off for everyone (WA_CONNECT_ENABLED false, empty 
   is one extraction call (plus the pointer call) per quiet conversation, so a trickle of very short conversations costs
   more per message than a 120-message import piece. Knobs: WA_CONNECT_QUIET_MINUTES (30), WA_CONNECT_MAX_WAIT_MINUTES
   (360). The owner alert at AED 9 per 1,000 entitled messages covers a rep on the feed.
-- **Deleting what came through the connection leaves the client record** (name and number), because a rep cannot
-  delete a client anywhere in the product ([P90-5]). The notes, and everything read from them, are deleted. Client
-  pointers already written from those notes are not recomputed.
+- **CLOSED 12 Dec (Prompt 94 follow-up):** deleting what came through the connection also removes a client that exists
+  only because of the connection (made by a pick, and with no note, promise, date, meeting, need or picture left on it).
+  A client that existed before, or holds anything else, stays. Client pointers already written are not recomputed.
 - **After a message is read into a note, a later edit or delete in WhatsApp does not change the note** (the same as an
   export taken before the edit). Before the read, both are honoured.
 - **History voice notes and media are placeholders.** Meta sends history media as `media_placeholder`; the follow-up
   media webhooks (14 days) are not documented well enough to build on. Live customer voice notes are transcribed. A
   rep's own voice notes are not documented as echoed.
-- **Only saved contacts can be followed.** A chat with a number that is not in the rep's WhatsApp contacts never
-  appears in the picker (showing it would mean keeping who wrote to the rep before the rep picked them).
+- **CLOSED 12 Dec (Prompt 94 follow-up):** a number that is not a saved contact and writes to the rep is listed under
+  "Not followed yet" by its number alone (at most 200, cleared on disconnect; old history and the rep's own outgoing
+  messages do not list a number). The rep adds it with a name. There is no way yet to remove one number from the list.
 - **The contact list is stored** (names and numbers of every WhatsApp contact, no messages) while connected, for the
   picker. Deleted on "delete everything" and with the account; kept on "keep".
-- **No yellow mark on the new app screens.** marker-app.guard.test.ts allows the mark only on what Tovira caught
-  (receipts). Prompt 94 says "one or two yellow marks per screen"; the pin was not moved without the owner saying which
-  rule wins. The Meta sign-up page (served by the API) has one mark.
-- **"Delete" buttons on the new screens are plain**, with "This cannot be undone." beside them: the same guard pins
-  the delete style to four files.
+- **CLOSED 12 Dec (Prompt 94 follow-up):** the owner's rule is one or two yellow marks per screen on what matters most;
+  the guard and plan/brand.md were updated, and delete controls use alert red.
 - **Terms and Privacy are drafts only.** Before the switch is opened to anyone but the owner: the Privacy page's
   processor list and the notice it promises ([P67] switch-on rule), through the lawyer.
 - **Disconnect on Meta's side.** Meta documents no call for a partner to end a coexistence connection. Tovira deletes
   its token and stops the webhooks; the rep is told to disconnect in the WhatsApp Business app as well.
+- **[Prompt 94 follow-up, 12 Dec] Erased and restricted people.** While a request is open, the person's messages are
+  dropped on arrival (not held) and they cannot be followed; the name match is the wide one the restriction uses, so a
+  contact who shares one word of the name loses feed messages for the length of the review (an export brings them
+  back). After the erasure the match is the exact name, the contact row is deleted and a keyed fingerprint of the
+  number is kept. The number is known only if the person was in the rep's WhatsApp contact list: an erased person who
+  was never a saved contact can still show as a bare number under "Not followed yet", and is refused only if the rep
+  types the erased name.
+- **[Prompt 94 follow-up] Joining a client by phone number** needs the same digits, a "00" prefix, or a local form with
+  a leading 0 whose 7+ remaining digits end the WhatsApp number. Anything else is a new client (or the rep is asked,
+  when the name is the same).
+- **[Prompt 94 follow-up] Read on demand does not make the brief wait.** Opening a client hands its waiting messages to
+  the reader at once; the read itself takes the usual time, so a brief opened in the same minute may not include them.
+- **[Prompt 94 follow-up] One reminder** (push and email) when 12 of Meta's 24 hours are left. Push has never been
+  proven on a real phone ([P46]); the email is the one that can be relied on.
 
 ## [P94] Recolour follow-ups: one mark at a time, plain grey bubbles, one status colour (owner, 30 Nov)
 - **The yellow "Your note" bubble on Today:** the colour was wrong, the label was right. A receipt drawn from its quote (before the stored note loads, or when it cannot be found) was drawn as the client's. A bubble under "Your note" or "Voice note" is now the rep's whatever side it was given, and one rule (`isMarked` in `receipts/ReceiptThread.tsx`) decides the mark: never the rep's own.

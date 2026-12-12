@@ -43,6 +43,7 @@ const CALLS: Record<string, (s: AccountEmailService) => Promise<unknown>> = {
   sendSubscriptionConfirmed: (s) => s.sendSubscriptionConfirmed('u9', 'a@x.com', 'evt', T),
   sendSubscriptionCanceled: (s) => s.sendSubscriptionCanceled('u10', 'a@x.com', 'evt'),
   sendAccountDeleted: (s) => s.sendAccountDeleted('u11', 'a@x.com'),
+  sendWhatsAppPickReminder: (s) => s.sendWhatsAppPickReminder('u12', 'a@x.com', 12, 'wa-pick-1'),
 };
 
 describe('[P32] no VAT wording in any email', () => {

@@ -23,6 +23,8 @@ export interface WaConnection {
   historyLastChunkAt: number | null;
   /** Messages to read per followed contact, counted once when the history has arrived. */
   historyCounts: Record<string, number> | null;
+  /** [P100-F2] When the rep was reminded to pick before Meta's 24 hours for history run out. Null = not reminded. */
+  pickRemindedAt: number | null;
 }
 
 export interface WaContact {
@@ -92,7 +94,7 @@ export interface WaConnectStore {
   releaseHeld(userId: string, keep: string[]): Promise<void>;
   /** Atomically claim (pending → reading) every contact's pending messages when the conversation has been quiet for
    *  `quietMs` or its oldest pending message has waited `maxWaitMs`; a claim older than `staleMs` is taken again. */
-  claimQuiet(userId: string, nowMs: number, quietMs: number, maxWaitMs: number, staleMs: number): Promise<WaFeedMessage[]>;
+  claimQuiet(userId: string, nowMs: number, quietMs: number, maxWaitMs: number, staleMs: number, onlyKeys?: string[]): Promise<WaFeedMessage[]>;
   /** Read into a note (or found to be nothing new: noteId null): the text and media id are cleared. */
   markRead(userId: string, messageIds: string[], noteId: string | null): Promise<void>;
   unclaim(userId: string, messageIds: string[]): Promise<void>;
@@ -103,6 +105,17 @@ export interface WaConnectStore {
   /** Delete only what was not read yet (for one contact, or all). */
   forgetUnread(userId: string, contactKey?: string): Promise<void>;
   forgetContacts(userId: string): Promise<void>;
+
+  // ----- [P100-F5] numbers that wrote to the rep, are not saved contacts and are not followed: THE NUMBER ONLY -----
+  /** Add numbers (digits). Already listed = ignored; nothing is added once `cap` numbers are held. */
+  addUnsaved(userId: string, phones: string[], cap: number): Promise<void>;
+  listUnsaved(userId: string): Promise<string[]>;
+  /** Remove these numbers, or every number when `phones` is omitted. */
+  removeUnsaved(userId: string, phones?: string[]): Promise<void>;
+
+  // ----- [P100-F4] numbers of people whose erasure is complete: a keyed fingerprint only, never the number or a name -----
+  addBlocked(userId: string, fingerprints: string[]): Promise<void>;
+  listBlocked(userId: string): Promise<string[]>;
 }
 
 /** The Graph API calls Connect WhatsApp makes. Read and subscribe only. */

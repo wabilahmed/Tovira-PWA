@@ -1,9 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { Page, PageHeader, Section, Button, ActionRow, SearchInput } from '../ui/index.js';
+import { Page, PageHeader, Section, Button, ActionRow, SearchInput, TextInput, Marker } from '../ui/index.js';
 import { WAITING_FOR_MESSAGES } from '../processing/ProcessingCard.js';
 import { clientsCount, useWhatsAppConnect } from './useWhatsAppConnect.js';
 import { linkEnv, safariUrl } from './openLink.js';
-import type { ConnectApi, ConnectContact, ConnectHistory, ConnectStatus } from './connectClient.js';
+import type { ConnectApi, ConnectContact, ConnectHistory, ConnectStatus, FollowExtra } from './connectClient.js';
+import { EXPORT_BUTTON, WINDOW_CLOSED_LINE, timeLeftLine, useTimeLeft, windowClosed } from './window.js';
 
 /**
  * Connect WhatsApp, the signed-in screen. The second way to bring chats in, equal to exporting one: the rep connects
@@ -13,10 +14,18 @@ import type { ConnectApi, ConnectContact, ConnectHistory, ConnectStatus } from '
  * What is on screen follows the server's status: the intro (not connected, or disconnected), the link to Meta's
  * sign-up and the wait for it, the contacts arriving, the picker, the count of older messages and its confirmation,
  * and the summary. While it waits for something the status is asked again every few seconds.
+ *
+ * (owner, Prompt 94 follow-up, 12 Dec) Before Meta's window opens the rep is told what connecting changes on their
+ * WhatsApp and ticks "I understand". The picker follows connecting and says how long is left to bring in chat history
+ * (Meta allows it for 24 hours). A contact is never merged into a client by name: the same number joins quietly, the
+ * same name asks "Is this the same person?" and defaults to a new client. Numbers that are not saved contacts are
+ * listed under "Not followed yet". One or two marks a screen: the clients picked, the message count, "Connected".
  */
-type ErrorKind = 'start' | 'expired' | 'already_connected' | 'contacts' | 'follow' | 'unfollow' | 'history' | 'skip' | 'out_of_messages';
+type ErrorKind = 'start' | 'expired' | 'already_connected' | 'contacts' | 'follow' | 'unfollow' | 'history' | 'skip' | 'out_of_messages' | 'cannot_follow';
+/** The kinds whose line is the server's own. */
+type ServerLine = 'out_of_messages' | 'cannot_follow';
 interface Problem { kind: ErrorKind; message: string }
-export const CONNECT_ERRORS: Record<Exclude<ErrorKind, 'out_of_messages'>, string> = {
+export const CONNECT_ERRORS: Record<Exclude<ErrorKind, ServerLine>, string> = {
   start: 'Couldn’t start the connection just now. Check your internet and try again.',
   expired: 'That link ran out before WhatsApp was connected. Get a new link and try again.',
   already_connected: 'WhatsApp is already connected to your account. Here it is.',
@@ -33,11 +42,13 @@ export const DISCONNECTED_LINE = {
 const EXPORT_LINE = 'To bring in older history for a client, export that chat.';
 const count = (n: number): string => n.toLocaleString('en-US');
 
-export function ConnectWhatsApp({ onImportChat, onOpenSubscription, back, pollMs = 3000, startInPicker = false }: {
+export function ConnectWhatsApp({ onImportChat, onOpenSubscription, onClientsRemoved, back, pollMs = 3000, startInPicker = false }: {
   /** The existing import-a-chat flow (the export way in). */
   onImportChat: () => void;
   /** Where messages are added (Settings, Subscription). */
   onOpenSubscription: () => void;
+  /** A delete removed clients that existed only because of the connection: the app reads its client list again. */
+  onClientsRemoved?: (ids: string[]) => void;
   back?: { label: string; onBack: () => void };
   pollMs?: number;
   /** Opened from "Choose who Tovira follows". */
@@ -50,7 +61,11 @@ export function ConnectWhatsApp({ onImportChat, onOpenSubscription, back, pollMs
   const [problem, setProblem] = useState<Problem | null>(null);
   const [picking, setPicking] = useState(startInPicker);
   const [fromToday, setFromToday] = useState(false);
-  const fail = (kind: Exclude<ErrorKind, 'out_of_messages'>): void => setProblem({ kind, message: CONNECT_ERRORS[kind] });
+  // "I understand": never ticked for the rep, and asked again each time this screen is opened
+  const [understood, setUnderstood] = useState(false);
+  const timeLeft = useTimeLeft(status);
+  const closed = windowClosed(status);
+  const fail = (kind: Exclude<ErrorKind, ServerLine>): void => setProblem({ kind, message: CONNECT_ERRORS[kind] });
 
   const connected = status?.state === 'connected';
   const screen =
@@ -79,7 +94,7 @@ export function ConnectWhatsApp({ onImportChat, onOpenSubscription, back, pollMs
   }, [waiting, expiresAt, pollMs, refresh]);
 
   async function start(): Promise<void> {
-    if (!api) return;
+    if (!api || !understood) return; // the tick comes first: the server is told the rep understood
     setProblem(null); setBusy(true);
     const r = await api.start();
     setBusy(false);
@@ -129,9 +144,21 @@ export function ConnectWhatsApp({ onImportChat, onOpenSubscription, back, pollMs
                 <li>You keep using your WhatsApp Business app as before.</li>
               </ul>
             </Section>
+            <Section title="Before you connect" testId="connect-before">
+              <p className="ui-secondary">Connecting changes three things on your WhatsApp.</p>
+              <ul className="wac-points">
+                <li>Disappearing messages and view once are turned off.</li>
+                <li>Your linked devices are logged out, such as WhatsApp Web. You can link them again afterwards, up to four. WhatsApp for Windows and WearOS cannot be linked.</li>
+                <li>Your broadcast lists become read-only.</li>
+              </ul>
+              <label className="wac-tick">
+                <input type="checkbox" checked={understood} onChange={(e) => setUnderstood(e.target.checked)} />
+                <span className="wac-row__name">I understand</span>
+              </label>
+            </Section>
             {problemLine}
             <div>
-              <Button variant="primary" loading={busy} onClick={() => void start()}>
+              <Button variant="primary" loading={busy} disabled={!understood} onClick={() => void start()}>
                 {problem?.kind === 'expired' ? 'Get a new link' : status.state === 'disconnected' ? 'Connect WhatsApp again' : 'Connect WhatsApp'}
               </Button>
             </div>
@@ -157,9 +184,10 @@ export function ConnectWhatsApp({ onImportChat, onOpenSubscription, back, pollMs
       {screen === 'picker' && status && api && (
         <Picker
           api={api} following={status.following} problem={problem} problemLine={problemLine}
-          onProblem={(k) => (k ? fail(k) : setProblem(null))}
+          timeLeft={timeLeft} closed={closed && status.following === 0} onImportChat={importChat}
+          onProblem={(k, line) => (k === 'cannot_follow' ? setProblem({ kind: k, message: line ?? '' }) : k ? fail(k) : setProblem(null))}
           onFollowed={(s) => { const { fromToday: ft, ...rest } = s; apply(rest); setFromToday(ft); setPicking(false); }}
-          onUnfollowed={apply}
+          onUnfollowed={(s) => { apply(s); if (s.removedClients?.length) onClientsRemoved?.(s.removedClients); }}
           onDone={() => { setProblem(null); setPicking(false); }}
         />
       )}
@@ -183,7 +211,7 @@ export function ConnectWhatsApp({ onImportChat, onOpenSubscription, back, pollMs
       )}
 
       {screen === 'summary' && status && (
-        <Summary status={status} fromToday={fromToday} problemLine={problemLine} onImportChat={importChat} onChoose={() => { setProblem(null); setPicking(true); }} />
+        <Summary status={status} fromToday={fromToday} timeLeft={timeLeft} closed={closed} problemLine={problemLine} onImportChat={importChat} onChoose={() => { setProblem(null); setPicking(true); }} />
       )}
     </Page>
   );
@@ -220,12 +248,17 @@ function LinkStep({ url, minutes, opened, onOpened, onStartAgain }: { url: strin
 }
 
 /** The rep's contacts: nothing ticked until they tick it. A followed contact can be stopped (keep or delete). */
-function Picker({ api, following, problem, problemLine, onProblem, onFollowed, onUnfollowed, onDone }: {
+function Picker({ api, following, problem, problemLine, timeLeft, closed, onImportChat, onProblem, onFollowed, onUnfollowed, onDone }: {
   api: ConnectApi;
   following: number;
   problem: Problem | null;
   problemLine: ReactNode;
-  onProblem: (kind: 'contacts' | 'follow' | 'unfollow' | null) => void;
+  /** ms left to bring in chat history while nobody is picked; null when there is nothing to count */
+  timeLeft: number | null;
+  /** the 24 hours passed with nobody picked */
+  closed: boolean;
+  onImportChat: () => void;
+  onProblem: (kind: 'contacts' | 'follow' | 'unfollow' | 'cannot_follow' | null, line?: string) => void;
   onFollowed: (s: ConnectStatus & { fromToday: boolean }) => void;
   onUnfollowed: (s: ConnectStatus) => void;
   onDone: () => void;
@@ -235,6 +268,12 @@ function Picker({ api, following, problem, problemLine, onProblem, onFollowed, o
   const [query, setQuery] = useState('');
   const [stopping, setStopping] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  // numbers that messaged the rep and are not saved contacts; the one being added, and the name typed for it
+  const [unsaved, setUnsaved] = useState<string[]>([]);
+  const [adding, setAdding] = useState<string | null>(null);
+  const [newName, setNewName] = useState('');
+  // "Is this the same person?": the picked contacts that share a name with a client, asked one at a time
+  const [asking, setAsking] = useState<{ at: number; same: Record<string, string> } | null>(null);
   const alive = useRef(true);
   const problemRef = useRef(onProblem);
   problemRef.current = onProblem;
@@ -244,7 +283,8 @@ function Picker({ api, following, problem, problemLine, onProblem, onFollowed, o
     const list = await api.contacts();
     if (!alive.current) return;
     if (!list) { problemRef.current('contacts'); return; }
-    setContacts(list);
+    setContacts(list.contacts);
+    setUnsaved(list.notFollowedYet);
   }, [api]);
   useEffect(() => { alive.current = true; void load(); return () => { alive.current = false; }; }, [load]);
 
@@ -254,15 +294,39 @@ function Picker({ api, following, problem, problemLine, onProblem, onFollowed, o
   const canTick = shown.filter((c) => !c.followed);
   const toggle = (key: string): void => setTicked((prev) => { const next = new Set(prev); if (next.has(key)) next.delete(key); else next.add(key); return next; });
 
-  async function follow(): Promise<void> {
-    const keys = (contacts ?? []).filter((c) => !c.followed && ticked.has(c.key)).map((c) => c.key);
-    if (keys.length === 0) return;
+  const picked = (contacts ?? []).filter((c) => !c.followed && ticked.has(c.key));
+  // never merged by name: a picked contact that shares a name with a client is asked about (a shared number is not)
+  const toAsk = picked.filter((c) => !c.joins && (c.ask?.length ?? 0) > 0);
+
+  async function send(keys: string[], extra: FollowExtra): Promise<boolean> {
     onProblem(null); setBusy(true);
-    const s = await api.follow(keys);
-    if (!alive.current) return;
+    const some = (extra.same && Object.keys(extra.same).length > 0) || (extra.numbers && extra.numbers.length > 0);
+    const s = some ? await api.follow(keys, extra) : await api.follow(keys);
+    if (!alive.current) return false;
     setBusy(false);
-    if (!s) { onProblem('follow'); return; }
+    if (!s) { onProblem('follow'); return false; }
+    if ('cannotFollow' in s) { onProblem('cannot_follow', s.cannotFollow); return false; }
     onFollowed(s);
+    return true;
+  }
+  function follow(): void {
+    if (picked.length === 0) return;
+    if (toAsk.length > 0) { onProblem(null); setAsking({ at: 0, same: {} }); return; }
+    void send(picked.map((c) => c.key), {});
+  }
+  /** One answer: `clientId` = "Yes, same person" (that client); null = a new client, the default. */
+  function answer(clientId: string | null): void {
+    if (!asking) return;
+    const c = toAsk[asking.at];
+    const same = c && clientId ? { ...asking.same, [c.key]: clientId } : asking.same;
+    if (asking.at + 1 < toAsk.length) { setAsking({ at: asking.at + 1, same }); return; }
+    setAsking(null);
+    void send(picked.map((x) => x.key), { same });
+  }
+  async function addNumber(number: string): Promise<void> {
+    const name = newName.trim().slice(0, 120);
+    if (!name) return;
+    if (await send([], { numbers: [{ number, name }] })) { setAdding(null); setNewName(''); }
   }
   async function stop(c: ConnectContact, keep: boolean): Promise<void> {
     onProblem(null); setBusy(true);
@@ -277,8 +341,40 @@ function Picker({ api, following, problem, problemLine, onProblem, onFollowed, o
   }
 
   const chosen = ticked.size;
+  const question = asking ? toAsk[asking.at] : undefined;
+  if (asking && question) {
+    const clients = question.ask ?? [];
+    return (
+      <Section title="Is this the same person?" testId="connect-same">
+        {toAsk.length > 1 && <p className="ui-secondary">{asking.at + 1} of {toAsk.length}</p>}
+        <p className="ui-body">
+          You picked <span className="ui-strong" dir="auto">{question.name}</span> from WhatsApp.{' '}
+          {clients.length === 1
+            ? <>You already have a client called <span className="ui-strong" dir="auto">{clients[0]!.name}</span>, with a different number or none.</>
+            : <>You already have {clients.length} clients called <span className="ui-strong" dir="auto">{clients[0]!.name}</span>, with a different number or none.</>}
+        </p>
+        <p className="ui-secondary">Tovira never joins two people by name alone. If you are not sure, keep them apart. A new client is made.</p>
+        <div className="ui-stack ui-gap-2">
+          <Button block variant="primary" onClick={() => answer(null)}>No, a new client</Button>
+          {clients.map((x, i) => (
+            <Button key={x.id} block onClick={() => answer(x.id)}>
+              {clients.length === 1 ? 'Yes, same person' : `Yes, the same as ${x.name} (${i + 1} of ${clients.length})`}
+            </Button>
+          ))}
+          <Button block variant="text" onClick={() => setAsking(null)}>Back</Button>
+        </div>
+      </Section>
+    );
+  }
   return (
     <Section title="Choose who Tovira follows" testId="connect-picker">
+      {timeLeft !== null && <p className="ui-body ui-strong" role="status" data-testid="connect-time-left">{timeLeftLine(timeLeft)}</p>}
+      {closed && (
+        <div className="wac-ask" data-testid="connect-window-closed">
+          <p className="ui-body" role="status">{WINDOW_CLOSED_LINE}</p>
+          <div><Button onClick={onImportChat}>{EXPORT_BUTTON}</Button></div>
+        </div>
+      )}
       <p className="ui-secondary">Tovira reads nothing until you choose. Groups are never followed.</p>
       {problemLine}
       {problem?.kind === 'contacts' && <div><Button onClick={() => void load()}>Try again</Button></div>}
@@ -287,7 +383,7 @@ function Picker({ api, following, problem, problemLine, onProblem, onFollowed, o
         <>
           <SearchInput label="Search your contacts" placeholder="Search by name or number" value={query} onChange={setQuery} />
           <div className="ui-cluster ui-cluster--between ui-gap-2">
-            <span className="ui-secondary" data-testid="connect-chosen" aria-live="polite">{chosen === 0 ? 'None chosen' : `${count(chosen)} chosen`}</span>
+            <span className="ui-secondary" data-testid="connect-chosen" aria-live="polite">{chosen === 0 ? 'None chosen' : <Marker>{count(chosen)} chosen</Marker>}</span>
             <Button size="sm" disabled={canTick.length === 0} onClick={() => setTicked((prev) => new Set([...prev, ...canTick.map((c) => c.key)]))}>Select all shown</Button>
           </div>
           {contacts.length === 0 && <p className="ui-secondary">WhatsApp sent no contacts yet. Give it a minute, then open this screen again.</p>}
@@ -308,8 +404,8 @@ function Picker({ api, following, problem, problemLine, onProblem, onFollowed, o
                     <p className="ui-secondary">Tovira stops reading this chat. What about what it already learned from it?</p>
                     <div className="ui-stack ui-gap-2">
                       <Button block disabled={busy} onClick={() => void stop(c, true)}>Keep what Tovira learned</Button>
-                      <Button block disabled={busy} onClick={() => void stop(c, false)}>Delete what Tovira learned</Button>
-                      <p className="ui-secondary">Deleting removes what came through the connection for this client. This cannot be undone.</p>
+                      <Button block className="ui-btn--delete" disabled={busy} onClick={() => void stop(c, false)}>Delete what Tovira holds</Button>
+                      <p className="ui-secondary">Deleting removes what came through the connection for {c.name}. If {c.name} exists in Tovira only because of the connection, the client is removed too. A client that also has imported chats or notes stays. This cannot be undone.</p>
                       <Button block variant="text" disabled={busy} onClick={() => setStopping(null)}>Cancel</Button>
                     </div>
                   </div>
@@ -322,13 +418,39 @@ function Picker({ api, following, problem, problemLine, onProblem, onFollowed, o
                   <span className="wac-row__text">
                     <span className="wac-row__name" dir="auto">{c.name}</span>
                     {c.number && <span className="ui-secondary">{c.number}</span>}
+                    {c.joins && <span className="ui-secondary">This chat will be added to your client <span dir="auto">{c.joins.name}</span>.</span>}
                   </span>
                 </label>
               </li>
             ))}
           </ul>
+          {unsaved.length > 0 && (
+            <div className="ui-stack ui-gap-2" data-testid="connect-unsaved">
+              <h3 className="ui-section-title">Not followed yet</h3>
+              <p className="ui-secondary">These numbers messaged you and are not in your contacts. Tovira keeps only the number until you add it.</p>
+              <ul className="ui-list wac-list">
+                {unsaved.map((n) => (
+                  <li key={n} className="wac-row">
+                    <div className="wac-row__line">
+                      <span className="wac-row__name">{n}</span>
+                      {adding !== n && <Button size="sm" aria-label={`Add ${n}`} onClick={() => { onProblem(null); setNewName(''); setAdding(n); }}>Add</Button>}
+                    </div>
+                    {adding === n && (
+                      <div className="wac-ask">
+                        <TextInput label={`Client’s name for ${n}`} value={newName} maxLength={120} autoComplete="off" onChange={(e) => setNewName(e.target.value)} />
+                        <div className="ui-cluster ui-gap-2">
+                          <Button variant="primary" size="sm" loading={busy} disabled={newName.trim().length === 0} onClick={() => void addNumber(n)}>Follow this client</Button>
+                          <Button variant="text" size="sm" disabled={busy} onClick={() => setAdding(null)}>Cancel</Button>
+                        </div>
+                      </div>
+                    )}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
           <ActionRow>
-            <Button variant="primary" loading={busy && stopping === null} disabled={chosen === 0} onClick={() => void follow()}>Follow these clients</Button>
+            <Button variant="primary" loading={busy && stopping === null && adding === null} disabled={chosen === 0} onClick={follow}>Follow these clients</Button>
             {following > 0 && <Button variant="text" onClick={onDone}>Done</Button>}
           </ActionRow>
         </>
@@ -391,7 +513,7 @@ function HistoryConfirm({ api, history, problem, problemLine, onProblem, onConfi
           </li>
         ))}
       </ul>
-      <p className="ui-body ui-strong" data-testid="connect-total" aria-live="polite">Chosen: {count(total)} messages.{left !== undefined ? ` You have ${count(left)} left.` : ''}</p>
+      <p className="ui-body ui-strong" data-testid="connect-total" aria-live="polite">Chosen: <Marker>{count(total)} messages</Marker>.{left !== undefined ? ` You have ${count(left)} left.` : ''}</p>
       {tooMany && <p className="ui-secondary" data-testid="connect-too-many">That is more than you have left. Choose fewer clients, or add messages.</p>}
       {problemLine}
       <ActionRow>
@@ -406,10 +528,11 @@ function HistoryConfirm({ api, history, problem, problemLine, onProblem, onConfi
 }
 
 /** Connected: the number, how many clients are followed, and how reading works from here. */
-function Summary({ status, fromToday, problemLine, onImportChat, onChoose }: { status: ConnectStatus; fromToday: boolean; problemLine: ReactNode; onImportChat: () => void; onChoose: () => void }): JSX.Element {
+function Summary({ status, fromToday, timeLeft, closed, problemLine, onImportChat, onChoose }: { status: ConnectStatus; fromToday: boolean; timeLeft: number | null; closed: boolean; problemLine: ReactNode; onImportChat: () => void; onChoose: () => void }): JSX.Element {
   const h = status.history.state;
   const note =
-    h === 'declined' ? `You chose not to share older messages. Tovira follows these clients from today. ${EXPORT_LINE}`
+    closed ? WINDOW_CLOSED_LINE
+    : h === 'declined' ? `You chose not to share older messages. Tovira follows these clients from today. ${EXPORT_LINE}`
     : h === 'unavailable' ? `Tovira follows these clients from today. Older messages can no longer be fetched from WhatsApp. ${EXPORT_LINE}`
     : fromToday ? `Tovira follows these clients from today. ${EXPORT_LINE}`
     : null;
@@ -419,11 +542,13 @@ function Summary({ status, fromToday, problemLine, onImportChat, onChoose }: { s
       {note && (
         <Section testId="connect-from-today">
           <p className="ui-body" role="status">{note}</p>
-          <div><Button onClick={onImportChat}>Import a chat</Button></div>
+          <div><Button onClick={onImportChat}>{closed ? EXPORT_BUTTON : 'Import a chat'}</Button></div>
         </Section>
       )}
       <Section title="WhatsApp is connected" testId="connect-summary">
+        {timeLeft !== null && <p className="ui-body ui-strong" role="status" data-testid="connect-time-left">{timeLeftLine(timeLeft)}</p>}
         <dl className="wa-status">
+          <div><dt>Status</dt><dd data-testid="connect-state"><Marker>Connected</Marker></dd></div>
           <div><dt>Number</dt><dd data-testid="connect-number">{status.number ?? 'Not shown by WhatsApp'}</dd></div>
           <div><dt>Following</dt><dd data-testid="connect-following">{clientsCount(status.following)}</dd></div>
         </dl>

@@ -163,6 +163,10 @@ describe('[P93] the yellow (#FFE45C) only through the Marker component', () => {
     const md = read('plan/brand.md');
     expect(md).toMatch(/\*\*Yellow means "look here"\.\*\* `highlight` marks the one thing that matters most on a screen: one or two marks per screen, always behind `ink` text or as a small dot with an `ink` outline\. It is never a button fill or a page background\./);
     expect(md).not.toMatch(/only the marker|more than twice/);
+    // (owner, Prompt 94 follow-up, 12 Dec) "Yellow: one or two marks per screen on what matters most (the message count,
+    // clients picked, 'Connected'). This replaces the older guard that allowed yellow only on what Tovira caught."
+    expect(md).toMatch(/In the signed-in app the mark goes on what matters most on that screen: a detail Tovira caught, a message count, the clients picked, "Connected"\. Never more than two marks on a screen\./);
+    expect(md).not.toMatch(/only on (a detail|details|what) Tovira caught/);
   });
   it('every yellow rule is a mark: a fill behind ink text, or a small dot with an ink outline', () => {
     const rules = yellowRules();
@@ -192,9 +196,23 @@ describe('[P93] the yellow (#FFE45C) only through the Marker component', () => {
     expect(m).toMatch(/return <span className="tov-marker">\{children\}<\/span>;/);
     expect(m).toMatch(/export const MARKED_MESSAGE = 'tov-marker--message';/);
   });
-  it('only what Tovira caught is marked: today, the client message a detail came from (never the rep\'s own)', () => {
+  // Pin moved (owner, Prompt 94 follow-up, 12 Dec): this test was "only what Tovira caught is marked", with one user
+  // (the receipt thread). The owner's rule is now "Yellow: one or two marks per screen on what matters most (the message
+  // count, clients picked, 'Connected'). This replaces the older guard that allowed yellow only on what Tovira caught."
+  // So the Connect WhatsApp screens mark those three things, each named below; every other pin of this guard stays
+  // (never a button fill or a page background, always behind ink text, only through ui/Marker.tsx), and the count of
+  // marks a screen really shows (never more than two) is measured in the browser: e2e/brand-audit.ts.
+  it('yellow marks the one or two things that matter most on a screen: a detail Tovira caught, the message count, the clients picked, "Connected"', () => {
     const users = APP_CODE.filter((f) => !f.endsWith('ui/Marker.tsx') && !f.endsWith('ui/index.ts') && /\b(MARKED_MESSAGE|Marker)\b/.test(strip(read(f)).replace(/Marker(?= look| brand)/g, '')));
-    expect(users).toEqual(['apps/web/src/receipts/ReceiptThread.tsx']);
+    expect(users).toEqual(['apps/web/src/receipts/ReceiptThread.tsx', 'apps/web/src/whatsapp-connect/ConnectWhatsApp.tsx', 'apps/web/src/whatsapp-connect/WhatsAppConnectSetting.tsx']);
+    const marksIn = (f: string): string[] => [...strip(read(f)).matchAll(/<Marker>(.*?)<\/Marker>/g)].map((m) => m[1]!);
+    // one mark on each of three different screens (the picker, older messages, the summary); one in Settings
+    expect(marksIn('apps/web/src/whatsapp-connect/ConnectWhatsApp.tsx')).toEqual(['{count(chosen)} chosen', '{count(total)} messages', 'Connected']);
+    expect(marksIn('apps/web/src/whatsapp-connect/WhatsAppConnectSetting.tsx')).toEqual(['Connected']);
+    // never a button: no mark sits inside a button's label
+    for (const f of users) for (const line of strip(read(f)).split('\n')) if (/<Marker>/.test(line)) expect(line, `${f}: a mark inside a button`).not.toMatch(/<(Button|button)\b/);
+    expect(read('apps/web/src/styles/marker.css')).not.toMatch(/only on details Tovira caught/);
+    expect(read('apps/web/src/ui/Marker.tsx')).not.toMatch(/only on a detail Tovira caught/);
     // [P94 · owner, 30 Nov] "only the source message the rep has opened or tapped is marked", and never the rep's own:
     // the class is written in one place, behind the one rule (isMarked: active, a source, not the rep's).
     const thread = read('apps/web/src/receipts/ReceiptThread.tsx');
@@ -268,7 +286,9 @@ describe('[P94, P95] one status colour: alert, for what is wrong or cannot be un
     // [P95 · owner] alert widened: "Alert now means 'something is wrong or cannot be undone'". Pin moved from "used only
     // for overdue items and failed payments".
     // (owner, Prompt 91, 30 Nov: Delete on a single promise or meeting is alert too.) Pin moved to the new line.
-    expect(read('plan/brand.md')).toMatch(/`alert` is a deep red \(6\.5:1 on white\) that means "something is wrong or cannot be undone": overdue items, failed payments, error messages on any screen, "Delete my account" and its confirm button, and Delete on a single promise or meeting \(alert text and border on a white button, never a red fill\), a used-up messages bar and its label, and a negative margin in the admin cost report\./);
+    // (owner, Prompt 94 follow-up, 12 Dec: "Delete and disconnect-and-delete controls use alert red.") Pin moved: the
+    // line now also names the delete and disconnect-and-delete controls of Connect WhatsApp, in the same white-button style.
+    expect(read('plan/brand.md')).toMatch(/`alert` is a deep red \(6\.5:1 on white\) that means "something is wrong or cannot be undone": overdue items, failed payments, error messages on any screen, "Delete my account" and its confirm button, Delete on a single promise or meeting, and the delete and disconnect-and-delete controls of Connect WhatsApp \(alert text and border on a white button, never a red fill\), a used-up messages bar and its label, and a negative margin in the admin cost report\./);
     expect(read('plan/brand.md')).toMatch(/Every other state \(silent days, a recording, done, cold, won, to confirm\) is `ink` or `muted` text/);
   });
   it('the dark green and the brown are gone: every colour token is neutral, but the marker and alert', () => {
@@ -327,7 +347,7 @@ describe('[P94, P95] one status colour: alert, for what is wrong or cannot be un
         if (/tone[=:]\s*\{?["']alert["']/.test(line)) { expect(line, `${f}: an alert badge says Overdue`).toMatch(/Overdue/); where.overdue!.push(short); }
         if (/tov-overdue/.test(line)) { expect(line, `${f}: tov-overdue is for an overdue item`).toMatch(/\.overdue \? 'tov-overdue'/); where.overdue!.push(short); }
         if (/\bui-alert\b/.test(line)) { expect(line, `${f}: ui-alert is for a failed payment`).toMatch(/payment failed/i); where.payment!.push(short); }
-        if (/ui-btn--delete/.test(line)) { expect(line, `${f}: the delete button deletes an account, a promise or a meeting`).toMatch(/Delete my account|doDelete\(\)|onDelete|remove\(m\.id\)/); where.delete!.push(short); }
+        if (/ui-btn--delete/.test(line)) { expect(line, `${f}: the delete button deletes an account, a promise, a meeting, or what came through the WhatsApp connection`).toMatch(/Delete my account|doDelete\(\)|onDelete|remove\(m\.id\)|stop\(c, false\)|disconnect\(false\)/); where.delete!.push(short); }
         if (/ui-meter-used/.test(line)) { expect(line, `${f}: only a used-up bar`).toMatch(/s\.exhausted/); where.meter!.push(short); }
         // what stays ink or muted, by what the line says
         if (ALERT_CLASS.test(line)) expect(line, `${f}: stays ink or muted`).not.toMatch(/silent |rec-elapsed|Stop &amp; save|>Done<|To confirm|to confirm|lead-|Cold|Won\b/);
@@ -338,7 +358,9 @@ describe('[P94, P95] one status colour: alert, for what is wrong or cannot be un
     expect(where).toEqual({
       // "Delete my account" and its confirm; and (owner, Prompt 91, 30 Nov: Delete on a single promise or meeting is
       // alert too) the button that deletes one meeting and the Delete in a promise's sheet. Pin moved.
-      delete: ['account/AccountControls.tsx', 'account/AccountControls.tsx', 'meetings/Meetings.tsx', 'promises/PromisesTracker.tsx'],
+      // (owner, Prompt 94 follow-up, 12 Dec: "Delete and disconnect-and-delete controls use alert red.") Pin moved: the
+      // two Connect WhatsApp controls that delete ("Delete what Tovira holds", "Disconnect and delete") join the list.
+      delete: ['account/AccountControls.tsx', 'account/AccountControls.tsx', 'meetings/Meetings.tsx', 'promises/PromisesTracker.tsx', 'whatsapp-connect/ConnectWhatsApp.tsx', 'whatsapp-connect/WhatsAppConnectSetting.tsx'],
       meter: ['usage/UsageMeter.tsx'],
       overdue: ['clients/page/Sections.tsx', 'find/Find.tsx', 'hero/HeroInsights.tsx', 'promises/PromisesTracker.tsx'],
       payment: ['billing/Billing.tsx'],

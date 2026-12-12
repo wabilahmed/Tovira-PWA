@@ -12,4 +12,8 @@ export const COPY = {
   cancelled: 'You closed the window before the end. Nothing was changed. Start again when you are ready.',
   notConnected: 'WhatsApp is not connected.',
   pickFirst: 'Choose at least one client.',
+  confirmFirst: 'Tick "I understand" first, so you know what connecting changes in your WhatsApp.',
+  cannotFollow: 'Tovira cannot follow that person. Their data was removed or is under review.',
+  remindTitle: (hours: number): string => `Pick your clients: about ${hours} ${hours === 1 ? 'hour' : 'hours'} left`,
+  remindBody: 'WhatsApp is connected. Pick who Tovira follows now and their past chats come in too. After that, new clients start from the day you add them.',
 } as const;

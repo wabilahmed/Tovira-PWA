@@ -170,6 +170,9 @@ import { PgGoingQuietAlertRepository } from './adapters/ledger/pg-going-quiet-al
 import { buildWhatsApp } from './whatsapp-wiring.js';
 import { buildWaConnect, type BuiltWaConnect } from './wa-connect-wiring.js';
 import { waConnectConfigFrom } from './services/wa-connect/config.js';
+import { COPY as WA_CONNECT_COPY } from './services/wa-connect/copy.js';
+import { isActiveErasure } from './ports/erasure-request-repository.js';
+import { withTenant } from './db/tenant.js';
 import { PgWaConnectStore } from './adapters/whatsapp/pg-connect-store.js';
 import { redactSensitive } from './services/redaction/redact.js';
 import { PgWhatsAppLinkStore } from './adapters/whatsapp/pg-whatsapp-store.js';
@@ -786,6 +789,25 @@ async function main(): Promise<void> {
     transcribe: async (u, audio) => redactSensitive((await feedTranscriber.transcribe(u, audio)).text ?? '').redacted || null,
     deleteNote: async (u, id) => { await noteMove.undo(u, id); },
     restriction: (u) => restriction.forUser(u),
+    // [Prompt 94 follow-up] erased and restricted people are shut out of the feed
+    erasureNames: async (u) => {
+      const all = await erasureRequestRepo.listByUser(u);
+      return { open: all.filter((x) => isActiveErasure(x.status)).flatMap((x) => x.requesterNames), completed: all.filter((x) => x.status === 'completed').flatMap((x) => x.requesterNames) };
+    },
+    // "Delete" removes a client that exists only because of the connection: nothing of the rep's own may be left on it.
+    deleteClientIfEmpty: (u, cid) => withTenant(appPool, u, async (q) => (await q.query(
+      `DELETE FROM clients c WHERE c.id = $1
+         AND NOT EXISTS (SELECT 1 FROM notes WHERE client_id = c.id) AND NOT EXISTS (SELECT 1 FROM meetings WHERE client_id = c.id)
+         AND NOT EXISTS (SELECT 1 FROM promises WHERE client_id = c.id) AND NOT EXISTS (SELECT 1 FROM key_dates WHERE client_id = c.id)
+         AND NOT EXISTS (SELECT 1 FROM requirements WHERE client_id = c.id) AND NOT EXISTS (SELECT 1 FROM images WHERE client_id = c.id)
+       RETURNING c.id`, [cid])).rows.length > 0),
+    remind: async (u, msLeft) => {
+      const hours = Math.max(1, Math.round(msLeft / 3_600_000));
+      const key = `wa-pick-${Math.round((Date.now() + msLeft) / 3_600_000)}`; // one per connection (its closing hour)
+      await pushDispatch.dispatch(u, [{ type: 'whatsapp_pick', dedupeKey: key, clientId: null, title: WA_CONNECT_COPY.remindTitle(hours), body: WA_CONNECT_COPY.remindBody, url: '/app?view=connect' }]);
+      const to = await emailFor(u);
+      if (to) await accountEmail.sendWhatsAppPickReminder(u, to, hours, key);
+    },
   });
   waConnectRef.built = waConnect;
   const wcAllow = waConnectConfig.allowedEmails;

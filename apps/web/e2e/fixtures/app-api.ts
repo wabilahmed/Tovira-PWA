@@ -71,7 +71,11 @@ export async function stubApi(context: BrowserContext): Promise<void> {
 export interface ConnectStub {
   /** GET /whatsapp/connect; null answers 404 (switched off) */
   status: Record<string, unknown> | null;
-  contacts: Array<{ key: string; name: string; number: string | null; followed: boolean }>;
+  contacts: Array<{ key: string; name: string; number: string | null; followed: boolean; joins?: { id: string; name: string } | null; ask?: Array<{ id: string; name: string }> }>;
+  /** numbers that messaged the rep and are not saved contacts ("Not followed yet") */
+  notFollowedYet?: string[];
+  /** POST read (read on demand); absent answers { read: 0, waiting: 0 } */
+  read?: { read: number; waiting: number };
   /** POST start: the status to answer with (200 gives the link; 409 already connected; 500 failed) */
   start?: number;
   /** what follow, unfollow, history and disconnect answer with, and what the status then becomes */
@@ -104,8 +108,11 @@ export async function stubConnect(context: BrowserContext, stub: ConnectStub): P
       return route.fulfill(json(200, next));
     };
     if (method === 'GET' && path === '/') return route.fulfill(json(200, stub.status));
-    if (method === 'GET' && path === '/contacts') return route.fulfill(json(200, { contacts: stub.contacts }));
+    if (method === 'GET' && path === '/contacts') return route.fulfill(json(200, { contacts: stub.contacts.map((c) => ({ joins: null, ask: [], ...c })), notFollowedYet: stub.notFollowedYet ?? [] }));
+    if (method === 'POST' && path === '/read') return route.fulfill(json(200, stub.read ?? { read: 0, waiting: 0 }));
     if (method === 'POST' && path === '/start') {
+      // the server refuses to open Meta's window until the rep has ticked "I understand"
+      if ((body as { understood?: unknown } | null)?.understood !== true) return route.fulfill(json(400, { error: 'confirm_first' }));
       const code = stub.start ?? 200;
       return route.fulfill(json(code, code === 200 ? { url: `${new URL(req.url()).origin}/api/whatsapp/connect/signup/one-time-abc123`, expiresInMinutes: 30 } : code === 409 ? { error: 'already_connected' } : {}));
     }

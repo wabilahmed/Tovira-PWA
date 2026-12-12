@@ -13,7 +13,8 @@ export type NotificationType =
   | 'daily_digest' // NOTIF-REWORK: the one discretionary push — "N things need you" (opens the daily list)
   | 'erasure_pending' // ERASURE: a third party requested erasure; the rep's retention-window notice (Terms 4.9)
   | 'erasure_completed' // ERASURE: the erasure ran; what was removed, in categories
-  | 'import_complete';
+  | 'import_complete'
+  | 'whatsapp_pick'; // [P100-F2] Connect WhatsApp: pick your clients while past chats can still be brought in
 
 export interface NotificationEntry {
   type: NotificationType;

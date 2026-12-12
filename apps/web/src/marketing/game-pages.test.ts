@@ -143,8 +143,10 @@ describe('[P89] search: sitemap and robots', () => {
     const lines = read('apps/web/public/robots.txt').split('\n').map((l) => l.trim());
     expect(lines).toContain('Disallow: /app$');
     expect(lines).toContain('Disallow: /app/');
+    // [owner, Prompt 94 follow-up, 12 Dec] and /app with a query string ("/app$" alone does not match /app?view=...)
+    expect(lines).toContain('Disallow: /app?');
     expect(lines).not.toContain('Disallow: /app');
-    expect(lines.filter((l) => /^(Allow|Disallow|Sitemap|User-agent):/.test(l))).toEqual(['User-agent: *', 'Allow: /', 'Disallow: /app$', 'Disallow: /app/', 'Disallow: /ops', 'Disallow: /reset-password', 'Disallow: /verify-email', 'Sitemap: https://tovira.io/sitemap.xml']);
+    expect(lines.filter((l) => /^(Allow|Disallow|Sitemap|User-agent):/.test(l))).toEqual(['User-agent: *', 'Allow: /', 'Disallow: /app$', 'Disallow: /app/', 'Disallow: /app?', 'Disallow: /ops', 'Disallow: /reset-password', 'Disallow: /verify-email', 'Sitemap: https://tovira.io/sitemap.xml']);
   });
 });
 

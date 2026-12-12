@@ -8,6 +8,11 @@ import { audit } from './fixtures/brand-audit.js';
  * confirmation, the summary, Settings and Disconnect, the disconnected state and an error. Every screen is held to the
  * brand guard (colours, font, the yellow, contrast, 44px touch targets) and never scrolls sideways. With SHOTS_DIR set
  * each screen is saved as a PNG there (for review; not committed). Switched off, nothing of it appears.
+ *
+ * (owner, Prompt 94 follow-up, 12 Dec) Also: the three warnings and the "I understand" tick before Meta's window opens,
+ * how long is left to bring in chat history (the picker, Settings, and a notice on every other screen), the window
+ * closed, "Is this the same person?", "Not followed yet", the delete questions in alert, read on demand on a client's
+ * page, and the marks (the clients picked, the message count, "Connected").
  */
 test.use({ serviceWorkers: 'block', viewport: { width: 390, height: 844 } });
 
@@ -19,6 +24,13 @@ const ready = (left: number) => ({
   perClient: [{ key: 'k1', name: 'Client A', messages: 5200 }, { key: 'k2', name: 'Client B', messages: 2300 }, { key: 'k3', name: 'Client C', messages: 900 }],
 });
 const followed = (keys: string[]) => CONNECT_CONTACTS.map((c) => ({ ...c, followed: keys.includes(c.key) }));
+const HOUR = 3_600_000;
+const windowOpen = (msLeft: number) => ({ state: 'open', closesAt: Date.now() + msLeft, msLeft });
+const ALERT = 'rgb(179, 38, 30)';
+/** A delete control: alert text and border on a white button, never a red fill (as Delete on a promise). */
+const paint = (page: Page, name: string) => page.getByRole('button', { name }).evaluate((el) => { const s = getComputedStyle(el); return `${s.backgroundColor} | ${s.borderTopColor} | ${s.color}`; });
+const DELETE_PAINT = `rgb(255, 255, 255) | ${ALERT} | ${ALERT}`;
+const marks = (page: Page) => page.locator('.tov-marker').allTextContents();
 
 async function shot(page: Page, name: string): Promise<void> {
   await page.waitForTimeout(350); // a sheet's slide-in
@@ -50,6 +62,10 @@ test('switched off: no Connect WhatsApp on + New client or in Settings', async (
 
 test('390px: from + New client to connected, the picker, older messages and the summary', async ({ page, context }) => {
   const stub = connectStub();
+  // a contact who shares a NAME with a client (asked about), one who shares a NUMBER (joins quietly), two unsaved numbers
+  stub.contacts[0] = { ...stub.contacts[0]!, ask: [{ id: 'c9', name: 'Client A' }] };
+  stub.contacts[1] = { ...stub.contacts[1]!, joins: { id: 'c8', name: 'Client B' } };
+  stub.notFollowedYet = ['+15550009999', '+15550008888'];
   await stubApi(context);
   await stubConnect(context, stub);
   await page.emulateMedia({ reducedMotion: 'reduce' });
@@ -78,8 +94,24 @@ test('390px: from + New client to connected, the picker, older messages and the 
   await centre(page, 'connect-normal');
   await shot(page, 'p94-02b-intro-normal-whatsapp');
 
+  // 2c. before you connect: the three things connecting changes, and "I understand" (never ticked for the rep)
+  const before = page.getByTestId('connect-before');
+  await expect(before).toContainText('Disappearing messages and view once are turned off.');
+  await expect(before).toContainText('Your linked devices are logged out, such as WhatsApp Web. You can link them again afterwards, up to four.');
+  await expect(before).toContainText('Your broadcast lists become read-only.');
+  const understand = page.getByRole('checkbox', { name: 'I understand' });
+  await expect(understand).not.toBeChecked();
+  await expect(page.getByRole('button', { name: 'Connect WhatsApp' })).toBeDisabled();
+  expect(await marks(page), 'nothing on the intro is marked').toEqual([]);
+  await centre(page, 'connect-before');
+  await shot(page, 'p94-18-intro-before-you-connect');
+  await understand.check();
+  await expect(page.getByRole('button', { name: 'Connect WhatsApp' })).toBeEnabled();
+  await shot(page, 'p94-18b-intro-understood-ticked');
+
   // 3. the link to Meta's sign-up (a browser tab: a real link in a new tab)
   await page.getByRole('button', { name: 'Connect WhatsApp' }).click();
+  expect(stub.calls.find((c) => c.path === '/start')?.body, 'the server is told the rep understood').toEqual({ understood: true });
   const link = page.getByRole('link', { name: 'Open Meta’s sign-up' });
   await expect(link).toHaveAttribute('target', '_blank');
   await expect(link).toHaveAttribute('rel', 'noopener');
@@ -98,9 +130,12 @@ test('390px: from + New client to connected, the picker, older messages and the 
   await expect(page.getByTestId('connect-fetching')).toContainText('Fetching your contacts', { timeout: 10_000 });
   await shot(page, 'p94-05-fetching-contacts');
 
-  // 6. the picker: nothing ticked
-  stub.status = connected();
+  // 6. the picker follows connecting, nothing ticked, and it says how long is left to bring in chat history
+  stub.status = connected({ window: windowOpen(21.5 * HOUR) });
   await expect(page.getByTestId('connect-picker')).toBeVisible({ timeout: 10_000 });
+  await expect(page.getByTestId('connect-time-left')).toHaveText('21 hours left to bring in your chat history. Pick your clients before then.');
+  await expect(page.getByRole('button', { name: 'Done' })).toHaveCount(0); // no way past it
+  await expect(page.getByRole('checkbox', { name: /Client B/ }).locator('xpath=ancestor::li')).toContainText('This chat will be added to your client Client B.');
   await expect(page.getByRole('checkbox')).toHaveCount(CONNECT_CONTACTS.length);
   expect(await page.getByRole('checkbox').evaluateAll((els) => els.filter((e) => (e as HTMLInputElement).checked).length)).toBe(0);
   await expect(page.getByTestId('connect-chosen')).toHaveText('None chosen');
@@ -112,14 +147,37 @@ test('390px: from + New client to connected, the picker, older messages and the 
   await page.getByRole('button', { name: 'Select all shown' }).click();
   await page.getByRole('checkbox', { name: /Client H/ }).uncheck();
   await expect(page.getByTestId('connect-chosen')).toHaveText('3 chosen');
+  expect(await marks(page), 'the one mark: the clients picked').toEqual(['3 chosen']);
   await shot(page, 'p94-07-picker-search-ticks');
+
+  // 7b. Not followed yet: the unsaved numbers, and the name asked for when one is added
+  const unsaved = page.getByTestId('connect-unsaved');
+  await expect(unsaved.getByRole('heading', { name: 'Not followed yet' })).toBeVisible();
+  await expect(unsaved).toContainText('Tovira keeps only the number until you add it.');
+  await unsaved.getByRole('button', { name: 'Add +15550009999' }).click();
+  await expect(unsaved.getByRole('button', { name: 'Follow this client' })).toBeDisabled();
+  await unsaved.getByRole('textbox', { name: 'Client’s name for +15550009999' }).fill('Buyer J');
+  await centre(page, 'connect-unsaved');
+  await shot(page, 'p94-23-not-followed-yet-name');
+  await unsaved.getByRole('button', { name: 'Cancel' }).click();
+  expect(stub.calls.some((c) => c.path === '/follow')).toBe(false);
+
+  // 7c. never merged by name: Client A shares a name with a client, so the rep is asked; a new client is the default
+  await page.getByRole('button', { name: 'Follow these clients' }).click();
+  const same = page.getByTestId('connect-same');
+  await expect(same.getByRole('heading', { name: 'Is this the same person?' })).toBeVisible();
+  await expect(same).toContainText('You picked Client A from WhatsApp. You already have a client called Client A, with a different number or none.');
+  expect(await same.getByRole('button', { name: 'No, a new client' }).evaluate((el) => getComputedStyle(el).backgroundColor), 'the default is the primary button').toBe('rgb(10, 10, 10)');
+  expect(await same.getByRole('button', { name: 'Yes, same person' }).evaluate((el) => getComputedStyle(el).backgroundColor)).toBe('rgb(255, 255, 255)');
+  expect(stub.calls.some((c) => c.path === '/follow'), 'nothing is followed until the rep answers').toBe(false);
+  await shot(page, 'p94-22-same-person-question');
 
   // 9. follow: the older messages are being counted
   stub.afterFollow = { ...connected({ following: 3, history: { state: 'waiting', progress: 40 } }), fromToday: false };
   stub.contacts = followed(['k1', 'k2', 'k3']);
-  await page.getByRole('button', { name: 'Follow these clients' }).click();
+  await same.getByRole('button', { name: 'No, a new client' }).click();
   await expect(page.getByTestId('connect-counting')).toContainText('40% so far.');
-  expect(stub.calls.find((c) => c.path === '/follow')?.body).toEqual({ keys: ['k1', 'k2', 'k3'] });
+  expect(stub.calls.find((c) => c.path === '/follow')?.body).toEqual({ keys: ['k1', 'k2', 'k3'] }); // no `same`: a new client
   await shot(page, 'p94-09-history-counting');
 
   // 10. counted, and there are enough messages
@@ -127,6 +185,7 @@ test('390px: from + New client to connected, the picker, older messages and the 
   await expect(page.getByTestId('connect-history')).toContainText('These 3 clients have about 8,400 messages. You have 10,000 left.', { timeout: 10_000 });
   await expect(page.getByRole('button', { name: 'Read these chats' })).toBeEnabled();
   await expect(page.getByRole('button', { name: 'Skip older messages' })).toBeVisible();
+  expect(await marks(page), 'the one mark: the message count').toEqual(['8,400 messages']);
   await shot(page, 'p94-10-history-ready-enough');
 
   // 11. counted, and there are not enough: it cannot be confirmed until fewer are chosen
@@ -148,16 +207,22 @@ test('390px: from + New client to connected, the picker, older messages and the 
   await open(page, stub);
   await expect(page.getByTestId('connect-summary')).toContainText(NUMBER);
   await expect(page.getByTestId('connect-following')).toHaveText('3 clients');
+  expect(await marks(page), 'the one mark: Connected').toEqual(['Connected']);
   await shot(page, 'p94-13-connected-summary');
 
   // 8. Stop following asks: keep, or delete
   await page.getByRole('button', { name: 'Choose who Tovira follows' }).click();
   await page.getByRole('button', { name: 'Stop following Client B' }).click();
   await expect(page.getByTestId('connect-stop')).toContainText('Stop following Client B?');
+  // Pin moved (owner, Prompt 94 follow-up, 12 Dec): the button read "Delete what Tovira learned"; it is in alert now, and
+  // the question says what a delete removes (a client that exists only because of the connection goes too).
+  await expect(page.getByTestId('connect-stop')).toContainText('If Client B exists in Tovira only because of the connection, the client is removed too. A client that also has imported chats or notes stays.');
+  expect(await paint(page, 'Delete what Tovira holds')).toBe(DELETE_PAINT);
+  expect(await paint(page, 'Keep what Tovira learned'), 'keeping is not in alert').not.toContain(ALERT);
   await centre(page, 'connect-stop');
   await shot(page, 'p94-08-stop-following-question');
-  stub.afterUnfollow = connected({ following: 2, history: { state: 'done', progress: null } });
-  await page.getByRole('button', { name: 'Delete what Tovira learned' }).click();
+  stub.afterUnfollow = connected({ following: 2, history: { state: 'done', progress: null }, removedClients: ['c8'] });
+  await page.getByRole('button', { name: 'Delete what Tovira holds' }).click();
   await expect(page.getByRole('checkbox', { name: /Client B/ })).toBeVisible();
   expect(stub.calls.find((c) => c.path === '/unfollow')?.body).toEqual({ key: 'k2', keep: false });
 
@@ -191,11 +256,16 @@ test('390px: Settings, Disconnect, the disconnected state, and an error', async 
   await centre(page, 'whatsapp-connect-setting');
   await expect(page.getByTestId('whatsapp-connect-number')).toHaveText(NUMBER);
   await expect(page.getByTestId('whatsapp-connect-following')).toHaveText('3 clients');
+  await expect(page.getByTestId('whatsapp-connect-state')).toHaveText('Connected');
+  expect(await marks(page), 'the one mark: Connected').toEqual(['Connected']);
   await shot(page, 'p94-14-settings-connected');
 
   // 15. the question
   await section.getByRole('button', { name: 'Disconnect WhatsApp' }).click();
   await expect(page.getByTestId('whatsapp-connect-ask')).toBeVisible();
+  await expect(page.getByTestId('whatsapp-connect-ask')).toContainText('A client that exists in Tovira only because of the connection is removed too. Clients that also have imported chats or notes stay.');
+  expect(await paint(page, 'Disconnect and delete')).toBe(DELETE_PAINT);
+  expect(await paint(page, 'Keep what Tovira already learned'), 'keeping is not in alert').not.toContain(ALERT);
   await centre(page, 'whatsapp-connect-ask');
   await shot(page, 'p94-15-disconnect-question');
   stub.afterDisconnect = { ...CONNECT_BASE, state: 'disconnected', disconnectedBy: 'you' };
@@ -213,6 +283,8 @@ test('390px: Settings, Disconnect, the disconnected state, and an error', async 
 
   // 17. an error: the start failed
   stub.start = 500;
+  await expect(page.getByRole('button', { name: 'Connect WhatsApp again' })).toBeDisabled(); // the tick is asked again
+  await page.getByRole('checkbox', { name: 'I understand' }).check();
   await page.getByRole('button', { name: 'Connect WhatsApp again' }).click();
   await expect(page.getByRole('alert')).toHaveText('Couldn’t start the connection just now. Check your internet and try again.');
   await page.getByRole('alert').evaluate((el) => el.scrollIntoView({ block: 'center' }));
@@ -222,4 +294,126 @@ test('390px: Settings, Disconnect, the disconnected state, and an error', async 
   await page.getByRole('button', { name: 'I use normal WhatsApp' }).click();
   await expect(page.getByTestId('clients-action')).toBeVisible();
   await expect(page.getByRole('heading', { level: 1, name: 'New client from a chat' })).toBeVisible();
+});
+
+test('390px: the 24 hours to bring in chat history: the notice on every screen, minutes under an hour, Settings, and the window closed', async ({ page, context }) => {
+  const stub = connectStub({ status: connected({ window: windowOpen(21.5 * HOUR) }) });
+  await stubApi(context);
+  await stubConnect(context, stub);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+
+  // 20. the rep left without picking: the app keeps saying so, wherever they land, and it cannot be dismissed
+  await open(page, stub, '/app');
+  const notice = page.getByTestId('connect-window-notice');
+  await expect(notice).toContainText('WhatsApp is connected. 21 hours left to bring in your chat history. Pick your clients before then.');
+  await expect(notice.getByRole('button')).toHaveText(['Pick your clients']);
+  expect(await marks(page)).toEqual([]);
+  await shot(page, 'p94-20-shell-notice-time-left');
+  for (const view of ['today', 'promises', 'settings']) {
+    await open(page, stub, `/app?view=${view}`);
+    await expect(page.getByTestId('connect-window-notice'), view).toBeVisible();
+  }
+  await expect(page.getByTestId('whatsapp-connect-time-left')).toHaveText('21 hours left to bring in your chat history. Pick your clients before then.'); // Settings says it too
+  await page.getByTestId('connect-window-notice').getByRole('button', { name: 'Pick your clients' }).click();
+  await expect(page.getByTestId('connect-picker')).toBeVisible();
+  await expect(page.getByTestId('connect-window-notice'), 'the Connect screen says it itself').toHaveCount(0);
+
+  // 19. under an hour: minutes
+  stub.status = connected({ window: windowOpen(40 * 60_000) });
+  await open(page, stub);
+  await expect(page.getByTestId('connect-time-left')).toHaveText('40 minutes left to bring in your chat history. Pick your clients before then.');
+  await expect(page.getByRole('checkbox')).toHaveCount(CONNECT_CONTACTS.length);
+  await shot(page, 'p94-19-picker-time-left-minutes');
+
+  // once someone is picked the notice is gone
+  stub.status = connected({ following: 1, history: { state: 'done', progress: null }, window: { state: 'used', closesAt: null, msLeft: null } });
+  await open(page, stub, '/app');
+  await expect(page.getByTestId('clients-page')).toBeVisible();
+  await expect(page.getByTestId('connect-window-notice')).toHaveCount(0);
+
+  // 21. the 24 hours passed with nobody picked: said kindly, nothing in alert, and the export for older history
+  stub.status = connected({ history: { state: 'unavailable', progress: null }, window: { state: 'closed', closesAt: null, msLeft: null } });
+  await open(page, stub, '/app');
+  await expect(page.getByTestId('connect-window-notice')).toHaveCount(0);
+  await open(page, stub);
+  const closed = page.getByTestId('connect-window-closed');
+  await expect(closed).toContainText('The time to bring in older chats has passed. That is okay. The clients you pick start from today. For older history, send or upload a chat.');
+  await expect(page.getByRole('alert')).toHaveCount(0);
+  expect(await page.evaluate((alert) => [...document.querySelectorAll('[data-testid="whatsapp-connect"] *')].filter((el) => getComputedStyle(el).color === alert).length, ALERT)).toBe(0);
+  await expect(page.getByRole('checkbox')).toHaveCount(CONNECT_CONTACTS.length); // the rep can still pick
+  await shot(page, 'p94-21-window-closed');
+  await closed.getByRole('button', { name: 'Send or upload a chat' }).click();
+  await expect(page.getByTestId('clients-action')).toBeVisible(); // the existing import
+});
+
+test('390px: "Yes, same person", an unsaved number followed by name, and a name that cannot be followed', async ({ page, context }) => {
+  const stub = connectStub({ status: connected(), notFollowedYet: ['+15550009999'] });
+  stub.contacts[0] = { ...stub.contacts[0]!, ask: [{ id: 'c9', name: 'Client A' }] };
+  await stubApi(context);
+  await stubConnect(context, stub);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, stub);
+
+  // a name the server cannot follow: its own line, shown as an error, and the tick is kept (the stub answers 409 here)
+  await context.route((u) => u.pathname === '/api/whatsapp/connect/follow', (route) => route.fulfill({ status: 409, contentType: 'application/json', body: JSON.stringify({ error: 'cannot_follow', message: 'Buyer D is already followed from another number.' }) }), { times: 1 });
+  await page.getByRole('checkbox', { name: /Buyer D/ }).check();
+  await page.getByRole('button', { name: 'Follow these clients' }).click();
+  await expect(page.getByRole('alert')).toHaveText('Buyer D is already followed from another number.');
+  await expect(page.getByRole('checkbox', { name: /Buyer D/ })).toBeChecked();
+  await page.getByRole('checkbox', { name: /Buyer D/ }).uncheck();
+
+  // "Yes, same person": the contact is sent with the client it is
+  stub.afterFollow = { ...connected({ following: 1, history: { state: 'waiting', progress: null } }), fromToday: false };
+  await page.getByRole('checkbox', { name: /Client A/ }).check();
+  await page.getByRole('button', { name: 'Follow these clients' }).click();
+  await page.getByTestId('connect-same').getByRole('button', { name: 'Yes, same person' }).click();
+  await expect(page.getByTestId('connect-counting')).toBeVisible();
+  expect(stub.calls.find((c) => c.path === '/follow')?.body).toEqual({ keys: ['k1'], same: { k1: 'c9' } });
+
+  // an unsaved number: the rep names it, and it is followed by that name
+  stub.status = connected({ following: 1, history: { state: 'done', progress: null } });
+  stub.contacts = followed(['k1']);
+  stub.calls.length = 0;
+  await open(page, stub);
+  await page.getByRole('button', { name: 'Choose who Tovira follows' }).click();
+  const unsaved = page.getByTestId('connect-unsaved');
+  await unsaved.getByRole('button', { name: 'Add +15550009999' }).click();
+  await unsaved.getByRole('textbox', { name: 'Client’s name for +15550009999' }).fill('  Buyer J ');
+  stub.afterFollow = { ...connected({ following: 2, history: { state: 'done', progress: null } }), fromToday: true };
+  await unsaved.getByRole('button', { name: 'Follow this client' }).click();
+  await expect(page.getByTestId('connect-following')).toHaveText('2 clients');
+  expect(stub.calls.find((c) => c.path === '/follow')?.body).toEqual({ keys: [], numbers: [{ number: '+15550009999', name: 'Buyer J' }] });
+});
+
+test('390px: read on demand: opening a client reads its waiting messages; with none left they wait, in the usual words', async ({ page, context }) => {
+  const stub = connectStub({ status: connected({ following: 3, history: { state: 'done', progress: null } }), read: { read: 0, waiting: 5 } });
+  await stubApi(context);
+  await stubConnect(context, stub);
+  await page.emulateMedia({ reducedMotion: 'reduce' });
+  await open(page, stub, '/app?client=c1');
+  await expect(page.getByTestId('wa-waiting')).toContainText('Waiting for messages: add messages to read this chat');
+  await expect(page.getByTestId('wa-waiting')).toContainText('5 new WhatsApp messages are saved.');
+  expect(stub.calls.filter((c) => c.path === '/read').map((c) => c.body)).toEqual([{ clientId: 'c1' }]);
+  await page.getByTestId('wa-waiting').evaluate((el) => el.scrollIntoView({ block: 'center' }));
+  await shot(page, 'p94-24-client-waiting-for-messages');
+  // opening the brief reads first
+  await page.getByRole('button', { name: 'Pre-meeting brief' }).click();
+  await expect.poll(() => stub.calls.filter((c) => c.path === '/read').length).toBe(2);
+  // messages left: nothing waits, nothing is said
+  stub.read = { read: 12, waiting: 0 };
+  await open(page, stub, '/app?client=c1');
+  await expect(page.getByRole('heading', { level: 1, name: 'Sara Khan' })).toBeVisible();
+  await expect.poll(() => stub.calls.filter((c) => c.path === '/read').length).toBe(3);
+  await expect(page.getByTestId('wa-waiting')).toHaveCount(0);
+});
+
+test('switched off: a client page asks nothing of the connection', async ({ page, context }) => {
+  const stub = connectStub({ status: null });
+  await stubApi(context);
+  await stubConnect(context, stub);
+  await page.goto('/app?client=c1');
+  await expect(page.getByRole('heading', { level: 1, name: 'Sara Khan' })).toBeVisible();
+  await page.waitForLoadState('networkidle');
+  expect(stub.calls.filter((c) => c.path === '/read')).toEqual([]);
+  await expect(page.getByTestId('connect-window-notice')).toHaveCount(0);
 });

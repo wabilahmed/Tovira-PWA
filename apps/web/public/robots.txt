@@ -3,6 +3,7 @@ User-agent: *
 Allow: /
 Disallow: /app$
 Disallow: /app/
+Disallow: /app?
 Disallow: /ops
 Disallow: /reset-password
 Disallow: /verify-email

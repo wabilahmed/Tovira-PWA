@@ -15,13 +15,14 @@ import { BadJsonError, extractToken, readJsonBody, readRawBody, sendJson } from 
  *   GET    /webhooks/whatsapp-connect      Meta's subscribe handshake.                                   public
  *   POST   /webhooks/whatsapp-connect      deliveries; X-Hub-Signature-256 checked. Unsigned = refused.  public, signed
  *   GET    /whatsapp/connect               the rep's connection.                                         rep
- *   POST   /whatsapp/connect/start         a one-time link to the sign-up page.                          rep
+ *   POST   /whatsapp/connect/start         { understood: true }  a one-time link to the sign-up page.    rep
  *   GET    /whatsapp/connect/window?t=     the sign-up page (Meta's Embedded Signup).                    one-time token
  *   POST   /whatsapp/connect/finish        the page hands over Meta's code and ids.                      one-time token
  *   GET    /whatsapp/connect/contacts      the rep's WhatsApp contacts.                                  rep
- *   POST   /whatsapp/connect/follow        { keys }                                                      rep
+ *   POST   /whatsapp/connect/follow        { keys, same?, numbers? }                                     rep
  *   POST   /whatsapp/connect/unfollow      { key, keep }                                                 rep
  *   POST   /whatsapp/connect/history       { keys }  confirm which clients' history to read.             rep
+ *   POST   /whatsapp/connect/read          { clientId }  read that client's waiting messages now.        rep
  *   DELETE /whatsapp/connect               { keep }  disconnect.                                         rep
  *
  * There is no route that sends a message, and none that registers or deregisters a number.
@@ -104,14 +105,19 @@ export async function handleWaConnectRoute(req: IncomingMessage, res: ServerResp
   if (path === '/whatsapp/connect' && method === 'DELETE') {
     const b = await jsonBody(req, res); if (!b) return true;
     if (typeof b.keep !== 'boolean') { sendJson(res, 400, { error: 'validation' }); return true; } // keep or delete is always asked
-    if (!(await wa.service.disconnect(userId, b.keep))) { sendJson(res, 409, { error: 'not_connected', message: COPY.notConnected }); return true; }
-    sendJson(res, 200, await wa.service.status(userId));
+    const gone = await wa.service.disconnect(userId, b.keep);
+    if (!gone) { sendJson(res, 409, { error: 'not_connected', message: COPY.notConnected }); return true; }
+    sendJson(res, 200, { ...(await wa.service.status(userId)), removedClients: gone.removedClients });
     return true;
   }
-  if (path === '/whatsapp/connect/contacts' && method === 'GET') { sendJson(res, 200, { contacts: await wa.service.contacts(userId) }); return true; }
+  if (path === '/whatsapp/connect/contacts' && method === 'GET') { sendJson(res, 200, await wa.service.contacts(userId)); return true; }
   if (method !== 'POST') { sendJson(res, 405, { error: 'method_not_allowed' }); return true; }
 
   if (path === '/whatsapp/connect/start') {
+    // The rep ticks "I understand" (what connecting changes in their WhatsApp) before Meta's window can open.
+    let understood = false;
+    try { understood = ((await readJsonBody(req)) as { understood?: unknown } | null)?.understood === true; } catch (err) { if (!(err instanceof BadJsonError)) throw err; }
+    if (!understood) { sendJson(res, 400, { error: 'confirm_first', message: COPY.confirmFirst }); return true; }
     const r = await wa.service.start(userId);
     if (!r.ok) { sendJson(res, 409, { error: 'already_connected', message: COPY.alreadyConnected }); return true; }
     sendJson(res, 200, { url: r.url, expiresInMinutes: r.expiresInMinutes });
@@ -121,17 +127,24 @@ export async function handleWaConnectRoute(req: IncomingMessage, res: ServerResp
   if (path === '/whatsapp/connect/follow') {
     const b = await jsonBody(req, res); if (!b) return true;
     const keys = keysOf(b.keys);
-    if (!keys) { sendJson(res, 400, { error: 'validation' }); return true; }
-    const r = await wa.service.follow(userId, keys);
-    if (!r.ok) { sendJson(res, r.reason === 'nothing' ? 400 : 409, { error: r.reason, message: r.reason === 'nothing' ? COPY.pickFirst : COPY.notConnected }); return true; }
+    const same = b.same === undefined ? {} : b.same && typeof b.same === 'object' && !Array.isArray(b.same) && Object.values(b.same).every((v) => typeof v === 'string') ? (b.same as Record<string, string>) : null;
+    const numbers = b.numbers === undefined ? [] : Array.isArray(b.numbers) && b.numbers.length <= 200 ? b.numbers.map((n) => { const o = (n ?? {}) as { number?: unknown; name?: unknown }; return { number: typeof o.number === 'string' ? o.number : '', name: typeof o.name === 'string' ? o.name.trim() : '' }; }) : null;
+    if (!keys || !same || !numbers || numbers.some((n) => !/\d{5,}/.test(n.number.replace(/\D/g, '')) || n.name.length < 1 || n.name.length > 120)) { sendJson(res, 400, { error: 'validation' }); return true; }
+    const r = await wa.service.follow(userId, keys, same, numbers);
+    if (!r.ok) {
+      const bad = r.reason === 'nothing' || r.reason === 'not_listed';
+      sendJson(res, bad ? 400 : 409, { error: r.reason, message: r.reason === 'cannot_follow' ? COPY.cannotFollow : bad ? COPY.pickFirst : COPY.notConnected });
+      return true;
+    }
     sendJson(res, 200, { ...(await wa.service.status(userId)), fromToday: r.fromToday });
     return true;
   }
   if (path === '/whatsapp/connect/unfollow') {
     const b = await jsonBody(req, res); if (!b) return true;
     if (typeof b.key !== 'string' || typeof b.keep !== 'boolean') { sendJson(res, 400, { error: 'validation' }); return true; }
-    if (!(await wa.service.unfollow(userId, b.key, b.keep))) { sendJson(res, 404, { error: 'not_found' }); return true; }
-    sendJson(res, 200, await wa.service.status(userId));
+    const gone = await wa.service.unfollow(userId, b.key, b.keep);
+    if (!gone) { sendJson(res, 404, { error: 'not_found' }); return true; }
+    sendJson(res, 200, { ...(await wa.service.status(userId)), removedClients: gone.removedClients });
     return true;
   }
   if (path === '/whatsapp/connect/history') {
@@ -142,6 +155,12 @@ export async function handleWaConnectRoute(req: IncomingMessage, res: ServerResp
     if (!r.ok && r.reason === 'out_of_messages') { sendJson(res, 402, { error: 'out_of_messages', message: COPY.notEnough }); return true; }
     if (!r.ok) { sendJson(res, 409, { error: r.reason }); return true; }
     sendJson(res, 200, await wa.service.status(userId));
+    return true;
+  }
+  if (path === '/whatsapp/connect/read') {
+    const b = await jsonBody(req, res); if (!b) return true;
+    if (typeof b.clientId !== 'string' || !b.clientId) { sendJson(res, 400, { error: 'validation' }); return true; }
+    sendJson(res, 200, await wa.service.readNow(userId, b.clientId));
     return true;
   }
   sendJson(res, 404, { error: 'not_found' });

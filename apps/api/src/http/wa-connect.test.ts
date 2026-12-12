@@ -41,6 +41,8 @@ let modelInputs: string[] = [];
 const calls: string[] = [];
 const media = new Map<string, Uint8Array>();
 let syncFails: 'history' | null = null;
+const reminders: Array<{ userId: string; msLeft: number }> = [];
+const removedClients: string[] = [];
 let onBizApp: boolean | null = true;
 const graph: WaConnectGraph = {
   exchangeCode: async (code) => { calls.push('exchange'); if (code === 'bad') throw new Error('nope'); return `tok-${code}`; },
@@ -64,13 +66,16 @@ function wire(env: Record<string, string> = {}): void {
     transcribe: async (_u, audio) => new TextDecoder().decode(audio),
     deleteNote: async (u, id) => { await deps.noteMove!.undo(u, id); },
     restriction: (u) => deps.restriction!.forUser(u),
+    erasureNames: async (u) => { const all = await deps.erasureRequests.listByUser(u); return { open: all.filter((x) => x.status === 'pending' || x.status === 'retention_asserted').flatMap((x) => x.requesterNames), completed: all.filter((x) => x.status === 'completed').flatMap((x) => x.requesterNames) }; },
+    deleteClientIfEmpty: async (u, id) => { if ((await deps.notes.listByClient(u, id)).length > 0) return false; removedClients.push(id); return true; },
+    remind: async (u, msLeft) => { reminders.push({ userId: u, msLeft }); },
     now: () => now,
   });
   if (built) wa = built;
   deps.waConnect = built;
 }
 beforeEach(async () => {
-  now = Date.UTC(2026, 11, 1, 6, 0, 0); modelInputs = []; calls.length = 0; media.clear(); syncFails = null; onBizApp = true; seq = 0;
+  now = Date.UTC(2026, 11, 1, 6, 0, 0); modelInputs = []; calls.length = 0; media.clear(); syncFails = null; onBizApp = true; seq = 0; reminders.length = 0; removedClients.length = 0;
   deps = buildInMemoryDeps({}, { modelClient: model });
   wire();
   server = createApiServer(deps);
@@ -105,11 +110,13 @@ const history = (threads: Array<{ who: string; messages: Array<{ from: string; b
   messaging_product: 'whatsapp', metadata: META,
   history: [{ metadata: { phase: 0, chunk_order: 1, progress }, threads: threads.map((t) => ({ id: t.who, context: { wa_id: t.who }, messages: t.messages.map((m) => ({ from: m.from, id: `wamid.h.${++seq}`, timestamp: secs(m.at), type: 'text', text: { body: m.body }, history_context: { status: 'READ' } })) })) }],
 }, 'history');
+/** [owner, Prompt 94 follow-up, 12 Dec] the rep ticks "I understand" before Meta's window opens: start needs it. */
+const UNDERSTOOD = { understood: true };
 const ask = (i: number) => `Please send the quote for order ${i} and confirm the delivery date`;
 
 /** Connect a rep the way the sign-up page does, then let the contact list arrive. */
 async function connect(r: Rep, contacts: Array<[string, string]> = [[NADIA, 'Nadia Ferro'], [TOMAS, 'Tomas Reed'], [LENA, 'Lena Park']]): Promise<void> {
-  const { url } = (await (await api(r, '/whatsapp/connect/start', 'POST')).json()) as { url: string };
+  const { url } = (await (await api(r, '/whatsapp/connect/start', 'POST', UNDERSTOOD)).json()) as { url: string };
   const t = new URL(url).searchParams.get('t')!;
   const fin = await fetch(`${base}/whatsapp/connect/finish`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t, code: 'c1', wabaId: WABA, phoneNumberId: PNID }) });
   expect(fin.status).toBe(200);
@@ -150,7 +157,7 @@ describe('[P100-E] behind a switch: off for everyone except the test list', () =
     wire({ WA_CONNECT_ALLOWED_EMAILS: 'tester@example.com' });
     const outsider = await rep('other@example.com'); const tester = await rep('tester@example.com');
     expect((await api(outsider, '/whatsapp/connect')).status).toBe(404);
-    expect((await api(outsider, '/whatsapp/connect/start', 'POST')).status).toBe(404);
+    expect((await api(outsider, '/whatsapp/connect/start', 'POST', UNDERSTOOD)).status).toBe(404);
     expect((await api(tester, '/whatsapp/connect')).status).toBe(200);
   });
 
@@ -188,7 +195,7 @@ describe('[P100-A] the connect flow', () => {
   it('start gives a one-time page link; the page runs Meta\'s sign-up for WhatsApp Business app users and needs no session', async () => {
     const r = await rep();
     expect(await statusOf(r)).toMatchObject({ state: 'not_connected', following: 0 });
-    const s = (await (await api(r, '/whatsapp/connect/start', 'POST')).json()) as { url: string; expiresInMinutes: number };
+    const s = (await (await api(r, '/whatsapp/connect/start', 'POST', UNDERSTOOD)).json()) as { url: string; expiresInMinutes: number };
     expect(s.url).toMatch(/^https:\/\/tovira\.io\/api\/whatsapp\/connect\/window\?t=[\w-]{20,}$/);
     expect(s.expiresInMinutes).toBe(30);
     const page = await fetch(`${base}/whatsapp/connect/window?t=${new URL(s.url).searchParams.get('t')}`); // no Authorization header
@@ -223,21 +230,21 @@ describe('[P100-A] the connect flow', () => {
 
   it('NEGATIVE: the link works once, and not after 30 minutes', async () => {
     const r = await rep();
-    const t = new URL(((await (await api(r, '/whatsapp/connect/start', 'POST')).json()) as { url: string }).url).searchParams.get('t')!;
+    const t = new URL(((await (await api(r, '/whatsapp/connect/start', 'POST', UNDERSTOOD)).json()) as { url: string }).url).searchParams.get('t')!;
     const fin = () => fetch(`${base}/whatsapp/connect/finish`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t, code: 'c1', wabaId: WABA, phoneNumberId: PNID }) });
     expect((await fin()).status).toBe(200);
     const again = await fin();
     expect(again.status).toBe(410);
     expect(((await again.json()) as { message: string }).message).toMatch(/expired/);
     const r2 = await rep('two@example.com');
-    const t2 = new URL(((await (await api(r2, '/whatsapp/connect/start', 'POST')).json()) as { url: string }).url).searchParams.get('t')!;
+    const t2 = new URL(((await (await api(r2, '/whatsapp/connect/start', 'POST', UNDERSTOOD)).json()) as { url: string }).url).searchParams.get('t')!;
     now += WINDOW_TTL_MS + 1;
     expect((await fetch(`${base}/whatsapp/connect/window?t=${t2}`)).status).toBe(410);
     expect((await fetch(`${base}/whatsapp/connect/finish`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t: t2, code: 'c1', wabaId: WABA, phoneNumberId: '222333444555' }) })).status).toBe(410);
   });
 
   it('each way it can fail has its own plain answer: Meta refused, not a WhatsApp Business app number, number on another account, already connected', async () => {
-    const tokenFor = async (r: Rep) => new URL(((await (await api(r, '/whatsapp/connect/start', 'POST')).json()) as { url: string }).url).searchParams.get('t')!;
+    const tokenFor = async (r: Rep) => new URL(((await (await api(r, '/whatsapp/connect/start', 'POST', UNDERSTOOD)).json()) as { url: string }).url).searchParams.get('t')!;
     const fin = async (t: string, code = 'c1', phoneNumberId = PNID) => { const res = await fetch(`${base}/whatsapp/connect/finish`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify({ t, code, wabaId: WABA, phoneNumberId }) }); return { status: res.status, body: (await res.json()) as { error?: string; message?: string } }; };
     const a = await rep('a@example.com');
     expect(await fin(await tokenFor(a), 'bad')).toMatchObject({ status: 502, body: { error: 'meta', message: expect.stringMatching(/Nothing was changed/) } });
@@ -248,7 +255,7 @@ describe('[P100-A] the connect flow', () => {
     expect((await fin(await tokenFor(a))).status).toBe(200);
     const b = await rep('b@example.com');
     expect(await fin(await tokenFor(b))).toMatchObject({ status: 409, body: { error: 'taken' } });
-    const again = await api(a, '/whatsapp/connect/start', 'POST');
+    const again = await api(a, '/whatsapp/connect/start', 'POST', UNDERSTOOD);
     expect(again.status).toBe(409);
     expect(((await again.json()) as { error: string }).error).toBe('already_connected');
     expect((await fin('not-a-token')).status).toBe(410);
@@ -376,14 +383,16 @@ describe('[P100-B] pick who Tovira follows', () => {
     expect(await notesOf(r, 'Lena Park')).toHaveLength(1);
   });
 
-  it('following a contact whose name is already a client adds to that client; a new name makes a client', async () => {
+  // [owner, Prompt 94 follow-up, 12 Dec] PIN MOVED. Before: a contact whose NAME was already a client joined that client.
+  // The owner's rule now: never merge by name. A contact joins an existing client only when the phone number matches.
+  it('NEGATIVE: a contact whose name is already a client does NOT join it by name: a new client is made', async () => {
     const r = await rep();
     const existing = await deps.clients.create(r.userId, 'Nadia Ferro');
     await connect(r); await follow(r, [NADIA, LENA]);
     const clients = await deps.clients.listByUser(r.userId);
-    expect(clients.map((c) => c.name).sort()).toEqual(['Lena Park', 'Nadia Ferro']);
+    expect(clients.map((c) => c.name).sort()).toEqual(['Lena Park', 'Nadia Ferro', 'Nadia Ferro']);
     await inbound(NADIA, ask(1)); await quiet();
-    expect(await deps.notes.listByClient(r.userId, existing.id)).toHaveLength(1);
+    expect(await deps.notes.listByClient(r.userId, existing.id)).toHaveLength(0);
   });
 
   it('removing a followed client stops its feed at once; KEEP leaves what Tovira learned', async () => {
@@ -586,11 +595,14 @@ describe('[P100 rule 4] the sensitive screen runs before the model, exactly as o
     expect(modelInputs.join('')).toContain('order 5');
   });
 
-  it('a followed chat is restricted like an imported one: with an erasure request open for that person, no model reads it', async () => {
+  // [owner, Prompt 94 follow-up, 12 Dec] PIN MOVED. Before: the message was stored and withheld from every model.
+  // The owner's rule now: a restricted person's messages are dropped on arrival, with nothing stored.
+  it('with an erasure request open for a followed person, their messages are dropped on arrival: nothing stored, no model reads it', async () => {
     const r = await rep(); await connect(r); await follow(r, [NADIA]);
     await deps.erasureRequests.create(r.userId, { requesterNames: ['Nadia Ferro'], requestedAt: Date.now(), windowEndsAt: Date.now() + 10 * 86_400_000 });
     await inbound(NADIA, ask(8)); await quiet(); await deps.runSweep(3);
     expect(modelInputs.join('')).not.toContain('order 8');
+    expect(await everythingHeld(r)).not.toContain('order 8');
   });
 });
 
@@ -636,7 +648,7 @@ describe('[P100-D] disconnect and delete', () => {
     await inbound(NADIA, 'SECRET-AFTER'); await quiet();
     expect(await everythingHeld(r)).not.toMatch(/SECRET-/);
     expect(await deps.notes.listByClient(r.userId, clientId)).toHaveLength(2); // nothing is lost
-    expect((await api(r, '/whatsapp/connect/start', 'POST')).status).toBe(200); // and they can connect again
+    expect((await api(r, '/whatsapp/connect/start', 'POST', UNDERSTOOD)).status).toBe(200); // and they can connect again
   });
 
   it('NEGATIVE: disconnecting when nothing is connected is a plain 409', async () => {
@@ -700,5 +712,284 @@ describe('[P100 rule 1] the export-to-our-number service never answers a deliver
     deps.waConnect = { ...wa, enabled: false };
     await hook({ metadata: META, messages: [text(NADIA, ask(1))] }, 'messages', WABA, '/webhooks/whatsapp');
     expect(store.dump(r.userId)).toEqual([]);
+  });
+});
+
+// =====================================================================================================================
+// [owner, Prompt 94 follow-up, 12 Dec]
+const UNSAVED = '15550009999';
+type Picker = { contacts: Array<{ key: string; name: string; number: string | null; followed: boolean; joins: { id: string; name: string } | null; ask: Array<{ id: string; name: string }> }>; notFollowedYet: string[] };
+const picker = async (r: Rep) => (await (await api(r, '/whatsapp/connect/contacts')).json()) as Picker;
+const windowOf = async (r: Rep) => ((await (await api(r, '/whatsapp/connect')).json()) as { window: { state: string; closesAt: number | null; msLeft: number | null } }).window;
+const completeErasure = async (r: Rep, name: string) => {
+  const req = await deps.erasureRequests.create(r.userId, { requesterNames: [name], requestedAt: Date.now(), windowEndsAt: Date.now() + 10 * 86_400_000 });
+  await deps.erasureRequests.setStatus(r.userId, req.id, 'completed');
+};
+
+describe('[P100-F1] the rep is told what connecting changes, and ticks "I understand" first', () => {
+  it('NEGATIVE: start without the tick is refused and no link is made', async () => {
+    const r = await rep();
+    for (const body of [undefined, {}, { understood: false }, { understood: 'yes' }]) {
+      const res = await api(r, '/whatsapp/connect/start', 'POST', body);
+      expect(res.status).toBe(400);
+      expect(((await res.json()) as { error: string }).error).toBe('confirm_first');
+    }
+    expect((await api(r, '/whatsapp/connect/start', 'POST', UNDERSTOOD)).status).toBe(200);
+  });
+});
+
+describe('[P100-F2] the 24 hours for bringing in history', () => {
+  it('the status says how long is left until the rep picks; then the window is used', async () => {
+    const r = await rep();
+    expect(await windowOf(r)).toEqual({ state: 'used', closesAt: null, msLeft: null });
+    const connectedAt = now;
+    await connect(r);
+    now += 3 * 3_600_000;
+    expect(await windowOf(r)).toEqual({ state: 'open', closesAt: connectedAt + SYNC_DEADLINE_MS, msLeft: 21 * 3_600_000 });
+    await follow(r, [NADIA]);
+    expect(await windowOf(r)).toEqual({ state: 'used', closesAt: null, msLeft: null });
+  });
+
+  it('one reminder with 12 hours left, never twice, never after a pick', async () => {
+    const r = await rep(); await connect(r);
+    now += 11 * 3_600_000; await wa.service.tick();
+    expect(reminders).toEqual([]);
+    now += 61 * 60_000; await wa.service.tick();
+    expect(reminders).toHaveLength(1);
+    expect(reminders[0]!.userId).toBe(r.userId);
+    expect(reminders[0]!.msLeft).toBeGreaterThan(11 * 3_600_000);
+    now += 3_600_000; await wa.service.tick(); await wa.service.tick();
+    expect(reminders).toHaveLength(1);
+  });
+
+  it('NEGATIVE: a rep who already picked gets no reminder', async () => {
+    const r = await rep(); await connect(r); await follow(r, [NADIA]);
+    now += 13 * 3_600_000; await wa.service.tick();
+    expect(reminders).toEqual([]);
+  });
+
+  it('the window closes: the status says so without an error, no reminder is sent late, and a pick starts from today', async () => {
+    const r = await rep(); await connect(r);
+    now += SYNC_DEADLINE_MS + 60_000;
+    await wa.service.tick();
+    expect(reminders).toEqual([]); // too late to act on
+    const s = await statusOf(r);
+    expect(s.history.state).toBe('unavailable');
+    expect(await windowOf(r)).toEqual({ state: 'closed', closesAt: null, msLeft: null });
+    const f = (await (await follow(r, [NADIA])).json()) as { fromToday: boolean };
+    expect(f.fromToday).toBe(true);
+    expect(calls).not.toContain('sync:history');
+  });
+});
+
+describe('[P100-F3] never merge by name', () => {
+  it('a contact joins an existing client when the phone number matches, whatever the name', async () => {
+    const r = await rep();
+    const existing = await deps.clients.create(r.userId, 'N. Ferro', '+1 (555) 000-2222');
+    await connect(r);
+    const c = (await picker(r)).contacts.find((x) => x.key === NADIA)!;
+    expect(c.joins).toEqual({ id: existing.id, name: 'N. Ferro' });
+    expect(c.ask).toEqual([]);
+    await follow(r, [NADIA]);
+    expect((await deps.clients.listByUser(r.userId)).map((x) => x.name)).toEqual(['N. Ferro']);
+    await inbound(NADIA, ask(1)); await quiet();
+    expect(await deps.notes.listByClient(r.userId, existing.id)).toHaveLength(1);
+  });
+
+  it('same name, missing or different number: the rep is asked, and the default is a new client', async () => {
+    const r = await rep();
+    const noNumber = await deps.clients.create(r.userId, 'nadia ferro');
+    const otherNumber = await deps.clients.create(r.userId, 'Lena Park', '+15550007777');
+    await connect(r);
+    const p = await picker(r);
+    expect(p.contacts.find((x) => x.key === NADIA)).toMatchObject({ joins: null, ask: [{ id: noNumber.id, name: 'nadia ferro' }] });
+    expect(p.contacts.find((x) => x.key === LENA)).toMatchObject({ joins: null, ask: [{ id: otherNumber.id, name: 'Lena Park' }] });
+    expect(p.contacts.find((x) => x.key === TOMAS)).toMatchObject({ joins: null, ask: [] });
+    await follow(r, [NADIA, LENA]); // no answer given: new clients
+    expect(await deps.clients.listByUser(r.userId)).toHaveLength(4);
+  });
+
+  it('"Yes, same person" joins the client the rep named', async () => {
+    const r = await rep();
+    const existing = await deps.clients.create(r.userId, 'Nadia Ferro');
+    await connect(r);
+    expect((await api(r, '/whatsapp/connect/follow', 'POST', { keys: [NADIA], same: { [NADIA]: existing.id } })).status).toBe(200);
+    expect(await deps.clients.listByUser(r.userId)).toHaveLength(1);
+    await inbound(NADIA, ask(1)); await quiet();
+    expect(await deps.notes.listByClient(r.userId, existing.id)).toHaveLength(1);
+  });
+
+  it('NEGATIVE: "same person" is honoured only for a client the rep was asked about', async () => {
+    const r = await rep();
+    const unrelated = await deps.clients.create(r.userId, 'Somebody Else');
+    await connect(r);
+    await api(r, '/whatsapp/connect/follow', 'POST', { keys: [NADIA], same: { [NADIA]: unrelated.id } });
+    expect((await deps.clients.listByUser(r.userId)).map((x) => x.name).sort()).toEqual(['Nadia Ferro', 'Somebody Else']);
+    expect((await api(r, '/whatsapp/connect/follow', 'POST', { keys: [LENA], same: 'x' })).status).toBe(400);
+  });
+});
+
+describe('[P100-F4] erased and restricted people', () => {
+  it('NEGATIVE: a restricted person cannot be followed and is not offered', async () => {
+    const r = await rep(); await connect(r);
+    await deps.erasureRequests.create(r.userId, { requesterNames: ['Nadia Ferro'], requestedAt: Date.now(), windowEndsAt: Date.now() + 10 * 86_400_000 });
+    expect((await picker(r)).contacts.map((c) => c.name)).toEqual(['Lena Park', 'Tomas Reed']);
+    expect((await follow(r, [NADIA])).status).toBe(400);
+    expect((await statusOf(r)).following).toBe(0);
+  });
+
+  it('once the erasure is complete the number stays shut: dropped on arrival, not offered again, not listed, and only a fingerprint is kept', async () => {
+    const r = await rep(); await connect(r); await follow(r, [NADIA]);
+    await inbound(NADIA, 'SECRET-WAITING not read yet');
+    await completeErasure(r, 'Nadia Ferro');
+    await inbound(NADIA, 'SECRET-AFTER-ERASURE'); await quiet(); await deps.runSweep(3);
+    expect(await everythingHeld(r)).not.toMatch(/SECRET-/);
+    expect(modelInputs.join('')).not.toMatch(/SECRET-/);
+    expect((await statusOf(r)).following).toBe(0);
+    await contactsSync([[NADIA, 'Nadia Ferro']]); // the rep's address book still has her
+    const p = await picker(r);
+    expect(p.contacts.map((c) => c.name)).toEqual(['Lena Park', 'Tomas Reed']);
+    expect(p.notFollowedYet).toEqual([]);
+    expect(JSON.stringify([await store.listContacts(r.userId), store.kept(r.userId)])).not.toMatch(new RegExp(`${NADIA}|Nadia`));
+    expect(store.kept(r.userId).blocked).toHaveLength(1);
+    expect((await api(r, '/whatsapp/connect/follow', 'POST', { keys: [], numbers: [{ number: `+${NADIA}`, name: 'Somebody New' }] })).status).toBe(409);
+  });
+
+  it('NEGATIVE: an unsaved number cannot be followed under an erased or restricted name', async () => {
+    const r = await rep(); await connect(r);
+    await completeErasure(r, 'Omar Vale');
+    await inbound(UNSAVED, 'hello');
+    const res = await api(r, '/whatsapp/connect/follow', 'POST', { keys: [], numbers: [{ number: `+${UNSAVED}`, name: 'omar vale' }] });
+    expect(res.status).toBe(409);
+    expect(((await res.json()) as { error: string }).error).toBe('cannot_follow');
+    expect(await deps.clients.listByUser(r.userId)).toEqual([]);
+  });
+
+  it('a completed erasure shuts only that person: someone who shares one word of the name is still followed', async () => {
+    const r = await rep(); await connect(r, [[NADIA, 'Nadia Ferro'], [LENA, 'Nadia Park']]);
+    await follow(r, [LENA]);
+    await completeErasure(r, 'Nadia Ferro');
+    await inbound(LENA, ask(4)); await quiet();
+    expect(await notesOf(r, 'Nadia Park')).toHaveLength(1);
+    expect((await picker(r)).contacts.map((c) => c.name)).toEqual(['Nadia Park']);
+  });
+});
+
+// Restriction registry: wa_unsaved_numbers (the number only) is withheld here and in [P100-F4].
+describe('[P100-F5] a number that is not saved and not followed', () => {
+  it('the content is dropped; only the number is listed under "Not followed yet"', async () => {
+    const r = await rep(); await connect(r); await follow(r, [NADIA]);
+    await inbound(UNSAVED, 'SECRET-UNSAVED hello, is this still available?');
+    await inbound(UNSAVED, 'SECRET-UNSAVED second message');
+    expect(await everythingHeld(r)).not.toMatch(/SECRET-/);
+    expect((await picker(r)).notFollowedYet).toEqual([`+${UNSAVED}`]);
+    expect(store.kept(r.userId)).toEqual({ unsaved: [UNSAVED], blocked: [] }); // the number only, nothing else
+  });
+
+  it('NEGATIVE: a saved contact who is not followed, the rep\'s own outgoing message, and old history are not listed', async () => {
+    const r = await rep(); await connect(r); await follow(r, [NADIA]);
+    await inbound(TOMAS, 'SECRET-TOMAS');
+    await echo('15550008888', 'SECRET-OUT');
+    await history([{ who: '15550006666', messages: [{ from: '15550006666', body: 'SECRET-OLD', at: now - 86_400_000 }] }]);
+    expect((await picker(r)).notFollowedYet).toEqual([]);
+    expect(await everythingHeld(r)).not.toMatch(/SECRET-/);
+  });
+
+  it('the rep adds it with a name: a client is made, it is followed from now, and it leaves the list', async () => {
+    const r = await rep(); await connect(r);
+    await inbound(UNSAVED, 'SECRET-BEFORE-ADD');
+    const res = await api(r, '/whatsapp/connect/follow', 'POST', { keys: [], numbers: [{ number: `+${UNSAVED}`, name: 'Omar Vale' }] });
+    expect(res.status).toBe(200);
+    const [client] = await deps.clients.listByUser(r.userId);
+    expect(client).toMatchObject({ name: 'Omar Vale', phone: `+${UNSAVED}` });
+    expect((await picker(r)).notFollowedYet).toEqual([]);
+    await inbound(UNSAVED, ask(6)); await quiet();
+    const notes = await notesOf(r, 'Omar Vale');
+    expect(notes).toHaveLength(1);
+    expect(JSON.stringify(notes)).not.toContain('SECRET-BEFORE-ADD');
+  });
+
+  it('NEGATIVE: a number that is not on the list, or a missing name, is refused', async () => {
+    const r = await rep(); await connect(r);
+    await inbound(UNSAVED, 'hello');
+    expect((await api(r, '/whatsapp/connect/follow', 'POST', { keys: [], numbers: [{ number: '+15550001234', name: 'Not Listed' }] })).status).toBe(400);
+    expect((await api(r, '/whatsapp/connect/follow', 'POST', { keys: [], numbers: [{ number: `+${UNSAVED}`, name: '  ' }] })).status).toBe(400);
+    expect((await api(r, '/whatsapp/connect/follow', 'POST', { keys: [], numbers: [{ number: `+${UNSAVED}` }] })).status).toBe(400);
+    expect(await deps.clients.listByUser(r.userId)).toEqual([]);
+  });
+
+  it('when the rep saves the number as a contact it moves to the contact list; disconnecting clears the list', async () => {
+    const r = await rep(); await connect(r);
+    await inbound(UNSAVED, 'hello'); await inbound('15550005555', 'hello');
+    await contactsSync([[UNSAVED, 'Omar Vale']]);
+    expect((await picker(r)).notFollowedYet).toEqual(['+15550005555']);
+    await api(r, '/whatsapp/connect', 'DELETE', { keep: true });
+    expect(store.kept(r.userId).unsaved).toEqual([]);
+  });
+});
+
+describe('[P100-F6] "delete everything" also removes a client that exists only because of the connection', () => {
+  it('a client the connection made, with nothing else, is removed; one with the rep\'s own note stays; one that existed before stays', async () => {
+    const r = await rep();
+    const before = await deps.clients.create(r.userId, 'L. Park', `+${LENA}`);
+    await connect(r); await follow(r, [NADIA, TOMAS, LENA]);
+    const byName = async (n: string) => (await deps.clients.listByUser(r.userId)).find((c) => c.name === n)!;
+    const tomas = await byName('Tomas Reed'); const nadia = await byName('Nadia Ferro');
+    await api(r, `/clients/${tomas.id}/notes/paste`, 'POST', { text: 'My own note about Tomas.' });
+    for (const who of [NADIA, TOMAS, LENA]) await inbound(who, ask(1));
+    await quiet(); await deps.runSweep(5);
+    const res = await api(r, '/whatsapp/connect', 'DELETE', { keep: false });
+    expect(((await res.json()) as { removedClients: string[] }).removedClients).toEqual([nadia.id]);
+    expect(removedClients).toEqual([nadia.id]);
+    expect((await deps.notes.listByClient(r.userId, tomas.id)).map((n) => n.source)).toEqual(['paste']);
+    expect(await deps.notes.listByClient(r.userId, before.id)).toEqual([]);
+  });
+
+  it('stop following one client with DELETE does the same for that client; KEEP removes nothing', async () => {
+    const r = await rep(); await connect(r); await follow(r, [NADIA, LENA]);
+    await inbound(NADIA, ask(1)); await inbound(LENA, ask(2)); await quiet();
+    const nadia = (await deps.clients.listByUser(r.userId)).find((c) => c.name === 'Nadia Ferro')!;
+    await api(r, '/whatsapp/connect/unfollow', 'POST', { key: LENA, keep: true });
+    expect(removedClients).toEqual([]);
+    const res = await api(r, '/whatsapp/connect/unfollow', 'POST', { key: NADIA, keep: false });
+    expect(((await res.json()) as { removedClients: string[] }).removedClients).toEqual([nadia.id]);
+  });
+});
+
+describe('[P100-F7] read on demand: opening a client reads its waiting messages first', () => {
+  const read = async (r: Rep, clientId: unknown) => api(r, '/whatsapp/connect/read', 'POST', { clientId });
+  it('waiting messages for that client are read now, without the quiet wait; another client\'s keep waiting', async () => {
+    const r = await rep(); await connect(r); await follow(r, [NADIA, LENA]);
+    await inbound(NADIA, ask(1)); await inbound(NADIA, ask(2)); await inbound(LENA, ask(3));
+    const nadia = (await deps.clients.listByUser(r.userId)).find((c) => c.name === 'Nadia Ferro')!;
+    const res = await read(r, nadia.id);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ read: 2, waiting: 0 });
+    expect(await deps.notes.listByClient(r.userId, nadia.id)).toHaveLength(1);
+    expect(await notesOf(r, 'Lena Park')).toHaveLength(0);
+    expect(await (await read(r, nadia.id)).json()).toEqual({ read: 0, waiting: 0 });
+    await deps.runSweep(3);
+    expect(await used(r)).toBe(2);
+  });
+
+  it('with no messages left nothing is read: they stay waiting', async () => {
+    const r = await rep(); await connect(r); await follow(r, [NADIA]);
+    await deps.useAllMessages(r.userId);
+    await inbound(NADIA, ask(1));
+    const nadia = (await deps.clients.listByUser(r.userId))[0]!;
+    expect(await (await read(r, nadia.id)).json()).toEqual({ read: 0, waiting: 1 });
+    expect(await deps.notes.listByClient(r.userId, nadia.id)).toEqual([]);
+    expect(store.dump(r.userId).map((m) => m.state)).toEqual(['pending']);
+  });
+
+  it('NEGATIVE: an unknown client, another rep\'s client, or a bad body reads nothing', async () => {
+    const r = await rep(); await connect(r); await follow(r, [NADIA]);
+    await inbound(NADIA, ask(1));
+    expect(await (await read(r, '00000000-0000-4000-8000-000000000000')).json()).toEqual({ read: 0, waiting: 0 });
+    expect((await read(r, 7)).status).toBe(400);
+    const other = await rep('other@example.com');
+    const nadia = (await deps.clients.listByUser(r.userId))[0]!;
+    expect(await (await read(other, nadia.id)).json()).toEqual({ read: 0, waiting: 0 });
+    expect(store.dump(r.userId).map((m) => m.state)).toEqual(['pending']);
   });
 });

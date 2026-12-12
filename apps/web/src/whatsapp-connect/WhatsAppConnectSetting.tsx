@@ -1,5 +1,6 @@
 import { useState } from 'react';
-import { Button, Section } from '../ui/index.js';
+import { Button, Section, Marker } from '../ui/index.js';
+import { WINDOW_CLOSED_LINE, timeLeftLine, useTimeLeft, windowClosed } from './window.js';
 import { clientsCount, useWhatsAppConnect } from './useWhatsAppConnect.js';
 import { DISCONNECTED_LINE } from './ConnectWhatsApp.js';
 
@@ -8,11 +9,16 @@ import { DISCONNECTED_LINE } from './ConnectWhatsApp.js';
  * clients are followed, Choose who Tovira follows, and Disconnect WhatsApp, which first asks whether to keep what
  * Tovira already learned or delete everything that came through the connection. The feature switched off for the rep
  * (the server answers 404): the whole section is absent.
+ *
+ * (owner, Prompt 94 follow-up, 12 Dec) "Connected" is the one mark. While the 24 hours to bring in chat history run and
+ * nobody is picked, the row says how long is left. "Disconnect and delete" is in alert, and the question says truthfully
+ * what a delete removes: what came through the connection, and a client that exists only because of it.
  */
 export const DISCONNECT_FAILED = 'Couldn’t disconnect just now. WhatsApp is still connected. Try again.';
 
-export function WhatsAppConnectSetting({ onOpen }: { onOpen: (where: 'connect' | 'picker') => void }): JSX.Element | null {
+export function WhatsAppConnectSetting({ onOpen, onClientsRemoved }: { onOpen: (where: 'connect' | 'picker') => void; /** a delete removed clients: the app reads its list again */ onClientsRemoved?: (ids: string[]) => void }): JSX.Element | null {
   const { status, api, apply } = useWhatsAppConnect();
+  const timeLeft = useTimeLeft(status);
   const [asking, setAsking] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -26,6 +32,7 @@ export function WhatsAppConnectSetting({ onOpen }: { onOpen: (where: 'connect' |
     setAsking(false);
     if (!s) { setError(DISCONNECT_FAILED); return; }
     apply(s);
+    if (s.removedClients?.length) onClientsRemoved?.(s.removedClients);
   }
 
   return (
@@ -46,9 +53,12 @@ export function WhatsAppConnectSetting({ onOpen }: { onOpen: (where: 'connect' |
         {status.state === 'connected' && (
           <>
             <dl className="wa-status">
+              <div><dt>Status</dt><dd data-testid="whatsapp-connect-state"><Marker>Connected</Marker></dd></div>
               <div><dt>Number</dt><dd data-testid="whatsapp-connect-number">{status.number ?? 'Not shown by WhatsApp'}</dd></div>
               <div><dt>Following</dt><dd data-testid="whatsapp-connect-following">{clientsCount(status.following)}</dd></div>
             </dl>
+            {timeLeft !== null && <p className="ui-body ui-strong" role="status" data-testid="whatsapp-connect-time-left">{timeLeftLine(timeLeft)}</p>}
+            {windowClosed(status) && status.following === 0 && <p className="ui-secondary" role="status" data-testid="whatsapp-connect-window-closed">{WINDOW_CLOSED_LINE}</p>}
             {error && <p className="ui-secondary ui-danger" role="alert">{error}</p>}
             {!asking && (
               <div className="ui-cluster ui-gap-2">
@@ -62,8 +72,8 @@ export function WhatsAppConnectSetting({ onOpen }: { onOpen: (where: 'connect' |
                 <p className="ui-secondary">Tovira stops reading your chats. What about what it already learned from them?</p>
                 <div className="ui-stack ui-gap-2">
                   <Button block disabled={busy} onClick={() => void disconnect(true)}>Keep what Tovira already learned</Button>
-                  <Button block disabled={busy} onClick={() => void disconnect(false)}>Delete everything that came through the connection</Button>
-                  <p className="ui-secondary">Deleting removes it for good. This cannot be undone.</p>
+                  <Button block className="ui-btn--delete" disabled={busy} onClick={() => void disconnect(false)}>Disconnect and delete</Button>
+                  <p className="ui-secondary">Deleting removes everything that came through the connection. A client that exists in Tovira only because of the connection is removed too. Clients that also have imported chats or notes stay. This cannot be undone.</p>
                   <Button block variant="text" disabled={busy} onClick={() => setAsking(false)}>Cancel</Button>
                 </div>
               </div>

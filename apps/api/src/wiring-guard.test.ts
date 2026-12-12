@@ -33,6 +33,7 @@ const NOTIFICATION_WIRING: Record<NotificationType, Wiring> = {
   erasure_pending: { triggeredBy: "type: 'erasure_pending'" }, // ERASURE: ErasureRequestService.open
   erasure_completed: { triggeredBy: "type: 'erasure_completed'" }, // ERASURE: ErasureRequestService.complete
   import_complete: { triggeredBy: 'importCompletion.onNoteSettled(' }, // [IMPORT-DONE] sweep terminal hook
+  whatsapp_pick: { triggeredBy: "type: 'whatsapp_pick'" }, // [P100-F2] the wa-connect-read brain job → WaConnectService.tick → remind (index.ts)
 };
 
 const LEDGER_WIRING: Record<LedgerEventType, Wiring> = {

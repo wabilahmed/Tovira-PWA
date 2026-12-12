@@ -10,7 +10,7 @@ import { InMemoryWaConnectStore } from '../adapters/whatsapp/in-memory-connect-s
 import type { NewFeedMessage, WaConnectStore, WaConnection } from '../ports/wa-connect.js';
 
 /**
- * [P100 · owner, Prompt 94] The Connect WhatsApp store on REAL Postgres (migration 0125): the in-memory store the other
+ * [P100 · owner, Prompt 94] The Connect WhatsApp store on REAL Postgres (migrations 0125 and 0126): the in-memory store the other
  * tests use never runs this SQL. The same script runs against both stores and must give the same answers. Gated on
  * MIGRATIONS_TEST_DB_URL (CI sets it). The test makes its own database under a fresh name and leaves it behind: the
  * Postgres it runs on is thrown away with the job.
@@ -21,7 +21,7 @@ const DB = `tovira_p100_connect_${randomBytes(4).toString('hex')}`;
 const T0 = Date.UTC(2026, 11, 1, 6, 0, 0);
 const MIN = 60_000;
 
-const conn = (userId: string, phoneNumberId: string): WaConnection => ({ userId, wabaId: 'W1', phoneNumberId, displayNumber: '+1 555', tokenEnc: 'w1.a.b.c', status: 'connected', disconnectedBy: null, connectedAt: T0, contactsRequestedAt: null, contactsSeenAt: null, historyRequestedAt: null, historyState: 'none', historyProgress: null, historyLastChunkAt: null, historyCounts: null });
+const conn = (userId: string, phoneNumberId: string): WaConnection => ({ userId, wabaId: 'W1', phoneNumberId, displayNumber: '+1 555', tokenEnc: 'w1.a.b.c', status: 'connected', disconnectedBy: null, connectedAt: T0, contactsRequestedAt: null, contactsSeenAt: null, historyRequestedAt: null, historyState: 'none', historyProgress: null, historyLastChunkAt: null, historyCounts: null, pickRemindedAt: null });
 const m = (id: string, key: string, state: NewFeedMessage['state'], at = T0): NewFeedMessage => ({ messageId: id, contactKey: key, sentAtMs: at, fromRep: false, kind: 'text', body: `body ${id}`, mediaId: null, origin: state === 'held' ? 'history' : 'live', state });
 
 async function script(store: WaConnectStore, a: string, b: string, clientId: string, clock: { now: number }): Promise<Record<string, unknown>> {
@@ -70,6 +70,23 @@ async function script(store: WaConnectStore, a: string, b: string, clientId: str
   out.afterForgetUnread = [(await store.listUnread(a, 'pending')).length, (await store.noteIds(a)).length];
   await store.forgetMessages(a);
   out.afterForget = (await store.noteIds(a)).length;
+  // [Prompt 94 follow-up] read on demand claims one contact only; the reminder stamp; the two number lists
+  await store.addMessages(a, [m('n1', 'k1', 'pending'), m('n2', 'k3', 'pending')]);
+  out.onlyOne = (await store.claimQuiet(a, T0 + MIN, 0, 0, 15 * MIN, ['k3'])).map((x) => x.messageId);
+  out.restStillPending = (await store.listUnread(a, 'pending')).map((x) => x.messageId);
+  await store.forgetMessages(a);
+  await store.patchConnection(a, { pickRemindedAt: T0 + 5 * MIN });
+  out.reminded = (await store.getConnection(a))!.pickRemindedAt;
+  await store.addUnsaved(a, ['777', '555', '555'], 3);
+  await store.addUnsaved(a, ['666', '888', '555'], 3); // the cap: one more fits, the lowest of the new ones
+  out.unsaved = await store.listUnsaved(a);
+  out.unsavedOther = await store.listUnsaved(b);
+  await store.removeUnsaved(a, ['555']);
+  out.unsavedLess = await store.listUnsaved(a);
+  await store.removeUnsaved(a);
+  out.unsavedNone = await store.listUnsaved(a);
+  await store.addBlocked(a, ['f2', 'f1', 'f1']);
+  out.blocked = [await store.listBlocked(a), await store.listBlocked(b)];
   await store.forgetContacts(a);
   out.noContacts = (await store.listContacts(a)).length;
   return out;
@@ -106,6 +123,10 @@ suite('[P100] the Connect WhatsApp store behaves the same on real Postgres as in
     expect(real.tooSoon).toBe(0);
     expect(real.claimedAgain).toBe(0);
     expect(real.reclaimedStale).toBe(2);
+    expect(real.onlyOne).toEqual(['n2']);
+    expect(real.restStillPending).toEqual(['n1']);
+    expect(real.unsaved).toEqual(['555', '666', '777']);
+    expect(real.blocked).toEqual([['f1', 'f2'], []]);
   });
 
   it('deleting the user removes the connection, the contacts and every held message', async () => {
@@ -116,8 +137,10 @@ suite('[P100] the Connect WhatsApp store behaves the same on real Postgres as in
     await store.saveConnection(conn(u, 'P9'));
     await store.upsertContacts(u, [{ key: 'k', phone: '9', waUserId: null, name: 'Delta Nine' }]);
     await store.addMessages(u, [m('z1', 'k', 'pending')]);
+    await store.addUnsaved(u, ['12345'], 10);
+    await store.addBlocked(u, ['fp']);
     await users.delete(u); // the account-deletion path: every table goes by cascade
-    for (const t of ['wa_connections', 'wa_connect_windows', 'wa_contacts', 'wa_feed_messages']) {
+    for (const t of ['wa_connections', 'wa_connect_windows', 'wa_contacts', 'wa_feed_messages', 'wa_unsaved_numbers', 'wa_blocked_numbers']) {
       expect(Number((await pool.query(`SELECT count(*)::int AS n FROM ${t} WHERE user_id = $1`, [u])).rows[0].n), t).toBe(0);
     }
   });
