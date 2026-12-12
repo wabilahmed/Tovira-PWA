@@ -70,6 +70,11 @@ resource "aws_ecs_task_definition" "api" {
       { name = "WHATSAPP_ALLOWED_EMAILS", value = "wabil@tovira.io" },
       { name = "WHATSAPP_TEST_DISPLAY_NUMBER", value = "+15556347941" },
       { name = "WHATSAPP_REAL_DISPLAY_NUMBER", value = "+971527949661" },
+      # [P100 · owner, Prompt 94] Connect WhatsApp (Meta's official route). OFF for everyone: the switch is false and
+      # the allowlist is empty. The owner turns it on for a test list by editing these two lines (settings only).
+      { name = "WA_CONNECT_ENABLED", value = "false" },
+      { name = "WA_CONNECT_ALLOWED_EMAILS", value = "" },
+      { name = "WA_CONNECT_QUIET_MINUTES", value = "30" },
     ]
     secrets = [
       { name = "DATABASE_URL", valueFrom = "${aws_secretsmanager_secret.app.arn}:DATABASE_URL::" },
@@ -117,6 +122,13 @@ resource "aws_ecs_task_definition" "api" {
       { name = "WHATSAPP_TEST_BUSINESS_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:WHATSAPP_TEST_BUSINESS_ID::" },
       { name = "WHATSAPP_REAL_NUMBER_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:WHATSAPP_REAL_NUMBER_ID::" },
       { name = "WHATSAPP_REAL_BUSINESS_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:WHATSAPP_REAL_BUSINESS_ID::" },
+      # [P100 · owner, Prompt 94] Connect WhatsApp. Same TRAP: all five keys must EXIST in the secret (empty is fine)
+      # before this is applied. The app id and configuration id are not secret but live beside the others.
+      { name = "WA_CONNECT_APP_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:WA_CONNECT_APP_ID::" },
+      { name = "WA_CONNECT_CONFIG_ID", valueFrom = "${aws_secretsmanager_secret.app.arn}:WA_CONNECT_CONFIG_ID::" },
+      { name = "WA_CONNECT_APP_SECRET", valueFrom = "${aws_secretsmanager_secret.app.arn}:WA_CONNECT_APP_SECRET::" },
+      { name = "WA_CONNECT_VERIFY_TOKEN", valueFrom = "${aws_secretsmanager_secret.app.arn}:WA_CONNECT_VERIFY_TOKEN::" },
+      { name = "WA_CONNECT_TOKEN_KEY", valueFrom = "${aws_secretsmanager_secret.app.arn}:WA_CONNECT_TOKEN_KEY::" },
     ]
     healthCheck = {
       command     = ["CMD-SHELL", "node -e \"require('http').get('http://localhost:3001/health',r=>process.exit(r.statusCode===200?0:1)).on('error',()=>process.exit(1))\""]

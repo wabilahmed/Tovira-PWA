@@ -102,6 +102,10 @@ import { WhatsAppBanner } from './whatsapp/WhatsAppBanner.js';
 import { WhatsAppFirstStep } from './whatsapp/WhatsAppFirstStep.js';
 import { WhatsAppClient } from './whatsapp/whatsappClient.js';
 import { LinkedWhatsAppContext } from './whatsapp/linkedNumber.js';
+import { ConnectClient } from './whatsapp-connect/connectClient.js';
+import { WhatsAppConnectProvider } from './whatsapp-connect/useWhatsAppConnect.js';
+import { ConnectWhatsApp } from './whatsapp-connect/ConnectWhatsApp.js';
+import { WhatsAppConnectSetting } from './whatsapp-connect/WhatsAppConnectSetting.js';
 import { DisclosureLine } from './settings/DisclosureLine.js';
 import { BriefOpenPromises } from './brief/BriefOpenPromises.js';
 import { AppShell } from './shell/AppShell.js';
@@ -136,6 +140,7 @@ const accessRequestApi = new HttpAccessRequestClient(API_BASE);
 const adminApi = new HttpAdminClient(API_BASE); // [P45-4] the admin console (/admin), its own session
 const clientsApi = new ClientsClient(API_BASE);
 const whatsappApi = new WhatsAppClient(API_BASE); // [P67] send chats on WhatsApp (absent while switched off)
+const connectApi = new ConnectClient(API_BASE); // Connect WhatsApp (absent while switched off: GET /whatsapp/connect answers 404)
 const processingApi = new ProcessingClient(API_BASE); // [P65] what Tovira is doing with what the rep sent
 const clientPageApi = new HttpClientPageClient(API_BASE); // [P36-5]
 const tourApi = new HttpTourClient(API_BASE); // [P37]
@@ -378,9 +383,11 @@ export function App(): JSX.Element {
   return (
     <LinkedWhatsAppContext.Provider value={{ number: linkedWhatsApp, set: setLinkedWhatsApp }}>
       <WhatsAppStatusProvider api={whatsappApi} onChange={(s) => setLinkedWhatsApp(s?.linked ? s.businessNumber : null)}>
-        <AnswersGate api={accessAnswersApi}>
-          <ClientsScreen session={session} referralsEnabled={referralsEnabled} onLogout={() => void auth.logout().then(() => setSession(null))} />
-        </AnswersGate>
+        <WhatsAppConnectProvider api={connectApi}>
+          <AnswersGate api={accessAnswersApi}>
+            <ClientsScreen session={session} referralsEnabled={referralsEnabled} onLogout={() => void auth.logout().then(() => setSession(null))} />
+          </AnswersGate>
+        </WhatsAppConnectProvider>
       </WhatsAppStatusProvider>
     </LinkedWhatsAppContext.Provider>
   );
@@ -450,6 +457,8 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
   });
   // [P36-1] A chat for a client who doesn't exist yet (or several chats) comes in from the Clients list.
   const [clientsAction, setClientsAction] = useState<'newFromChat' | 'importSeveral' | null>(null);
+  // Connect WhatsApp: Settings' "Choose who Tovira follows" opens the screen on its picker.
+  const [connectPicker, setConnectPicker] = useState(false);
   // [P36-3] First-run: "New client from a chat" finishes on the batch summary + Open Book Scan (Day One).
   const [onboardingImport, setOnboardingImport] = useState(false);
   // [P36-2] A chat shared into the app waits here until the rep picks its client, then rides to that
@@ -949,8 +958,22 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
           <Section title="Time zone"><TimezoneSetting current={session.user.timezone} api={auth} /></Section>
           <Section title="Notifications"><NotificationSetup state={readPushState()} api={notificationApi} /></Section>
           <WhatsAppSetting />
+          {/* Connect WhatsApp (absent while switched off for the rep) */}
+          <WhatsAppConnectSetting onOpen={(where) => { setConnectPicker(where === 'picker'); navigate('connect'); }} />
           <Section title="Tell clients you keep notes"><DisclosureLine /></Section>
         </Page>
+      )}
+
+      {/* Connect WhatsApp: the rep connects their WhatsApp Business app once and picks who Tovira follows. Its other
+          path ("I use normal WhatsApp") is the existing import of an exported chat. */}
+      {view === 'connect' && (
+        <ConnectWhatsApp
+          key={connectPicker ? 'picker' : 'connect'}
+          startInPicker={connectPicker}
+          back={backTo('clients')}
+          onImportChat={() => { setClientsAction('newFromChat'); navigate('clients'); }}
+          onOpenSubscription={openSubscription}
+        />
       )}
 
       {/* [P37 → P39] Subscription: the plan, the trial or renewal date, the usage bar, "Buy more usage" right under
@@ -1104,6 +1127,7 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
             onSent={(c, kind) => announce(kind, c.name)} // [P65]
             onImportChat={() => setClientsAction('newFromChat')}
             onImportSeveral={() => setClientsAction('importSeveral')}
+            onConnectWhatsApp={() => { setConnectPicker(false); navigate('connect'); }}
           />
           <Sheet open={sortSheet} onClose={() => setSortSheet(false)} title="Sort clients">
             {/* [P36-6] Sort: last message (default), name, or most overdue promises. */}

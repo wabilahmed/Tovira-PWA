@@ -7,6 +7,7 @@ import { registerUnsavedSource } from '../pwa/unsavedWork.js';
 import { INDUSTRY_OPTIONS } from '../access/RequestAccess.js';
 import type { ClientSummary, CreateNewResult, NewClientInput, VoiceDraftResult } from './clientsClient.js';
 import type { RecordingStore, PendingRecording } from '../capture/outbox.js';
+import { useWhatsAppConnect } from '../whatsapp-connect/useWhatsAppConnect.js';
 
 /**
  * [P57 · owner] Clients → "+ New client": three ways in, none needing a chat export.
@@ -16,6 +17,8 @@ import type { RecordingStore, PendingRecording } from '../capture/outbox.js';
  *     suggested name, company and phone). Nothing is created until the rep taps Create client; the recording then goes
  *     through the ordinary voice-note path. No name heard: "Who is this client?".
  *  3. Import a WhatsApp chat: the existing flow (and "Import several chats" beside it).
+ * When Connect WhatsApp exists for the rep, the sheet opens on two equal choices, "Connect WhatsApp" and "Send or
+ * upload a chat" (the existing import, whose own row it replaces).
  * The same name or phone is a question, never a merge: "You already have Sara Khan. Add this to Sara Khan instead?".
  */
 export interface NewClientApi {
@@ -32,7 +35,7 @@ const TITLES: Record<Step, string> = { menu: 'New client', type: 'Type it', reco
 const NOTES_PROMPT = 'What do you know? Needs, budget, dates, what you promised.';
 const INDUSTRIES = [{ value: '', label: 'Not set' }, ...INDUSTRY_OPTIONS.map((o) => ({ value: o.value as string, label: o.label }))];
 
-export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, onDone, onSent, onImportChat, onImportSeveral, drafts }: {
+export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, onDone, onSent, onImportChat, onImportSeveral, onConnectWhatsApp, drafts }: {
   open: boolean;
   onClose: () => void;
   api: NewClientApi;
@@ -45,9 +48,14 @@ export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, 
   onSent?: (client: { id: string; name: string }, kind: 'voice' | 'typed') => void;
   onImportChat: () => void;
   onImportSeveral: () => void;
+  /** Connect WhatsApp, the second way to bring chats in (only offered when the feature exists for the rep). */
+  onConnectWhatsApp?: () => void;
   /** [P58-P1] Where an unconfirmed recording waits on the device (its own IndexedDB store, never the upload outbox). */
   drafts?: RecordingStore;
 }): JSX.Element {
+  // Connect WhatsApp exists for this rep: two equal ways to bring chats in, at the top. Switched off: the sheet as it was.
+  const connect = useWhatsAppConnect();
+  const ways = !!connect.status && !!onConnectWhatsApp;
   const [step, setStep] = useState<Step>('menu');
   const [source, setSource] = useState<'type' | 'voice'>('type');
   const [fields, setFields] = useState<Fields>(EMPTY);
@@ -186,15 +194,29 @@ export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, 
                 <span>Finish your voice note</span><span className="ui-sheet__hint">Recorded {new Date(kept.createdAt).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}. Check the client and create it, or discard it.</span>
               </button>
             )}
+            {ways && (
+              <div className="ui-choices" data-testid="new-client-ways">
+                <button type="button" className="ui-choice" onClick={() => { close(); onConnectWhatsApp?.(); }}>
+                  <span className="ui-choice__title">{connect.status?.state === 'connected' ? 'WhatsApp is connected' : 'Connect WhatsApp'}</span>
+                  <span className="ui-sheet__hint">{connect.status?.state === 'connected' ? 'Choose who Tovira follows' : 'Connect once, then pick the clients Tovira follows.'}</span>
+                </button>
+                <button type="button" className="ui-choice" onClick={() => { close(); onImportChat(); }}>
+                  <span className="ui-choice__title">Send or upload a chat</span>
+                  <span className="ui-sheet__hint">Export a chat from WhatsApp. You confirm who it's with first.</span>
+                </button>
+              </div>
+            )}
             <button type="button" className="ui-sheet__option" onClick={() => { setSource('type'); setStep('type'); }}>
               <span>Type it</span><span className="ui-sheet__hint">Name, contact and what you know.</span>
             </button>
             <button type="button" className="ui-sheet__option" onClick={() => void startVoice()}>
               <span>Record a voice note</span><span className="ui-sheet__hint">Say who you met and what they want. You check it before anything is saved.</span>
             </button>
-            <button type="button" className="ui-sheet__option" onClick={() => { close(); onImportChat(); }}>
-              <span>Import a WhatsApp chat</span><span className="ui-sheet__hint">Choose a WhatsApp chat export. You confirm who it's with first.</span>
-            </button>
+            {!ways && (
+              <button type="button" className="ui-sheet__option" onClick={() => { close(); onImportChat(); }}>
+                <span>Import a WhatsApp chat</span><span className="ui-sheet__hint">Choose a WhatsApp chat export. You confirm who it's with first.</span>
+              </button>
+            )}
             <button type="button" className="ui-sheet__option" onClick={() => { close(); onImportSeveral(); }}>
               <span>Import several chats</span><span className="ui-sheet__hint">Add several clients at once from their chat exports.</span>
             </button>

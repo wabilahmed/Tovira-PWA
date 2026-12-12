@@ -83,7 +83,7 @@ jobs:
       - name: Query plans and batched writes against seeded real Postgres
         env:
           MIGRATIONS_TEST_DB_URL: postgres://tovira:tovira@localhost:5432/tovira
-        run: npx vitest run apps/api/src/db/query-plans.guard.test.ts apps/api/src/db/batched-writes-real-postgres.test.ts
+        run: npx vitest run apps/api/src/db/query-plans.guard.test.ts apps/api/src/db/batched-writes-real-postgres.test.ts apps/api/src/db/wa-connect-real-postgres.test.ts
       # [P87-1] A Postgres DATE round-trips unchanged on a host east of UTC (the test runs under TZ=Asia/Dubai): every
       # pool createPool builds reads DATE as plain 'YYYY-MM-DD' text, never a local-midnight Date that reads a day off.
       - name: Dates round-trip unchanged under TZ=Asia/Dubai on real Postgres

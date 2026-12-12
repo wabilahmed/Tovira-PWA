@@ -62,3 +62,58 @@ export async function stubApi(context: BrowserContext): Promise<void> {
     await route.fulfill(hit ? { status: 200, contentType: 'application/json', body: JSON.stringify(hit[1]) } : { status: 404, contentType: 'application/json', body: '{}' });
   });
 }
+
+/**
+ * Connect WhatsApp. The default stub above answers 404 for /api/whatsapp/connect (the feature switched off), so every
+ * other spec runs without it. A spec that wants it calls stubConnect AFTER stubApi and then changes `stub` as it goes:
+ * each request is answered from what `stub` holds at that moment. Names and numbers are invented.
+ */
+export interface ConnectStub {
+  /** GET /whatsapp/connect; null answers 404 (switched off) */
+  status: Record<string, unknown> | null;
+  contacts: Array<{ key: string; name: string; number: string | null; followed: boolean }>;
+  /** POST start: the status to answer with (200 gives the link; 409 already connected; 500 failed) */
+  start?: number;
+  /** what follow, unfollow, history and disconnect answer with, and what the status then becomes */
+  afterFollow?: Record<string, unknown>;
+  afterUnfollow?: Record<string, unknown>;
+  afterHistory?: Record<string, unknown>;
+  afterDisconnect?: Record<string, unknown>;
+  /** every request made, for the spec to check what was sent */
+  calls: Array<{ method: string; path: string; body: unknown }>;
+}
+export const CONNECT_BASE = { state: 'not_connected', number: null, contactsReady: false, following: 0, history: { state: 'none', progress: null } };
+export const CONNECT_CONTACTS = ['Client A', 'Client B', 'Client C', 'Buyer D', 'Buyer E', 'Supplier F', 'Supplier G', 'Client H'].map((name, i) => ({ key: `k${i + 1}`, name, number: i === 4 ? null : `+00 555 010 01${String(i + 1).padStart(2, '0')}`, followed: false }));
+export const connectStub = (over: Partial<ConnectStub> = {}): ConnectStub => ({ status: { ...CONNECT_BASE }, contacts: CONNECT_CONTACTS.map((c) => ({ ...c })), calls: [], ...over });
+
+export async function stubConnect(context: BrowserContext, stub: ConnectStub): Promise<void> {
+  const json = (status: number, body: unknown) => ({ status, contentType: 'application/json', body: JSON.stringify(body) });
+  await context.route((u) => u.pathname === '/api/whatsapp/connect' || u.pathname.startsWith('/api/whatsapp/connect/'), async (route) => {
+    const req = route.request();
+    const path = new URL(req.url()).pathname.replace('/api/whatsapp/connect', '') || '/';
+    const method = req.method();
+    let body: unknown = null;
+    try { body = req.postDataJSON(); } catch { /* no body */ }
+    stub.calls.push({ method, path, body });
+    if (stub.status === null) return route.fulfill(json(404, {}));
+    const move = (next: Record<string, unknown> | undefined) => {
+      if (!next) return route.fulfill(json(500, {}));
+      const status = { ...next };
+      delete status.fromToday;
+      stub.status = status;
+      return route.fulfill(json(200, next));
+    };
+    if (method === 'GET' && path === '/') return route.fulfill(json(200, stub.status));
+    if (method === 'GET' && path === '/contacts') return route.fulfill(json(200, { contacts: stub.contacts }));
+    if (method === 'POST' && path === '/start') {
+      const code = stub.start ?? 200;
+      return route.fulfill(json(code, code === 200 ? { url: `${new URL(req.url()).origin}/api/whatsapp/connect/signup/one-time-abc123`, expiresInMinutes: 30 } : code === 409 ? { error: 'already_connected' } : {}));
+    }
+    if (method === 'POST' && path === '/follow') return move(stub.afterFollow);
+    if (method === 'POST' && path === '/unfollow') return move(stub.afterUnfollow);
+    if (method === 'POST' && path === '/history') return move(stub.afterHistory);
+    if (method === 'DELETE' && path === '/') return move(stub.afterDisconnect);
+    // the one-time sign-up page itself (Meta's window, in the real thing)
+    return route.fulfill({ status: 200, contentType: 'text/html', body: '<!doctype html><title>Sign-up</title><p>Sign-up page (a stand-in for the test).</p>' });
+  });
+}

@@ -23,6 +23,10 @@ export interface WhatsAppRouteDeps {
   auth: AuthService;
   /** [P72-1] `enabled` = WHATSAPP_INGEST_ENABLED; `allowed` = the allowlist (who may see or link it while testing). */
   whatsapp?: { service: WhatsAppService; appSecret: string; verifyToken: string; enabled: boolean; allowed: (email: string | null) => boolean };
+  /** [P100] Connect WhatsApp, when it is on: Meta sends some events (a rep disconnecting in their app) only to the app's
+   *  one webhook address, which may be this one. The signed delivery is handed over too; each side keeps only what is
+   *  for its own numbers. */
+  alsoAccept?: (body: unknown) => void;
 }
 
 /** Meta batches up to 1,000 updates in one POST, at most 3 MB. */
@@ -56,6 +60,7 @@ export async function handleWhatsAppRoute(req: IncomingMessage, res: ServerRespo
     // [P72-1] ingest off: the webhook exists only so Meta can verify it; a delivery is acknowledged and dropped
     // (nothing stored, no reply, nothing downloaded).
     if (wa.enabled) wa.service.accept(body); // handled in the background; Meta gets its 200 at once
+    deps.alsoAccept?.(body);
     sendJson(res, 200, { ok: true });
     return true;
   }

@@ -14,7 +14,7 @@ import { audit, type Audit } from './fixtures/brand-audit.js';
  */
 test.use({ serviceWorkers: 'block' });
 
-const SCREENS = ['clients', 'today', 'week', 'find', 'promises', 'meetings', 'alerts', 'bookscan', 'ledger', 'inventory', 'getstarted', 'confirm', 'settings', 'subscription', 'account'];
+const SCREENS = ['clients', 'today', 'week', 'find', 'promises', 'meetings', 'alerts', 'bookscan', 'ledger', 'inventory', 'getstarted', 'confirm', 'settings', 'subscription', 'account', 'connect'];
 const APP_PATHS = [...SCREENS.map((v) => `/app?view=${v}`), '/app?client=c1'];
 const GROUND = 'rgb(250, 250, 250)';
 

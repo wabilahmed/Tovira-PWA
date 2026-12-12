@@ -53,6 +53,7 @@ import type { ClientOverviewService } from './services/clients/client-overview.j
 import { handleInventoryRoute } from './http/inventory-routes.js';
 import { handleNoteRoute } from './http/notes-routes.js';
 import { handleWhatsAppRoute } from './http/whatsapp-routes.js';
+import { handleWaConnectRoute } from './http/wa-connect-routes.js';
 import { handleBulkImportRoute } from './http/bulk-import-routes.js';
 import type { BulkImportService } from './services/import/bulk-import-service.js';
 import type { BulkUpsellService } from './services/import/bulk-upsell.js';
@@ -264,6 +265,8 @@ export interface ApiDeps {
   resendWebhookSecret?: string;
   /** [P67] Send a chat export to Tovira's WhatsApp number. Absent = switched off (every route 404s). */
   whatsapp?: import('./http/whatsapp-routes.js').WhatsAppRouteDeps['whatsapp'];
+  /** [P100] Connect WhatsApp (Meta's official route); absent = every path a 404. */
+  waConnect?: import('./http/wa-connect-routes.js').WaConnectRouteDeps['waConnect'];
   /** [P63-7] cookieless site visits (owner plane): POST /visit, and Admin → Funnel's visits. */
   visits?: VisitService;
   visitLimiter?: RateLimiter;
@@ -450,7 +453,8 @@ export function createApiServer(deps: ApiDeps): Server {
       })) return;
 
       // [P63-9] Resend's delivery webhooks (public, signature-verified; refused while the secret isn't wired).
-      if (await handleWhatsAppRoute(request, response, { auth: deps.auth, whatsapp: deps.whatsapp })) return; // [P67]
+      if (await handleWaConnectRoute(request, response, { auth: deps.auth, waConnect: deps.waConnect, ...(deps.whatsapp?.enabled ? { alsoAccept: (b: unknown) => deps.whatsapp!.service.accept(b) } : {}) })) return; // [P100] before /whatsapp/link's handler: its paths are its own
+      if (await handleWhatsAppRoute(request, response, { auth: deps.auth, whatsapp: deps.whatsapp, ...(deps.waConnect?.enabled ? { alsoAccept: (b: unknown) => deps.waConnect!.service.accept(b) } : {}) })) return; // [P67]
       if (deps.hotLeads && (await handleResendWebhook(request, response, { secret: deps.resendWebhookSecret, leads: deps.hotLeads }))) return;
 
       // [P63-7] Public, cookieless page-view beacon (no session).

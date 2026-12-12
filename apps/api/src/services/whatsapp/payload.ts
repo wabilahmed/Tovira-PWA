@@ -15,14 +15,17 @@ export interface InboundMessage {
 
 const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? v.trim() : null);
 
-export function inboundMessages(body: unknown): InboundMessage[] {
+/** [P100] `ownNumberId`: Tovira's own number. A delivery for any other number (a rep's connected WhatsApp Business
+ *  number arriving on the same app) is NOT a message to Tovira and is skipped here, so it can never be answered. */
+export function inboundMessages(body: unknown, ownNumberId?: string): InboundMessage[] {
   const out: InboundMessage[] = [];
   const entries = (body as { entry?: unknown })?.entry;
   if (!Array.isArray(entries)) return out;
   for (const e of entries) {
     for (const ch of (e as { changes?: unknown[] })?.changes ?? []) {
-      const c = ch as { field?: string; value?: { messages?: unknown[]; contacts?: unknown[] } };
+      const c = ch as { field?: string; value?: { messages?: unknown[]; contacts?: unknown[]; metadata?: { phone_number_id?: unknown } } };
       if (c.field !== 'messages' || !Array.isArray(c.value?.messages)) continue;
+      if (ownNumberId && String(c.value?.metadata?.phone_number_id ?? '') !== ownNumberId) continue;
       const contacts = (c.value!.contacts ?? []) as Array<{ wa_id?: string; user_id?: string }>;
       for (const raw of c.value!.messages!) {
         const m = raw as { id?: unknown; from?: unknown; from_user_id?: unknown; type?: unknown; text?: { body?: unknown }; document?: { id?: unknown; filename?: unknown; mime_type?: unknown } };

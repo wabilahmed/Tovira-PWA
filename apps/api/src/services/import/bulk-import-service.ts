@@ -18,7 +18,12 @@ import type { Requirement } from '../extraction/types.js';
 import { currentRequirements, type RequirementLike } from '../clients/requirement-summary.js';
 import { parseWhatsAppExport, type ParsedMessage } from './whatsapp.js';
 import { parseBatch, type BulkInputFile, type BulkClient, type BulkParseResult, type RowState } from './bulk-parse.js';
-import { dedupeMessages, renderThread } from './dedup.js';
+import { dedupeMessages as dedupeExact, renderThread } from './dedup.js';
+import { withoutFeedCopies } from '../wa-connect/feed-messages.js';
+import type { ImportedMessage as Msg } from '../../ports/note-repository.js';
+
+/** [P100] A re-export's overlap, and also what Connect WhatsApp already brought for the same chat. */
+const dedupeMessages = (existing: Msg[], incoming: Msg[]): Msg[] => withoutFeedCopies(existing, dedupeExact(existing, incoming));
 import { assignSpeakerRoles } from './unanswered.js';
 import { redactMessages } from '../redaction/redact.js';
 import { screenPrecise } from '../screening/precise-screen.js';

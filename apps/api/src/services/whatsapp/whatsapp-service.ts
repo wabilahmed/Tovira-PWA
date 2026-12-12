@@ -31,6 +31,8 @@ export interface WhatsAppSettings {
   businessNumber: string;
   /** Public base URL of the app, for the confirm link. */
   appBaseUrl: string;
+  /** [P100] Meta's id of Tovira's own number: a delivery for any other number is skipped (never answered). */
+  ownNumberId?: string;
 }
 
 export interface WhatsAppServiceDeps {
@@ -125,7 +127,7 @@ export class WhatsAppService {
 
   /** Handle a verified webhook body in the background (Meta wants a fast 200). */
   accept(body: unknown): void {
-    for (const m of inboundMessages(body)) {
+    for (const m of inboundMessages(body, this.deps.settings.ownNumberId)) {
       const p = this.handle(m).catch((err: unknown) => console.warn(`[whatsapp] message not handled (${err instanceof Error ? err.name : 'error'})`));
       this.inflight.add(p);
       void p.finally(() => this.inflight.delete(p));

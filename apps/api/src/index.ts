@@ -65,6 +65,7 @@ import {
   createNoteRepository,
   createStorage,
   createTranscriptionService,
+  createTranscriber,
   createFactsRepository,
   createExtractionService,
   createKeptSuggestionRepository,
@@ -167,6 +168,10 @@ import { syncWonEntry } from './services/ledger/won-after-suggestion.js';
 import { WinBackService } from './services/ledger/win-back.js';
 import { PgGoingQuietAlertRepository } from './adapters/ledger/pg-going-quiet-alert-repository.js';
 import { buildWhatsApp } from './whatsapp-wiring.js';
+import { buildWaConnect, type BuiltWaConnect } from './wa-connect-wiring.js';
+import { waConnectConfigFrom } from './services/wa-connect/config.js';
+import { PgWaConnectStore } from './adapters/whatsapp/pg-connect-store.js';
+import { redactSensitive } from './services/redaction/redact.js';
 import { PgWhatsAppLinkStore } from './adapters/whatsapp/pg-whatsapp-store.js';
 import { longChatLimit, EMERGENCY_MAX_MESSAGES } from './services/import/long-chat.js';
 
@@ -600,6 +605,9 @@ async function main(): Promise<void> {
     log: (m, e) => console.warn(m, e ?? ''),
     jobs: [
       // Frequent + cheap-when-idle: deferred imports must extract within ~a minute.
+      // [P100] Connect WhatsApp: read the followed conversations that have gone quiet (a cheap no-op when none).
+      { name: 'wa-connect-read', lockKey: 4711020, intervalMs: 60_000,
+        run: async () => { await waConnectRef.built?.service.tick(); } },
       { name: 'notes-sweep', lockKey: 4711001, intervalMs: 15_000,
         run: async () => { await noteSweep.sweep(new Date().toISOString().slice(0, 10)); } },
       // [TZ-SCHED] Priorities precompute runs HOURLY, not once/24h: with the cache keyed on the
@@ -685,7 +693,9 @@ async function main(): Promise<void> {
   // time — first-finding latency ~15s rather than up to 30s, for the day-one wow moment. Other jobs
   // have long intervals, so a faster due-check is negligible overhead.
   const recallSessions = createRecallSessionRepository(config, appPool);
-  const account = createAccountService(auth, clients, notes, facts, meetings, images, recallSessions, (userId, email) => accountEmail.sendAccountDeleted(userId, email).then(() => undefined), contactAliases, repNames, extractionLogs, corrections, repGlossary, storage, clientPointers, inventoryRepo, restriction, requirements);
+  // [P100] Connect WhatsApp is built further down; deleting an account first stops Meta's deliveries for it.
+  const waConnectRef: { built?: BuiltWaConnect } = {};
+  const account = createAccountService(auth, clients, notes, facts, meetings, images, recallSessions, async (userId, email) => { await waConnectRef.built?.service.forgetAccount(userId).catch(() => undefined); await accountEmail.sendAccountDeleted(userId, email); }, contactAliases, repNames, extractionLogs, corrections, repGlossary, storage, clientPointers, inventoryRepo, restriction, requirements);
   // [BILLING-DUNNING · D8] retention: delete ended accounts 90 days after they end, via the account path.
   const billingRetention = createBillingRetentionService(config, appPool, (uid) => account.deleteAccount(uid), billingEmailHook);
   const activation = createActivationService(config, appPool);
@@ -764,6 +774,23 @@ async function main(): Promise<void> {
   const waAllow = config.whatsapp.allowedEmails;
   console.log(`[whatsapp] ${whatsapp ? `webhook ready · mode ${config.whatsapp.mode} · ingest ${config.whatsapp.enabled ? 'ON' : 'off'} · allowlist ${waAllow === '*' ? 'everyone' : `${waAllow.length} account(s)`}` : 'not configured (all routes 404)'}`);
 
+  // [P100 · owner, Prompt 94] Connect WhatsApp (Meta's official route), beside the export. Built only when its keys
+  // are set; off until WA_CONNECT_ENABLED=true; shown only to WA_CONNECT_ALLOWED_EMAILS. Receive only.
+  const waConnectConfig = waConnectConfigFrom(process.env);
+  const feedTranscriber = createTranscriber(config);
+  const waConnect = buildWaConnect(waConnectConfig, {
+    store: new PgWaConnectStore(appPool), notes, clients, appBaseUrl: config.appBaseUrl,
+    timezoneFor: (u) => auth.timezoneFor(u), repNameFor: (u) => repNames.get(u),
+    messagesLeft: async (u) => (await allowanceStatus.status(u)).messagesLeft,
+    longChatLimit: longChatLimit(config.windowing.enabled),
+    transcribe: async (u, audio) => redactSensitive((await feedTranscriber.transcribe(u, audio)).text ?? '').redacted || null,
+    deleteNote: async (u, id) => { await noteMove.undo(u, id); },
+    restriction: (u) => restriction.forUser(u),
+  });
+  waConnectRef.built = waConnect;
+  const wcAllow = waConnectConfig.allowedEmails;
+  console.log(`[wa-connect] ${waConnect ? `ready · ${waConnectConfig.enabled ? 'ON' : 'off'} · allowlist ${wcAllow === '*' ? 'everyone' : `${wcAllow.length} account(s)`} · quiet ${waConnectConfig.quietMinutes} min` : 'not configured (all routes 404)'}`);
+
   const server = createApiServer({
     tour,
     // [P36-5] the client page's summaries — deterministic, no model call.
@@ -788,6 +815,7 @@ async function main(): Promise<void> {
     importAck,
     longChatLimit: longChatLimit(config.windowing.enabled), // [P67-1]
     whatsapp, // [P72-1]
+    waConnect, // [P100]
     // [P65-1] the rep's processing status; [P65-5] whether their app is open
     processing: {
       status: new ProcessingStatusService({

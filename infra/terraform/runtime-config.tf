@@ -59,6 +59,12 @@ resource "aws_secretsmanager_secret_version" "app" {
     WHATSAPP_TEST_BUSINESS_ID = ""
     WHATSAPP_REAL_NUMBER_ID   = ""
     WHATSAPP_REAL_BUSINESS_ID = ""
+    # [P100] Connect WhatsApp, seeded EMPTY: with no keys nothing is built (every route a 404).
+    WA_CONNECT_APP_ID       = ""
+    WA_CONNECT_CONFIG_ID    = ""
+    WA_CONNECT_APP_SECRET   = ""
+    WA_CONNECT_VERIFY_TOKEN = ""
+    WA_CONNECT_TOKEN_KEY    = ""
   })
 
   lifecycle {

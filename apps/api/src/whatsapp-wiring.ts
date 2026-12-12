@@ -38,7 +38,7 @@ export function buildWhatsApp(cfg: WhatsAppConfig, parts: WhatsAppParts): BuiltW
   const number = activeNumber(cfg);
   const graph = new CloudApiGraph({ accessToken: cfg.accessToken, phoneNumberId: number.phoneNumberId, ...(parts.fetchImpl ? { fetchImpl: parts.fetchImpl } : {}) });
   const service = new WhatsAppService({
-    settings: { businessNumber: number.displayNumber, appBaseUrl: parts.appBaseUrl },
+    settings: { businessNumber: number.displayNumber, appBaseUrl: parts.appBaseUrl, ownNumberId: number.phoneNumberId },
     store: parts.store, graph, storage: parts.storage, entitlement: parts.entitlement, longChatLimit: parts.longChatLimit,
     // [P67 · owner] replies cost money past 1,000 a month: one "not linked" per number a day, 3 help replies an hour,
     // 30 chats per rep an hour.

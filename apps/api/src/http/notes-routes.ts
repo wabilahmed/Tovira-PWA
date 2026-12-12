@@ -31,6 +31,7 @@ import { NO_RESTRICTION, type Restriction } from '../services/erasure/restrictio
 const RESTRICTION_NOTICE = 'Restricted while a privacy request is reviewed.';
 import { extractionState, aggregateExtractionStates } from '../services/notes/extraction-state.js';
 import { dedupeMessages, renderThread } from '../services/import/dedup.js';
+import { withoutFeedCopies } from '../services/wa-connect/feed-messages.js';
 import { isTooLong, tooLongMessage } from '../services/import/long-chat.js';
 import { BadJsonError, extractToken, readJsonBody, readRawBody, sendJson, requireEntitled } from './helpers.js';
 import { redactSensitive, redactMessages } from '../services/redaction/redact.js';
@@ -484,7 +485,7 @@ export async function handleNoteRoute(
       // extract only the new tail. An identical re-import adds nothing.
       const priorNotes = await deps.notes.listByClient(userId, clientId);
       const existing = priorNotes.flatMap((n) => n.messages ?? []);
-      const fresh = dedupeMessages(existing, parsed.messages);
+      const fresh = withoutFeedCopies(existing, dedupeMessages(existing, parsed.messages)); // [P100] also what Connect WhatsApp already brought
       if (fresh.length === 0) {
         sendJson(res, 200, { note: null, imported: 0, duplicate: true });
         return true;

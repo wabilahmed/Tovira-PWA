@@ -204,6 +204,23 @@ textarea.ui-input { padding: var(--space-3); min-height: var(--space-7); resize:
 .wa-first { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; padding: var(--space-4); background: var(--color-surface); overflow-y: auto; }
 .wa-first__card { width: 100%; max-width: 30rem; padding: var(--space-5); }
 .wa-num { white-space: nowrap; }
+/* Connect WhatsApp. Two equal choices side by side (the + New client sheet): same size, same weight. */
+.ui-choices { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: var(--space-2); padding-bottom: var(--space-2); }
+.ui-choice { display: flex; flex-direction: column; align-items: flex-start; justify-content: flex-start; gap: var(--space-1); min-height: var(--touch); padding: var(--space-3); border: 1px solid var(--color-border-strong); border-radius: var(--radius-2); background: var(--color-raised); color: var(--color-text); font: inherit; font-size: var(--text-body-size); text-align: start; cursor: pointer; }
+.ui-choice:hover:not(:disabled) { border-color: var(--color-accent); }
+.ui-choice:focus-visible { outline: var(--border-2); outline-offset: 2px; }
+.ui-choice__title { font-weight: 600; }
+/* The contact rows: a tick box tapped through its whole row; a followed contact and its question. */
+.wac-points { margin: 0; padding: 0 0 0 var(--space-5); display: flex; flex-direction: column; gap: var(--space-2); }
+.wac-list { border-top: var(--border-1); }
+.wac-row { border-bottom: var(--border-1); min-width: 0; }
+.wac-row__line { display: flex; align-items: center; justify-content: space-between; gap: var(--space-3); min-height: var(--touch); padding: var(--space-2) 0; }
+.wac-tick { display: flex; align-items: center; gap: var(--space-3); min-height: var(--touch); padding: var(--space-2) 0; cursor: pointer; }
+.wac-tick input { flex: none; width: var(--space-5); height: var(--space-5); margin: 0; accent-color: var(--color-accent); }
+.wac-row__text { display: flex; flex-direction: column; min-width: 0; }
+.wac-row__name { font-weight: 500; overflow-wrap: anywhere; }
+.wac-ask { display: flex; flex-direction: column; gap: var(--space-3); padding: var(--space-4); margin-bottom: var(--space-3); border: var(--border-1); border-radius: var(--radius-2); background: var(--color-raised); }
+.wac-ask p { margin: 0; }
 .wa-status { display: grid; gap: var(--space-2); margin: 0; }
 .wa-status > div { display: flex; gap: var(--space-3); }
 .wa-status dt { min-width: 4.5rem; color: var(--color-muted); }

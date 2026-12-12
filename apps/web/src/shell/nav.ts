@@ -18,6 +18,8 @@ export type View =
   /** [P39] Settings sub-screens. */
   | 'subscription'
   | 'account'
+  /** Connect WhatsApp: opened from + New client and from Settings (never in the nav). */
+  | 'connect'
   /** [P37] not a screen: More → "Take the tour again" replays the tour. Never a ?view= deep link. */
   | 'tour';
 
@@ -53,7 +55,7 @@ export const PARENT_TAB: Partial<Record<View, View | 'more'>> = {
   confirm: 'today',
   getstarted: 'clients',
   week: 'more', promises: 'more', meetings: 'more', alerts: 'more', inventory: 'more', ledger: 'more',
-  settings: 'more', subscription: 'more', account: 'more',
+  settings: 'more', subscription: 'more', account: 'more', connect: 'more',
 };
 export function activeTab(view: View): View | 'more' {
   return PARENT_TAB[view] ?? view;
@@ -63,12 +65,12 @@ export function activeTab(view: View): View | 'more' {
 export const VIEW_LABEL: Partial<Record<View, string>> = {
   clients: 'Clients', today: 'Today', find: 'Find', bookscan: 'Book Scan', week: 'The Monday Statement', promises: 'Promises',
   meetings: 'Meetings', alerts: 'Alerts', inventory: 'Inventory', ledger: 'The Ledger', settings: 'Settings', account: 'Account',
-  subscription: 'Subscription', confirm: 'Needs your answer', getstarted: 'Get started',
+  subscription: 'Subscription', confirm: 'Needs your answer', getstarted: 'Get started', connect: 'Connect WhatsApp',
 };
 
 /** Every view the app knows, for validating a `?view=` deep-link (screenshots, shared links). */
 export const VIEWS: readonly View[] = [
-  'clients', 'today', 'week', 'find', 'ask', 'promises', 'meetings', 'alerts', 'bookscan', 'ledger', 'inventory', 'getstarted', 'confirm', 'settings', 'subscription', 'account',
+  'clients', 'today', 'week', 'find', 'ask', 'promises', 'meetings', 'alerts', 'bookscan', 'ledger', 'inventory', 'getstarted', 'confirm', 'settings', 'subscription', 'account', 'connect',
 ];
 
 /** True when `s` is a known View — guards an untrusted `?view=` query value. */

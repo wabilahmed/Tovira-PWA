@@ -53,6 +53,8 @@ const RLS_EXEMPT: Record<string, string> = {
   whatsapp_links: '[P67] a rep\'s linked WhatsApp number; the signature-checked webhook matches an inbound sender by number BEFORE any tenant is known (like sessions); deleted with the user',
   whatsapp_link_codes: '[P67] a hashed one-time link code (15 minutes, single use), consumed by a message from that number before any tenant is known (like password_resets); deleted with the user',
   whatsapp_link_confirms: '[P75] a link code that arrived from a different number: that number, waiting 15 minutes for the rep to confirm it; written by the signature-checked webhook before any tenant is known (like whatsapp_link_codes); deleted with the user',
+  wa_connections: '[P100] a rep\'s connected WhatsApp Business number (Meta ids and the encrypted token); the signature-checked webhook matches a delivery by Meta\'s number id BEFORE any tenant is known (like whatsapp_links); deleted with the user',
+  wa_connect_windows: '[P100] a hashed one-time token for the sign-up page (30 minutes, single use), read by that page before any session exists (like password_resets); deleted with the user',
   whatsapp_inbound: '[P67] Meta message ids already handled, so a repeat delivery is never handled twice (like webhook_events); no user_id, no content',
   // System / billing writers that carry NO tenant session.
   email_log: 'lifecycle-email idempotency log; written system-side by the mailer (no tenant context on sends)',

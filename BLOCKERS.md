@@ -328,6 +328,42 @@ Open, for the owner:
 - **The yellow rule** in `plan/brand.md` is now "look here": one or two marks per screen, behind ink text or as a small dot with an ink outline, never a button fill or page background. The guard counts marks (the legend's dot is not one) and fails on a third. No mark was added to any screen.
 - **Still to do on the next gated push:** remove the unused font packages (see [P94]).
 
+## [P100] Connect WhatsApp (Meta's official route), beside the export (owner, Prompt 94, 12 Dec)
+
+Built behind a switch that is off for everyone (WA_CONNECT_ENABLED false, empty allowlist). Receive only. Open items:
+
+- **Nothing was tested against Meta.** There is no approved Meta app yet, so every Meta call runs against a fake in the
+  tests. Meta's payload shapes are from the docs read on 12 Dec (the owner's meta-facts.md). First real check: the
+  owner's own number (how-to-test.md).
+- **The installed iPhone app and Meta's popup.** The sign-up runs on a page the API serves, opened with a one-time
+  link, so it needs no session and opens in any browser. On an installed iPhone app the button uses the
+  `x-safari-https://` address to open Safari, with "Copy the link" as the fallback. Not checked on a device.
+- **Cost per 1,000 live messages is not measured.** A measurement needs AI spend that was not approved. A live read
+  is one extraction call (plus the pointer call) per quiet conversation, so a trickle of very short conversations costs
+  more per message than a 120-message import piece. Knobs: WA_CONNECT_QUIET_MINUTES (30), WA_CONNECT_MAX_WAIT_MINUTES
+  (360). The owner alert at AED 9 per 1,000 entitled messages covers a rep on the feed.
+- **Deleting what came through the connection leaves the client record** (name and number), because a rep cannot
+  delete a client anywhere in the product ([P90-5]). The notes, and everything read from them, are deleted. Client
+  pointers already written from those notes are not recomputed.
+- **After a message is read into a note, a later edit or delete in WhatsApp does not change the note** (the same as an
+  export taken before the edit). Before the read, both are honoured.
+- **History voice notes and media are placeholders.** Meta sends history media as `media_placeholder`; the follow-up
+  media webhooks (14 days) are not documented well enough to build on. Live customer voice notes are transcribed. A
+  rep's own voice notes are not documented as echoed.
+- **Only saved contacts can be followed.** A chat with a number that is not in the rep's WhatsApp contacts never
+  appears in the picker (showing it would mean keeping who wrote to the rep before the rep picked them).
+- **The contact list is stored** (names and numbers of every WhatsApp contact, no messages) while connected, for the
+  picker. Deleted on "delete everything" and with the account; kept on "keep".
+- **No yellow mark on the new app screens.** marker-app.guard.test.ts allows the mark only on what Tovira caught
+  (receipts). Prompt 94 says "one or two yellow marks per screen"; the pin was not moved without the owner saying which
+  rule wins. The Meta sign-up page (served by the API) has one mark.
+- **"Delete" buttons on the new screens are plain**, with "This cannot be undone." beside them: the same guard pins
+  the delete style to four files.
+- **Terms and Privacy are drafts only.** Before the switch is opened to anyone but the owner: the Privacy page's
+  processor list and the notice it promises ([P67] switch-on rule), through the lawyer.
+- **Disconnect on Meta's side.** Meta documents no call for a partner to end a coexistence connection. Tovira deletes
+  its token and stops the webhooks; the rep is told to disconnect in the WhatsApp Business app as well.
+
 ## [P94] Recolour follow-ups: one mark at a time, plain grey bubbles, one status colour (owner, 30 Nov)
 - **The yellow "Your note" bubble on Today:** the colour was wrong, the label was right. A receipt drawn from its quote (before the stored note loads, or when it cannot be found) was drawn as the client's. A bubble under "Your note" or "Voice note" is now the rep's whatever side it was given, and one rule (`isMarked` in `receipts/ReceiptThread.tsx`) decides the mark: never the rep's own.
 - **One mark at a time:** a source message is marked only while it is the one the rep opened ("Show the conversation", or the "why" disclosure it sits in) or tapped. Opening or tapping another moves the mark, so a screen shows one at most (the limit asked for was two). Until the rep acts, nothing on a screen is yellow but the logo bar.
