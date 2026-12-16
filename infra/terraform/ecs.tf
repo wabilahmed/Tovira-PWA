@@ -70,10 +70,10 @@ resource "aws_ecs_task_definition" "api" {
       { name = "WHATSAPP_ALLOWED_EMAILS", value = "wabil@tovira.io" },
       { name = "WHATSAPP_TEST_DISPLAY_NUMBER", value = "+15556347941" },
       { name = "WHATSAPP_REAL_DISPLAY_NUMBER", value = "+971527949661" },
-      # [P100 · owner, Prompt 94] Connect WhatsApp (Meta's official route). OFF for everyone: the switch is false and
-      # the allowlist is empty. The owner turns it on for a test list by editing these two lines (settings only).
-      { name = "WA_CONNECT_ENABLED", value = "false" },
-      { name = "WA_CONNECT_ALLOWED_EMAILS", value = "" },
+      # [P100 · owner, Prompt 94; switched on 16 Dec] Connect WhatsApp (Meta's official route). ON for the owner's
+      # account only. Before anyone else is added: the Privacy section 11 email to users (BLOCKERS [P100]).
+      { name = "WA_CONNECT_ENABLED", value = "true" },
+      { name = "WA_CONNECT_ALLOWED_EMAILS", value = "wabil@tovira.io" },
       { name = "WA_CONNECT_QUIET_MINUTES", value = "30" },
     ]
     secrets = [

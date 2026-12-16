@@ -271,6 +271,9 @@ Open, for the owner:
 ## [P98] Landing: lighter headings, the cuts, and the home screen guide (owner, Prompt 93, 7 Dec)
 
 ### [P98-routing] Owner: apply the CloudFront routing for /install
+**CLOSED 16 Dec:** the owner applied it. In a browser, https://tovira.io/install keeps that address (desktop and phone,
+first and second visit). The temporary forward in `apps/web/app.html` is now unused and can go with the next web change.
+
 `/install` is a static file at `install/index.html`. Its canonical tag, the sitemap and every link use the clean address.
 - **The change:** the CloudFront function's MARKETING list in `infra/terraform/functions/frontend-viewer-request.js` gains `/install` (tested in `apps/api/src/infra-cloudfront-function.test.ts`). Nothing else in terraform changes. Run `gh workflow run provision.yml -f action=plan`, check it changes only the function, then `-f action=apply`.
 - **Until it is applied:** the clean address reaches the app shell, and a temporary script in `apps/web/app.html` sends it on to `/install/index.html`. The page works, but the address bar shows the file path, and a search engine asking for `/install` gets the app shell.
@@ -330,7 +333,8 @@ Open, for the owner:
 
 ## [P100] Connect WhatsApp (Meta's official route), beside the export (owner, Prompt 94, 12 Dec)
 
-Built behind a switch that is off for everyone (WA_CONNECT_ENABLED false, empty allowlist). Receive only. Open items:
+Built behind a switch (WA_CONNECT_ENABLED) and an allowlist. **16 Dec (owner): ecs.tf turns it on for the owner's account
+only**; it takes effect when the owner applies it and the API is redeployed. Receive only. Open items:
 
 - **Nothing was tested against Meta.** There is no approved Meta app yet, so every Meta call runs against a fake in the
   tests. Meta's payload shapes are from the docs read on 12 Dec (the owner's meta-facts.md). First real check: the
