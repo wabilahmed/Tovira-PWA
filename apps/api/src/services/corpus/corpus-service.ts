@@ -1,5 +1,5 @@
 import type { ClientRepository } from '../../ports/client-repository.js';
-import type { NoteRepository } from '../../ports/note-repository.js';
+import { isThreadSource, type NoteRepository } from '../../ports/note-repository.js';
 import { listForClients } from '../notes/list-for-clients.js';
 
 /**
@@ -36,7 +36,7 @@ export class CorpusStatsService {
     for (const c of clients) {
       for (const n of notesBy.get(c.id) ?? []) {
         if (n.status === 'import_failed') continue; // a failed import is not a moment
-        if (n.source === 'whatsapp_export' && n.messages) {
+        if (isThreadSource(n.source) && n.messages) { // [P101] an email thread and a call count by their own dated messages too
           moments += n.messages.length;
           for (const m of n.messages) {
             const t = m.sentAt ? Date.parse(m.sentAt) : n.createdAt;

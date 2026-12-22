@@ -30,7 +30,7 @@ describe('[P75] the Privacy page: the WhatsApp line', () => {
   it('is version 2026-11-18, last updated 18 November 2026; the Terms version is unchanged', () => {
     expect(PRIVACY_VERSION).toBe('2026-11-18');
     expect(page).toContain('data-doc-version="2026-11-18">Last updated: 18 November 2026 · Version 2026-11-18</p>');
-    expect(TERMS_VERSION).toBe('2026-12-09') /* [P99 · owner, Prompt 92] the Terms moved on (the corrected pricing clauses); Privacy did not */;
+    expect(TERMS_VERSION).toBe('2026-12-22') /* [P99 · owner, Prompt 92] the Terms moved on (the corrected pricing clauses), and again on 22 Dec [P101 · owner, Prompt 96: the counting sentence in 6.9]; Privacy did not */;
   });
   it('only that line (and the date and version) changed from the 2026-11-16 wording, which stays archived', () => {
     const before = read('legal-archive/2026-11-16/privacy.html');

@@ -443,3 +443,65 @@ describe('[P79] iPhone zips sent on WhatsApp', () => {
     for (const l of doc) for (const w of ['Anjali', 'Mehra', 'quote', 'IMG']) expect(l).not.toContain(w);
   });
 });
+
+// [P101 · owner, Prompt 96, 22 Dec] "Through Tovira's own WhatsApp number: a rep can send a transcript or email file
+// the same way they send a chat export today." The file is staged, nothing is read, and the rep finishes in the app
+// (who the client is, who they are, the date). A chat export still goes the chat way, exactly as before.
+describe('[P101-A2] an email or a call transcript sent to Tovira\'s number', () => {
+  const EML = ['From: Layla Haddad <layla@haddad-interiors.example>', 'To: Sam Karimi <sam@northwind.example>', 'Date: Tue, 3 Nov 2026 09:14:00 +0400', 'Subject: Samples', 'MIME-Version: 1.0', 'Content-Type: text/plain; charset=utf-8', '', 'Please bring the oak samples on Thursday.', ''].join('\r\n');
+  const VTT = ['WEBVTT', '', '00:00:03.000 --> 00:00:06.000', 'Sam Karimi: Thanks for joining, Layla.', '', '00:00:07.000 --> 00:00:12.000', 'Layla Haddad: Happy to. We want delivery before the opening.', ''].join('\n');
+  const staged = async (token: string, id: string) => fetch(`${base}/sources/staged/${id}`, { headers: auth(token) });
+
+  it('an .eml file: staged, nothing read or counted, and the rep gets a link to finish in the app', async () => {
+    const { token, userId } = await rep();
+    await linkNumber(token);
+    await document(REP_PHONE, 'Samples.eml', new TextEncoder().encode(EML));
+    const body = sent.at(-1)!.body;
+    expect(body).toMatch(/^Got your email\. Tap to add it and say who the client is: https:\/\/tovira\.io\/app\?source=src-[0-9a-f-]+$/);
+    const id = /source=(src-[0-9a-f-]+)$/.exec(body)![1]!;
+    expect(modelCalls).toBe(0);
+    expect(await deps.notes.listPendingByUser?.(userId) ?? []).toEqual([]);
+    const res = await staged(token, id);
+    expect(res.status).toBe(200);
+    const got = (await res.json()) as { fileName: string; text: string };
+    expect(got.fileName).toBe('Samples.eml');
+    expect(got.text).toContain('Please bring the oak samples on Thursday.');
+  });
+  it('a .vtt transcript: "Got your call transcript."', async () => {
+    const { token } = await rep();
+    await linkNumber(token);
+    await document(REP_PHONE, 'GMT20261103-100000_Recording.transcript.vtt', new TextEncoder().encode(VTT));
+    expect(sent.at(-1)!.body).toMatch(/^Got your call transcript\. Tap to add it and say who the client is: https:\/\/tovira\.io\/app\?source=src-/);
+  });
+  it('NEGATIVE: another rep cannot read a staged file; an unknown id is not found', async () => {
+    const { token } = await rep();
+    await linkNumber(token);
+    await document(REP_PHONE, 'Samples.eml', new TextEncoder().encode(EML));
+    const id = /source=(src-[0-9a-f-]+)$/.exec(sent.at(-1)!.body)![1]!;
+    const other = await rep('other@example.com');
+    expect((await staged(other.token, id)).status).toBe(404);
+    expect((await staged(token, 'src-00000000-0000-0000-0000-000000000000')).status).toBe(404);
+    expect((await fetch(`${base}/sources/staged/${id}`)).status).toBe(401);
+  });
+  it('NEGATIVE: a file that is neither a chat, an email nor a call is still refused, and nothing is stored', async () => {
+    const { token } = await rep();
+    await linkNumber(token);
+    await document(REP_PHONE, 'notes.txt', new TextEncoder().encode('shopping list: milk, eggs'));
+    expect(sent.at(-1)!.body).toBe(REPLY.notAnExport);
+    expect(await deps.storage.list('bulk-import/')).toEqual([]);
+  });
+  it('NEGATIVE: a chat export still goes the chat way, exactly as before', async () => {
+    const { token } = await rep();
+    await linkNumber(token);
+    await document(REP_PHONE, 'WhatsApp Chat with Anjali Mehra.txt', androidTxt());
+    expect(sent.at(-1)!.body).toMatch(/^Got your chat with Anjali Mehra\. Tap to confirm who it’s with: https:\/\/tovira\.io\/app\?import=wa-/);
+  });
+  it('NEGATIVE: the log line for a staged email or call carries no content', async () => {
+    const { token } = await rep();
+    await linkNumber(token);
+    const lines: string[] = [];
+    const orig = console.info; console.info = (...a: unknown[]) => { lines.push(a.map(String).join(' ')); };
+    try { await document(REP_PHONE, 'Samples.eml', new TextEncoder().encode(EML)); } finally { console.info = orig; }
+    for (const l of lines) for (const w of ['Layla', 'Haddad', 'oak', 'samples', 'Karimi']) expect(l).not.toContain(w);
+  });
+});

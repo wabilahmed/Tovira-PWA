@@ -8,8 +8,10 @@ import { listenForTest } from '../test-support/listen.js';
 /**
  * [P99 · owner, Prompt 92, 8 Dec] A rep is limited only by their messages (plan messages plus pack messages).
  *   A. There is no per-rep AI cost stop: a rep with messages left is never blocked for cost, anywhere.
- *   B. Every voice note and every typed note counts as 1 message. With none left the note is still saved (nothing a
- *      rep captures is ever lost); it waits, and the rep is told so in messages, with the way to add more.
+ *   B. Every voice note and every typed note counts against the messages. [P101 · owner, Prompt 96, 22 Dec: 1 message
+ *      per 140 characters of the text read, minimum 1, which replaces "exactly 1"; a short note is still 1.] With none
+ *      left the note is still saved (nothing a rep captures is ever lost); it waits, and the rep is told so in
+ *      messages, with the way to add more.
  *   C. Two daily limits guard against misuse: 50 follow-up drafts and 200 brief opens a day.
  */
 let server: Server; let base: string; let deps: TestDeps;
@@ -85,11 +87,14 @@ describe('[P99-B] every typed note and every voice note counts as 1 message', ()
     await deps.runSweep(3);
     expect(await used(r)).toBe(1);
   });
-  it('two typed notes and one voice note take 3; a long typed note still takes 1', async () => {
+  // [P101 · owner, Prompt 96, 22 Dec] pin moved: the owner replaced "every typed note and voice note counts as 1 message"
+  // with 1 message per 140 characters of the text read (rounded up, minimum 1), and replaced the 5,000-character note
+  // limit with a cap of 3,000 messages (420,000 characters) an item.
+  it('a short typed note and a short voice note take 1 each; a 4,000-character typed note takes 29, not 1', async () => {
     const r = await rep('b3@x.io');
     await paste(r); await paste(r, 'x'.repeat(4000)); await voice(r);
     await deps.runSweep(3);
-    expect(await used(r)).toBe(3);
+    expect(await used(r)).toBe(1 + 29 + 1);
   });
   it('a chat still counts the messages read from it, and a note beside it 1 more', async () => {
     const r = await rep('b4@x.io');
@@ -160,20 +165,22 @@ describe('[P99-B] every typed note and every voice note counts as 1 message', ()
     expect(((await (await fetch(`${base}/captures`, { headers: r.H })).json()) as { captures: unknown[] }).captures).toHaveLength(1); // the refused one was not stored
     expect(await used(r)).toBe(10_000);
   });
-  // [P99 follow-up · owner, 8 Dec] pin moved: the limit that already existed (100,000 characters) was kept at first.
-  // The owner set it to 5,000: at 1 message a note, a whole chat must not go in as one note. Nothing is lost: the
-  // server stores nothing and says, kindly, that it looks like a whole chat and to import it; the app keeps the text.
-  it('a typed note of 5,000 characters is saved; NEGATIVE: 5,001 is refused kindly, nothing is stored or counted', async () => {
+  // [P101 · owner, Prompt 96, 22 Dec] pin moved: the owner replaced "every typed note and voice note counts as 1 message"
+  // with 1 message per 140 characters of the text read (rounded up, minimum 1), and replaced the 5,000-character note
+  // limit with a cap of 3,000 messages (420,000 characters) an item.
+  // (Before: 5,000 characters saved, 5,001 refused as "This looks like a whole chat".) Nothing is lost: over the cap
+  // the server stores nothing and says so kindly; the app keeps the text.
+  it('a typed note of 5,001 characters is saved and takes 36; NEGATIVE: 420,001 characters are refused kindly, nothing is stored or counted', async () => {
     const r = await rep('b8@x.io');
-    expect((await paste(r, 'x'.repeat(5000))).status).toBe(201);
-    const res = await paste(r, 'x'.repeat(5001));
+    expect((await paste(r, 'x'.repeat(5001))).status).toBe(201);
+    const res = await paste(r, 'y'.repeat(420_001));
     expect(res.status).toBe(413);
     const b = (await res.json()) as { error: string; message: string; maxChars: number };
-    expect(b).toEqual({ error: 'note_too_long', maxChars: 5000, message: 'This looks like a whole chat. A note holds up to 5,000 characters. Import the chat instead and Tovira reads every message.' });
+    expect(b).toEqual({ error: 'item_too_long', maxChars: 420_000, message: 'This is longer than Tovira can read in one go. Your text is still here. Split it into two or more parts and add each one.' });
     expect(b.message).not.toMatch(MONEY);
     expect(await deps.notes.listByClient(r.userId, r.clientId)).toHaveLength(1);
     await deps.runSweep();
-    expect(await used(r)).toBe(1);
+    expect(await used(r)).toBe(36);
   });
   it('NEGATIVE: a longer note that already exists is untouched: still there, still read', async () => {
     const r = await rep('b8b@x.io');
@@ -184,11 +191,14 @@ describe('[P99-B] every typed note and every voice note counts as 1 message', ()
     expect(after.status).toBe('extracted');
     expect(after.rawText).toBe(old.rawText);
   });
-  it('a held note has the same 5,000 limit', async () => {
+  // [P101 · owner, Prompt 96, 22 Dec] pin moved: the owner replaced "every typed note and voice note counts as 1 message"
+  // with 1 message per 140 characters of the text read (rounded up, minimum 1), and replaced the 5,000-character note
+  // limit with a cap of 3,000 messages (420,000 characters) an item.
+  it('a held note has the same cap: 420,001 characters are refused, nothing counted', async () => {
     const r = await rep('b8c@x.io');
-    const res = await fetch(`${base}/captures`, { method: 'POST', headers: r.H, body: JSON.stringify({ clientId: r.clientId, statement: 'x'.repeat(5001) }) });
+    const res = await fetch(`${base}/captures`, { method: 'POST', headers: r.H, body: JSON.stringify({ clientId: r.clientId, statement: 'x'.repeat(420_001) }) });
     expect(res.status).toBe(413);
-    expect(((await res.json()) as { error: string }).error).toBe('note_too_long');
+    expect(((await res.json()) as { error: string }).error).toBe('item_too_long');
     expect(await used(r)).toBe(0);
   });
   it('NEGATIVE: a voice note is not held to the character limit; its limit stays 10 minutes', async () => {

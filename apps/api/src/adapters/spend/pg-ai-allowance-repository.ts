@@ -122,6 +122,14 @@ export class PgAiAllowanceRepository implements AiAllowanceRepository {
       (await c.query(`SELECT 1 FROM ai_message_charge WHERE note_id = $1 AND user_id = $2`, [noteId, userId])).rows.length > 0);
   }
 
+  async chargedMessages(userId: string, noteIds: string[]): Promise<Map<string, number>> {
+    if (noteIds.length === 0) return new Map();
+    return withTenant(this.appPool, userId, async (c) => {
+      const r = await c.query(`SELECT note_id, messages FROM ai_message_charge WHERE user_id = $1 AND note_id = ANY($2::uuid[])`, [userId, noteIds]);
+      return new Map((r.rows as Array<{ note_id: string; messages: number }>).map((x) => [x.note_id, Number(x.messages)]));
+    });
+  }
+
   async reserve(userId: string, periodKey: string, estimateAed: number, expiresAtMs: number): Promise<ReserveResult> {
     return withTenant(this.appPool, userId, async (c) => {
       const upd = await c.query(

@@ -77,7 +77,8 @@ export function anyExtractionInProgress(notes: Array<{ status: string; extractio
 
 export interface NoteSummary {
   id: string;
-  source: 'voice' | 'paste';
+  /** [P101] + an email thread and a call transcript */
+  source: 'voice' | 'paste' | 'email' | 'call_transcript';
   rawText: string | null;
   status: string;
   createdAt: number;

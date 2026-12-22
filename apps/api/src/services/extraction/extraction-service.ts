@@ -1,6 +1,7 @@
 import type { CacheTtl, ModelClient } from '../../ports/model.js';
 import type { ClientRepository } from '../../ports/client-repository.js';
-import type { NoteRepository, NoteRecord } from '../../ports/note-repository.js';
+import { isThreadSource, promptSourceOf, type NoteRepository, type NoteRecord } from '../../ports/note-repository.js';
+import { addCopiedIn, checkTranscriptClarity } from '../sources/post-extract.js';
 import type { FactsRepository } from '../../ports/facts-repository.js';
 import type { Embedder } from '../../ports/embedder.js';
 import type { ImportedMessage } from '../../ports/note-repository.js';
@@ -364,7 +365,8 @@ export class ExtractionService {
     // ok / thanks / lol / emoji are left out of what the model reads, before the chat is split into pieces. The chat is
     // stored whole (the rep sees every message); only what the model reads shrinks. The prompt is the certified v0.9.7.
     let modelMessages = visible;
-    if (visible.length > 0) {
+    // [P101] only a WhatsApp chat has chatter to strip; an email or a call is read (and counted) as it is
+    if (visible.length > 0 && note.source === 'whatsapp_export') {
       const f = filterChatter(visible);
       const k = f.byKind;
       if (f.removed > 0) {
@@ -375,7 +377,7 @@ export class ExtractionService {
     const userMessage = buildUserMessage({
       today: referenceDate,
       clientName: client?.name ?? 'Unknown',
-      source: note.source,
+      source: promptSourceOf(note.source),
       text: modelMessages !== visible ? renderThread(modelMessages) : safeText,
       glossary,
     });
@@ -390,10 +392,10 @@ export class ExtractionService {
     // Total spend across attempts (a retry bills a second call) — the log keeps the final row's
     // tokens; the import-cost metric wants the whole import's spend.
     const spend = { calls: 0, input: 0, output: 0, thinking: 0, cacheWrite: 0, cacheRead: 0 };
-    const spendClass = note.source === 'whatsapp_export' ? 'import' : 'extraction';
+    const spendClass = isThreadSource(note.source) ? 'import' : 'extraction';
     // [P23-B4] A long imported chat, with the switch on → windowed. Everything else: the single pass below,
     // byte-identical to before.
-    const windows = this.windowing?.enabled && note.source === 'whatsapp_export' ? planWindows(modelMessages.length, this.windowing) : null;
+    const windows = this.windowing?.enabled && isThreadSource(note.source) ? planWindows(modelMessages.length, this.windowing) : null;
     if (windows) {
       // [P68-2/3 · owner] Pieces are read in parallel (up to windowing.concurrency at once), each finished piece is
       // kept, a failed piece (unreadable or starved) is tried once more, and one piece that still fails never fails
@@ -405,7 +407,7 @@ export class ExtractionService {
       const stop: { refusedAt: [number, number] | null } = { refusedAt: null }; // set inside the lanes
       const readPiece = async (w: number): Promise<void> => {
         const [from, to] = windows[w]!;
-        const windowMessage = buildUserMessage({ today: referenceDate, clientName: client?.name ?? 'Unknown', source: note.source, text: renderThread(modelMessages.slice(from, to)), glossary });
+        const windowMessage = buildUserMessage({ today: referenceDate, clientName: client?.name ?? 'Unknown', source: promptSourceOf(note.source), text: renderThread(modelMessages.slice(from, to)), glossary });
         let part: Extraction | null = null;
         for (let attempt = 0; attempt < 2 && !part && !stop.refusedAt; attempt++) {
           const a = await this.call(route.model, windowMessage, userId, spendClass, honourForce);
@@ -527,7 +529,7 @@ export class ExtractionService {
       // [P25-1] Write-time OWNER check: a promise whose (verbatim) receipt traces uniquely to a first-person
       // commitment takes the owner of whoever sent it (the rep's own voice/paste → rep). Corrects owner only;
       // never creates, deletes or rewrites a promise. Same for single-pass and windowed extraction.
-      logOwnerCorrections(noteId, correctPromiseOwners(extraction, { source: note.source, messages: visible, text: safeText }));
+      logOwnerCorrections(noteId, correctPromiseOwners(extraction, { source: promptSourceOf(note.source), messages: visible, text: safeText }));
       // [HEALTH-EXCLUSION] Deterministic write-time backstop for Rule 7 (a model rule can slip, a
       // write-time check cannot — same doctrine as DATE-INVARIANT below): drop any personal_fact the
       // model tagged `health`, WHOLE, before it is stored — structured health is per-run zero regardless
@@ -567,6 +569,13 @@ export class ExtractionService {
       // [P18-3] A WhatsApp import is parsed day-first (its own timestamps prove the order), so an
       // ambiguous numeric date in that chat resolves day-first; voice/paste get no day-order proof.
       resolveExtractionDates(extraction, referenceDate, noteId, { dayFirst: note.source === 'whatsapp_export' });
+      // [P101 · owner, Prompt 96] The two new sources, checked at write time (no model call, no prompt change):
+      // a call transcript's unclear dates are cleared and marked to check; an email's copied-in people are recorded.
+      if (note.source === 'call_transcript') {
+        const unclear = checkTranscriptClarity(extraction);
+        if (unclear > 0) console.info(`[transcript-check] note ${noteId}: ${unclear} item(s) marked to check`);
+      }
+      if (note.source === 'email') addCopiedIn(extraction, visible);
       await this.notes.update(userId, noteId, { extracted: extraction, status: hold ? 'pending_confirmation' : 'extracted', embedding });
       if (!hold) {
         await this.facts.saveExtraction(userId, {
@@ -694,12 +703,12 @@ export class ExtractionService {
       const userMessage = buildPointerUserMessage({
         today: referenceDate,
         clientName: client?.name ?? 'Unknown',
-        source: note.source,
+        source: promptSourceOf(note.source),
         text: safeText,
         dealState,
         currentPointers,
       });
-      const spendClass = note.source === 'whatsapp_export' ? 'import' : 'extraction';
+      const spendClass = isThreadSource(note.source) ? 'import' : 'extraction';
       const res = await this.callPointers(model, userMessage, userId, spendClass);
       if (res === null) { console.warn(`[pointers] note ${note.id}: pointer call returned nothing — set unchanged`); return; }
       const checked = checkPointers({

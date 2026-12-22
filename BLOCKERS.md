@@ -438,3 +438,31 @@ only**; it takes effect when the owner applies it and the API is redeployed. Rec
 - **An approved invitee's received screen** keeps its own sentence ("Your access is approved: we have emailed … a link to set your password.") under the heading "Request received." "You're in the queue." would be wrong for someone already approved.
 - **The shared shell also restyles** the checkout return pages and the hot-lead answers screen, which use the same frame. Their wording is unchanged; their old sub-heading is now the heading.
 - **"Please complete every question."** can no longer be reached: Next and Request access are disabled until the step is complete.
+
+## [P101] Emails, call transcripts and the 140-character counting rule (owner, Prompt 96, 22 Dec)
+
+Built and tested on invented cases only. Open items, none of them fixed by guessing:
+
+- **Never tried on a real file.** The .msg reader, the PDF reader and every meeting-tool layout (Zoom, Teams, Google
+  Meet, Otter, Fireflies style) were tested on files built in the tests from the documented layouts, not on files
+  exported from the real tools. The first real file of each kind should be watched.
+- **Terms 15.5 says material changes are notified 30 days ahead.** The counting sentence in 6.9 was published on
+  22 Dec on the owner's instruction with no notice period. The question is with the lawyer
+  (`~/Tovira-p96b-2026-12-22/terms-changes-for-lawyer.md`). If notice was needed, existing accounts can be counted
+  the old way for 30 days: the rule is one function (`messagesToCharge`); a per-account start date is not built.
+- **Owner decision: a repeated short note.** "The same content added twice is not counted twice" is applied to
+  email threads and call transcripts (by email / turn) and to a typed note longer than one message. A typed note of
+  one message or less is always kept and counted, because "Called, no answer." twice may be two real events.
+- **Owner decision: an email pasted with no header at all** (no From line) has no sender Tovira can name. It is
+  refused with "Choose who the client is" and cannot be completed. The rep can add it as a typed note.
+- **Dates with a weekday and a day but no year** ("Thursday 12 November") and "next Thursday" are left for the rep
+  to confirm, as in chats. On the nine invented cases this left 2 of 6 dates unconfirmed and none wrong.
+- **A short email costs more to read than its messages pay for** (a 10-email thread of 2,200 characters: 16
+  messages). The same is true of short notes. See the Prompt 96 report.
+- **PDF reading runs in the API process with no time limit** (capped at 20 MB and 300 pages). A hostile PDF could
+  hold the process busy. A worker with a timeout is the fix; not built.
+- **The WhatsApp-number path stages only a file Tovira is sure is an email or a call transcript.** Anything it
+  cannot tell is refused with the existing "not a chat export" reply, which does not mention emails or calls.
+- **Email forwarding address:** design only (`~/Tovira-p96b-2026-12-22/email-forwarding-plan.md`).
+- **Still held for a gated deploy and NOT included in this one:** [P88-2] the restriction registry branch, the two
+  [P86] N+1 loops, and the unused font packages. They were not part of Prompt 96.

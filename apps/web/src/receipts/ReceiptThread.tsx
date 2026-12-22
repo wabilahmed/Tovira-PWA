@@ -48,6 +48,8 @@ export const REP_LABELS: readonly string[] = ['Your note', 'Voice note'];
 export const isRepBubble = (b: Pick<Bubble, 'side' | 'sender' | 'voice'>): boolean => b.side === 'rep' || b.voice === true || REP_LABELS.includes(b.sender.trim());
 /** [P94] May this bubble be marked (the yellow)? Only the CLIENT message a detail came from, and only while it is the
  *  one the rep opened or tapped. Never the rep's own. */
+/** [P101 · owner, Prompt 96, 22 Dec] An email thread and a call read as a chat does: several people, each bubble theirs. */
+const isThread = (kind: ReceiptSource['kind']): boolean => kind === 'chat' || kind === 'email' || kind === 'call';
 export const isMarked = (b: Pick<Bubble, 'side' | 'sender' | 'voice' | 'source'>, active: boolean): boolean => active && b.source && !isRepBubble(b);
 
 /**
@@ -150,7 +152,7 @@ function SourceThread({ refInfo, compact = true, emptyText, alsoOnExpand }: Rece
   const open = !compact || expanded;
   const visible = open ? shown.bubbles : shown.bubbles.filter((b) => b.source).slice(0, 1);
   const list = visible.length > 0 ? visible : shown.bubbles.slice(0, 1);
-  const named = shown.kind === 'chat' && !shown.repKnown; // an unidentified chat: name on every bubble
+  const named = isThread(shown.kind) && !shown.repKnown; // an unidentified chat: name on every bubble
 
   async function showFull(): Promise<void> {
     const t = await api.thread(refInfo, true);
@@ -210,7 +212,7 @@ function ConversationThread({ noteId }: { noteId: string }): JSX.Element {
     const page = await api.conversation(noteId, before).catch(() => null);
     setLoading(false);
     if (!page) { if (before === undefined) setFailed(true); return; }
-    setNamed(page.source.kind === 'chat' && !page.source.repKnown);
+    setNamed(isThread(page.source.kind) && !page.source.repKnown);
     setBubbles((prev) => (before === undefined ? page.source.bubbles : [...page.source.bubbles, ...prev]));
     setFrom(page.from);
     setHasMore(page.source.hasMore);

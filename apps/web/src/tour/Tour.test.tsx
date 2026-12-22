@@ -126,7 +126,10 @@ describe('[P37] the tour', () => {
     expect(screen.getByTestId('tour-usage')).not.toHaveTextContent('resets');
     // [P99 · owner, Prompt 92, 8 Dec] pin moved: it said "notes and voice notes don't" count. Every voice note and
     // every typed note now counts as 1 message, and the tour says so plainly.
-    expect(screen.getByTestId('tour-usage')).toHaveTextContent('Each message Tovira reads from a chat counts as one. So does each note and voice note.');
+    // [P101 · owner, Prompt 96, 22 Dec] pin moved: it said 'So does each note and voice note.' A note, a voice note, an
+    // email and a call now count one message for every 140 characters, and the tour says so plainly.
+    expect(screen.getByTestId('tour-usage')).toHaveTextContent('Each message Tovira reads from a chat counts as one. Notes, emails, calls: one per 140 characters.');
+    expect(document.body.textContent).not.toMatch(/So does each note and voice note/);
     expect(document.body.textContent).not.toMatch(/notes and voice notes don.t/);
     expect(document.body).toHaveTextContent('When they run out, new chats and notes wait. Everything else keeps working.');
     // [P96 · owner, Prompt 91, 30 Nov] moved: the rep chooses the number (it used to expect 'Subscribe here any time for

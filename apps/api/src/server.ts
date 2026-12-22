@@ -55,6 +55,7 @@ import { handleNoteRoute } from './http/notes-routes.js';
 import { handleWhatsAppRoute } from './http/whatsapp-routes.js';
 import { handleWaConnectRoute } from './http/wa-connect-routes.js';
 import { handleBulkImportRoute } from './http/bulk-import-routes.js';
+import { handleSourceRoute } from './http/source-routes.js';
 import type { BulkImportService } from './services/import/bulk-import-service.js';
 import type { BulkUpsellService } from './services/import/bulk-upsell.js';
 import type { ClientPointerRepository } from './ports/client-pointer-repository.js';
@@ -75,7 +76,6 @@ import { handleHeroRoute } from './http/hero-routes.js';
 import { restrictedTodayView } from './services/hero/today-restriction.js';
 import { handleBookScanRoute } from './http/book-scan-routes.js';
 import type { BookScanService } from './services/book-scan/book-scan-service.js';
-import { NOTE_MESSAGES } from './services/import/reading-estimate.js';
 import { handleRecallRoute } from './http/recall-routes.js';
 import { handleAccessAnswersRoute } from './http/access-answers-routes.js';
 import { handleFindRoute } from './http/find-routes.js';
@@ -526,6 +526,13 @@ export function createApiServer(deps: ApiDeps): Server {
         })
       )
         return;
+      // [P101 · owner, Prompt 96] an email thread or a call transcript, pasted or uploaded
+      if (await handleSourceRoute(request, response, {
+        auth: deps.auth, clients: deps.clients, notes: deps.notes, importAck: deps.importAck, billing: deps.billing, storage: deps.storage,
+        repEmail: async (u: string) => (await deps.auth.getPublicUser(u))?.email ?? null,
+        ...(deps.allowanceStatus ? { messagesLeft: async (u: string) => ({ left: (await deps.allowanceStatus!.status(u)).messagesLeft }) } : {}),
+        ...(deps.accessAnswers ? { answersRequired: (u: string) => deps.accessAnswers!.required(u) } : {}),
+      })) return;
       if (
         await handleBulkImportRoute(request, response, {
           auth: deps.auth,
@@ -602,7 +609,7 @@ export function createApiServer(deps: ApiDeps): Server {
       })) return;
       if (await handleBookScanRoute(request, response, { auth: deps.auth, bookScan: deps.bookScan, billing: deps.billing })) return;
       if (deps.accessAnswers && (await handleAccessAnswersRoute(request, response, { auth: deps.auth, answers: deps.accessAnswers }))) return; // [P46-6c.2]
-      if (await handleRecallRoute(request, response, { auth: deps.auth, billing: deps.billing, capture: deps.askCapture, ...(deps.allowanceStatus ? { messages: { left: async (u: string) => { const st = await deps.allowanceStatus!.status(u); return { left: st.messagesLeft, trial: st.trial }; }, take: (u: string, id: string) => deps.allowanceStatus!.chargeMessages(u, id, NOTE_MESSAGES) } } : {}), ...(deps.accessAnswers ? { answersRequired: (u: string) => deps.accessAnswers!.required(u) } : {}) })) return;
+      if (await handleRecallRoute(request, response, { auth: deps.auth, billing: deps.billing, capture: deps.askCapture, ...(deps.allowanceStatus ? { messages: { left: async (u: string) => { const st = await deps.allowanceStatus!.status(u); return { left: st.messagesLeft, trial: st.trial }; }, take: (u: string, id: string, n: number) => deps.allowanceStatus!.chargeMessages(u, id, n) } } : {}), ...(deps.accessAnswers ? { answersRequired: (u: string) => deps.accessAnswers!.required(u) } : {}) })) return;
       // [P39-7] Find: fixed questions over stored data — no model call.
       if (deps.find && (await handleFindRoute(request, response, { auth: deps.auth, billing: deps.billing, find: deps.find }))) return;
       if (await handleCorpusRoute(request, response, { auth: deps.auth, corpus: deps.corpus })) return;

@@ -60,6 +60,10 @@ export interface AiAllowanceRepository {
   /** [P84-9] Have this note's messages already been counted? (A counted chat never waits for messages.) */
   isCharged(userId: string, noteId: string): Promise<boolean>;
 
+  /** [P101 · owner, Prompt 96] The messages counted for each of these notes (absent: not counted), so the rep can see
+   *  what an item used. */
+  chargedMessages(userId: string, noteIds: string[]): Promise<Map<string, number>>;
+
   /** Atomically reserve `estimateAed` against this window. Succeeds ONLY if
    *  spent + reserved + estimate <= allowance + topup, as a single conditional update. On success the
    *  reservation is recorded (open, with `expiresAtMs`) so it can be settled or expired later. */

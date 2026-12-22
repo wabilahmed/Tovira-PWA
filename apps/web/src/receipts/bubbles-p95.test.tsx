@@ -161,3 +161,45 @@ describe('[P95] the legend: once per group of bubbles', () => {
     expect(marker).toMatch(/background: var\(--highlight\); border: 1\.5px solid var\(--ink\); border-radius: 50%/);
   });
 });
+
+/**
+ * [P101 · owner, Prompt 96, 22 Dec] Two new sources, an email thread and a call. They are stored like a chat (messages
+ * with a sender, a time, the text and a side), so the source view is the same bubbles, mark and legend. Invented people.
+ */
+describe('[P101] an email source and a call source read as bubbles', () => {
+  const EMAIL = src('email', [
+    b({ sender: 'Layla Haddad', text: 'Could you send the revised quote?', at: '2026-12-01T09:15', source: true }),
+    b({ sender: 'Sam Karimi', side: 'rep', text: 'I will send it on Thursday.', at: '2026-12-01T11:40' }),
+  ], { kind: 'email' });
+  const CALL = src('call', [
+    b({ sender: 'Sam Karimi', side: 'rep', text: 'Thanks for making time.', at: '2026-12-03T14:00' }),
+    b({ sender: 'Layla Haddad', text: 'We need delivery before March.', at: '2026-12-03T14:01', source: true }),
+  ], { kind: 'call' });
+  for (const [name, source, marked, own] of [['an email', EMAIL, 'revised quote', 'on Thursday'], ['a call', CALL, 'before March', 'making time']] as const) {
+    it(`${name}: the sender, the time, the marked part and the legend`, async () => {
+      render(<ReceiptsProvider api={byNote({ [source.noteId!]: source })}><ReceiptThread compact={false} refInfo={{ noteId: source.noteId }} /></ReceiptsProvider>);
+      await waitFor(() => expect(bubbles()).toHaveLength(2));
+      // who and when, on each bubble
+      expect(within(bubbleOf(marked)).getByTestId('bubble-name')).toHaveTextContent('Layla Haddad');
+      expect(within(bubbleOf(marked)).getByTestId('bubble-time').textContent).toMatch(/^\d{1,2}:\d{2}$/);
+      expect(within(bubbleOf(own)).getByTestId('bubble-time').textContent).toMatch(/^\d{1,2}:\d{2}$/);
+      expect(bubbleOf(marked).getAttribute('aria-label')).toMatch(/^Layla Haddad, \d{1,2}:\d{2}, Source message$/);
+      // sides: the client's on the left, the rep's own on the right
+      expect(bubbleOf(marked).className).toMatch(/tov-bubble--other/);
+      expect(bubbleOf(own).className).toMatch(/tov-bubble--rep/);
+      // the legend, and the mark once the rep taps the part the detail came from
+      expect([...legends()[0]!.querySelectorAll('.tov-legend__item')].map((x) => x.textContent)).toEqual(['Client', 'You']);
+      await userEvent.click(bubbleOf(marked));
+      expect(bubbleOf(marked).classList.contains(MARKED_MESSAGE)).toBe(true);
+      expect(within(legends()[0]!).getByTestId('legend-marked')).toHaveTextContent('Where this came from');
+      expect(bubbles().filter((x) => x.classList.contains(MARKED_MESSAGE))).toHaveLength(1);
+      expect(screen.getByTestId('receipt-thread').textContent).not.toMatch(/WhatsApp/i);
+    });
+  }
+  it('NEGATIVE: an email where Tovira was not told which one is the rep names every bubble, as an unidentified chat does', async () => {
+    const unknown = src('email', [b({ sender: 'Layla Haddad', text: 'First line' }), b({ sender: 'Layla Haddad', text: 'Second line' })], { kind: 'email', repKnown: false });
+    render(<ReceiptsProvider api={byNote({ email: unknown })}><ReceiptThread compact={false} refInfo={{ noteId: 'email' }} /></ReceiptsProvider>);
+    await waitFor(() => expect(bubbles()).toHaveLength(2));
+    expect(screen.getAllByTestId('bubble-name')).toHaveLength(2);
+  });
+});

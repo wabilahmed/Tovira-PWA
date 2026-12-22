@@ -488,7 +488,7 @@ export function buildInMemoryDeps(
     adminAuth,
     adminRoute: { auth: adminAuth, store: adminStore, limiter: newAdminLimiter() },
     adminFreeAccessUsers: authUsers, // [P72-2]
-    clientOverview: new ClientOverviewService({ clients, ...surfacing, aliases: contactAliases, coldThresholdDays: 30, promiseStaleThresholdDays: 90 }),
+    clientOverview: new ClientOverviewService({ clients, ...surfacing, aliases: contactAliases, coldThresholdDays: 30, promiseStaleThresholdDays: 90 , messagesUsed: (u: string, ids: string[]) => allowanceStatus.chargedMessages(u, ids) }),
     pool: stubPool,
     auth,
     clients,

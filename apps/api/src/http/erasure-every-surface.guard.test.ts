@@ -92,6 +92,8 @@ export const SURFACES: Record<string, Probe | string> = {
   '/promises/:id': 'write', '/promises/:id/confirm': 'write', '/promises/:id/done': 'write', '/promises/:id/restore': 'write',
   '/promises/kept-suggestions/:id/:action': 'write', '/captures/:id/confirm': 'write', '/captures/:id/reject': 'write',
   '/meetings/:id': 'write', '/meetings/:id/confirm': 'write', '/meetings/parse': 'parses the rep\'s own typed words',
+  // [P101 · owner, Prompt 96] an email thread or a call transcript: the rep's own paste or upload
+  '/sources/preview': 'the rep\'s own paste or upload, before it is added: nothing stored is read or returned', '/sources': 'write', '/sources/staged/:id': 'a file the rep sent to Tovira\'s number, waiting unread: the rep\'s own upload, not a stored client surface',
   '/import/bulk': 'write', '/import/bulk/:id': 'write', '/import/bulk/files': 'write', '/import/bulk/parse': 'the rep\'s own upload, before import',
   '/inventory': 'the rep\'s own listings', '/inventory/': 'prefix', '/inventory/:id': 'a listing', '/inventory/:id/matches': 'matches for a listing — probed via /inventory/matches',
   '/inventory/:id/shares': 'share history (client ids + outcomes)', '/inventory/matches/:id/dismiss': 'write', '/inventory/matches/:id/share': 'write',

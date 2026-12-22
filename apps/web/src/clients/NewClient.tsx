@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { NoteTooLong, noteTooLong } from '../notes/noteLimit.js';
+import { NoteTooLong, UsesLine, noteTooLong } from '../notes/noteLimit.js';
+import { AddSource } from '../sources/AddSource.js';
+import type { AddedSource, SourcesApi } from '../sources/sourcesClient.js';
 import { Sheet, Button, ActionRow, TextInput, TextArea, Select } from '../ui/index.js';
 import { RecordingTimer } from './page/RecordingTimer.js';
 import { MAX_RECORDING_MS } from '../capture/recorder.js';
@@ -28,14 +30,14 @@ export interface NewClientApi {
 }
 export type StartRecorder = () => Promise<{ ok: true; stop: () => Promise<Blob> } | { ok: false; message: string }>;
 
-type Step = 'menu' | 'type' | 'recording' | 'transcribing' | 'confirm' | 'duplicate';
+type Step = 'menu' | 'source' | 'type' | 'recording' | 'transcribing' | 'confirm' | 'duplicate';
 type Fields = { name: string; phone: string; company: string; industry: string; title: string };
 const EMPTY: Fields = { name: '', phone: '', company: '', industry: '', title: '' };
-const TITLES: Record<Step, string> = { menu: 'New client', type: 'Type it', recording: 'Record a voice note', transcribing: 'Record a voice note', confirm: 'Check the client', duplicate: 'Already a client' };
+const TITLES: Record<Step, string> = { menu: 'New client', source: 'New client', type: 'Type it', recording: 'Record a voice note', transcribing: 'Record a voice note', confirm: 'Check the client', duplicate: 'Already a client' };
 const NOTES_PROMPT = 'What do you know? Needs, budget, dates, what you promised.';
 const INDUSTRIES = [{ value: '', label: 'Not set' }, ...INDUSTRY_OPTIONS.map((o) => ({ value: o.value as string, label: o.label }))];
 
-export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, onDone, onSent, onImportChat, onImportSeveral, onConnectWhatsApp, drafts }: {
+export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, onDone, onSent, onImportChat, onImportSeveral, onConnectWhatsApp, drafts, sources, messagesLeft, onSourceAdded, initialSource }: {
   open: boolean;
   onClose: () => void;
   api: NewClientApi;
@@ -52,11 +54,21 @@ export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, 
   onConnectWhatsApp?: () => void;
   /** [P58-P1] Where an unconfirmed recording waits on the device (its own IndexedDB store, never the upload outbox). */
   drafts?: RecordingStore;
+  /** [P101 · owner, Prompt 96, 22 Dec] "Add an email or a call": the email and call service. Absent: the sheet as it was. */
+  sources?: SourcesApi;
+  /** [P101] the rep's messages left, for "This will use about N messages. You have N left." (null: not known yet) */
+  messagesLeft?: number | null;
+  /** [P101] an email or a call was added: open that client (the rep said who it is) */
+  onSourceAdded?: (added: AddedSource) => void;
+  /** [P101] a file the rep sent to Tovira's WhatsApp number (the link /app?source=<id>): the sheet opens on the flow
+   *  with its text. `notice`: it is no longer waiting, said above an empty box. */
+  initialSource?: { text: string; fileName?: string; stagedId?: string; notice?: string } | null;
 }): JSX.Element {
   // Connect WhatsApp exists for this rep: two equal ways to bring chats in, at the top. Switched off: the sheet as it was.
   const connect = useWhatsAppConnect();
   const ways = !!connect.status && !!onConnectWhatsApp;
-  const [step, setStep] = useState<Step>('menu');
+  const [step, setStep] = useState<Step>(initialSource && sources ? 'source' : 'menu');
+  useEffect(() => { if (open && initialSource && sources) setStep('source'); }, [open, initialSource, sources]);
   const [source, setSource] = useState<'type' | 'voice'>('type');
   const [fields, setFields] = useState<Fields>(EMPTY);
   const [notes, setNotes] = useState('');
@@ -119,7 +131,7 @@ export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, 
   }
   async function save(confirmDuplicate = false): Promise<void> {
     setError(null);
-    // [P99 follow-up · owner, 8 Dec] notes over 5,000 characters: nothing is created or sent; the text stays in the box
+    // [P101 · owner, Prompt 96, 22 Dec] over 420,000 characters (3,000 messages): nothing is created or sent; the text stays in the box
     if (source === 'type' && noteTooLong(notes)) { setNotesTooLong(true); return; }
     setBusy(true);
     try {
@@ -217,9 +229,30 @@ export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, 
                 <span>Import a WhatsApp chat</span><span className="ui-sheet__hint">Choose a WhatsApp chat export. You confirm who it's with first.</span>
               </button>
             )}
+            {sources && (
+              <button type="button" className="ui-sheet__option" onClick={() => setStep('source')}>
+                <span>Add an email or a call</span><span className="ui-sheet__hint">Paste it or upload a file. You say who the client is.</span>
+              </button>
+            )}
             <button type="button" className="ui-sheet__option" onClick={() => { close(); onImportSeveral(); }}>
               <span>Import several chats</span><span className="ui-sheet__hint">Add several clients at once from their chat exports.</span>
             </button>
+          </div>
+        )}
+
+        {step === 'source' && sources && (
+          <div className="ui-stack ui-gap-3">
+            {initialSource?.notice && <p role="status" className="ui-secondary">{initialSource.notice}</p>}
+            <AddSource
+              api={sources}
+              messagesLeft={messagesLeft}
+              initialText={initialSource?.text || undefined}
+              initialFileName={initialSource?.fileName || undefined}
+              stagedId={initialSource?.stagedId}
+              onAdded={(added) => { reset(); onSourceAdded?.(added); }}
+              onChat={() => { close(); onImportChat(); }}
+              onCancel={() => (initialSource ? close() : setStep('menu'))}
+            />
           </div>
         )}
 
@@ -228,7 +261,8 @@ export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, 
             <TextInput label="Name" value={fields.name} onChange={(e) => set('name')(e.target.value)} maxLength={80} required autoFocus autoComplete="off" disabled={!!created} />
             {contactFields}
             <TextArea label="Notes" value={notes} onChange={(e) => { setNotes(e.target.value); if (!noteTooLong(e.target.value)) setNotesTooLong(false); }} rows={4} dir="auto" placeholder={NOTES_PROMPT} />
-            {notesTooLong && <NoteTooLong onImport={() => { close(); onImportChat(); }} />}
+            <UsesLine text={notes} messagesLeft={messagesLeft} />
+            {notesTooLong && <NoteTooLong />}
             {errorLine}
             <ActionRow>
               <Button type="submit" variant="primary" loading={busy} disabled={!fields.name.trim()}>{created ? 'Try saving the note again' : 'Save'}</Button>

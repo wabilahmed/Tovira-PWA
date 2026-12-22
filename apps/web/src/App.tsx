@@ -65,6 +65,9 @@ import { MeetingsClient } from './meetings/meetingsClient.js';
 import { Meetings } from './meetings/Meetings.js';
 import { BillingClient } from './billing/billingClient.js';
 import { AllowanceClient } from './usage/allowanceClient.js';
+import { AddSource } from './sources/AddSource.js';
+import { SourcesClient, type AddedSource } from './sources/sourcesClient.js';
+import { UsesLine } from './notes/noteLimit.js';
 import { UsageMeter } from './usage/UsageMeter.js';
 import { UsageBanner } from './usage/UsageBanner.js';
 import { Tour } from './tour/Tour.js';
@@ -157,6 +160,7 @@ const meetingsApi = new MeetingsClient(API_BASE);
 const noteMoveApi = new NoteMoveClient(API_BASE);
 const billingApi = new BillingClient(API_BASE);
 const usageApi = new AllowanceClient(API_BASE);
+const sourcesApi = new SourcesClient(API_BASE); // [P101] an email thread or a call transcript, pasted or uploaded
 const accountApi = new AccountClient(API_BASE);
 const recallApi = new RecallClient(API_BASE);
 const findApi = new FindClient(API_BASE);
@@ -489,7 +493,16 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
     const t = setTimeout(() => setProcToast(null), 6000);
     return () => clearTimeout(t);
   }, [procToast]);
-  const announce = (kind: CaptureKind, name: string): void => { setProcToast({ text: readingToast(kind, name) }); processing.kick(); };
+  // [P101 · owner, Prompt 96, 22 Dec] the rep's messages left, for "This will use about N messages. You have N left."
+  // under a typed note and before an email or a call is added. null until the server has said.
+  const [messagesLeft, setMessagesLeft] = useState<number | null>(null);
+  const loadMessagesLeft = (): void => { void usageApi.status().then((s) => { if (typeof s?.messagesLeft === 'number') setMessagesLeft(s.messagesLeft); }); };
+  const announce = (kind: CaptureKind, name: string, waiting = false): void => {
+    // [P101] a read the rep cannot cover waits: said in the same toast, never as a failure
+    setProcToast({ text: waiting ? `Saved for ${name}. It is waiting for messages.` : readingToast(kind, name) });
+    processing.kick();
+    loadMessagesLeft();
+  };
   const itemsFor = (clientId: string): ProcessingItem[] => processing.status.items.filter((i) => i.clientId === clientId);
   const rowProcessing = (clientId: string): 'reading' | 'failed' | 'held' | undefined => {
     const its = itemsFor(clientId);
@@ -580,7 +593,7 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
   }, []);
   // [AUDIT item 4] Surface the ops AI-pause flag (from /allowance/status) so a paused rep sees a reason.
   useEffect(() => {
-    void usageApi.status().then((s) => setAiPaused(s?.aiPaused ?? false));
+    void usageApi.status().then((s) => { setAiPaused(s?.aiPaused ?? false); if (typeof s?.messagesLeft === 'number') setMessagesLeft(s.messagesLeft); });
   }, []);
   // [P39-8] A locked screen still sits in the page template under its own title.
   const gated = (node: JSX.Element): JSX.Element => (entitled ? node : (
@@ -720,6 +733,40 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
     }
   }, [stagedImport, session]);
 
+  // [P101 · owner, Prompt 96, 22 Dec] The WhatsApp reply's link `/app?source=<id>`: an email or a transcript file the
+  // rep sent to Tovira's number. Signed in, its text is fetched and "Add a chat, an email or a call" opens with it (no
+  // client: the rep says who it is). Nothing has been read yet. The param is stripped, so a refresh does not reopen it.
+  const [stagedSourceId, setStagedSourceId] = useState<string | null>(() => {
+    try { const id = new URLSearchParams(window.location.search).get('source'); return id && /^[A-Za-z0-9_-]{1,100}$/.test(id) ? id : null; } catch { return null; }
+  });
+  const [stagedSource, setStagedSource] = useState<{ text: string; fileName?: string; stagedId?: string; notice?: string } | null>(null);
+  useEffect(() => {
+    if (!stagedSourceId || !session) return;
+    const id = stagedSourceId;
+    setStagedSourceId(null);
+    if (typeof window !== 'undefined' && window.history?.replaceState) {
+      const u = new URL(window.location.href);
+      u.searchParams.delete('source');
+      window.history.replaceState({}, '', `${u.pathname}${u.search}`);
+    }
+    void sourcesApi.staged(id).then((s) => {
+      setStagedSource(s ? { text: s.text, fileName: s.fileName, stagedId: id } : { text: '', notice: 'That file is no longer waiting. Send it again or add it here.' });
+      setOpen(null);
+      setClientsAction(null);
+      setView('clients');
+      setAddSheet('menu');
+    });
+  }, [stagedSourceId, session]);
+  // [P101] an email or a call was added from + New client: the list is read again (the client may be new), its page opens
+  const openAfterSource = async (added: AddedSource): Promise<void> => {
+    setStagedSource(null);
+    setAddSheet(null);
+    const list = await reloadClients();
+    const c = list.find((x) => x.id === added.clientId);
+    if (c) setOpen(c);
+    announce(added.kind, added.clientName || c?.name || 'your client', added.waiting);
+  };
+
   // Mobile pushes the client detail full-screen; desktop keeps it beside the
   // list rail (the §8 split view), so the push only happens off desktop.
   if (open && !isDesktop)
@@ -741,7 +788,7 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
               initialImport={sharedFor && sharedFor.clientId === open.id ? sharedFor : undefined}
               onOpenSubscription={openSubscription}
               processing={itemsFor(open.id)}
-              onCaptured={(kind) => announce(kind, open.name)}
+              onCaptured={(kind, waiting) => announce(kind, open.name, waiting)} messagesLeft={messagesLeft}
               onRetry={async (noteId) => { const ok = await processingApi.retry(noteId); processing.kick(); return ok; }}
               onWaitingRead={processing.kick}
             />
@@ -1125,8 +1172,12 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
           {/* [P57 · owner] + New client: Type it, Record a voice note, or Import a WhatsApp chat (the existing flow). */}
           <NewClient
             open={addSheet === 'menu'}
-            onClose={() => setAddSheet(null)}
+            onClose={() => { setAddSheet(null); setStagedSource(null); }}
             api={clientsApi}
+            sources={sourcesApi}
+            messagesLeft={messagesLeft}
+            initialSource={stagedSource}
+            onSourceAdded={(added) => void openAfterSource(added)}
             startRecorder={startNewClientRecorder}
             drafts={voiceDrafts}
             onSaveRecording={(clientId, blob, recordedAt) => outbox.enqueue({ id: randomId(), clientId, blob, createdAt: recordedAt }).then(() => undefined)}
@@ -1152,7 +1203,7 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
           {isDesktop && (
             <div className="tov-split__detail">
               {open ? (
-                <ClientDetail client={open} clients={clients.map((c) => ({ id: c.id, name: c.name }))} onBack={() => setOpen(null)} onSubscribe={startCheckout} onOpenLeadSheet={() => setStatusSheetFor(open)} timeZone={session.user.timezone} billingStatus={billing?.status} onOpenClient={(id) => { const c = clients.find((x) => x.id === id); if (c) setOpen(c); }} onRenamed={applyRename} initialImport={sharedFor && sharedFor.clientId === open.id ? sharedFor : undefined} onOpenSubscription={openSubscription} processing={itemsFor(open.id)} onCaptured={(kind) => announce(kind, open.name)} onRetry={async (noteId) => { const ok = await processingApi.retry(noteId); processing.kick(); return ok; }} onWaitingRead={processing.kick} />
+                <ClientDetail client={open} clients={clients.map((c) => ({ id: c.id, name: c.name }))} onBack={() => setOpen(null)} onSubscribe={startCheckout} onOpenLeadSheet={() => setStatusSheetFor(open)} timeZone={session.user.timezone} billingStatus={billing?.status} onOpenClient={(id) => { const c = clients.find((x) => x.id === id); if (c) setOpen(c); }} onRenamed={applyRename} initialImport={sharedFor && sharedFor.clientId === open.id ? sharedFor : undefined} onOpenSubscription={openSubscription} processing={itemsFor(open.id)} onCaptured={(kind, waiting) => announce(kind, open.name, waiting)} messagesLeft={messagesLeft} onRetry={async (noteId) => { const ok = await processingApi.retry(noteId); processing.kick(); return ok; }} onWaitingRead={processing.kick} />
               ) : (
                 <p style={{ color: 'var(--text-secondary)' }}>Select a client to open their book.</p>
               )}
@@ -1187,7 +1238,7 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
   );
 }
 
-function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onSubscribe, onOpenLeadSheet, timeZone, billingStatus, onOpenClient, initialImport, onOpenSubscription, onRenamed, processing = [], onCaptured, onRetry, onWaitingRead }: { client: ClientSummary; clients?: Array<{ id: string; name: string }>; onBack: () => void; /** [P39-8] where back goes ("Clients", "Find", "Today") */ backLabel?: string; onSubscribe: (plan: Plan) => void; onOpenLeadSheet?: () => void; timeZone?: string; billingStatus?: string; onOpenClient?: (clientId: string) => void; /** [P36-2] a shared chat to import here, prefilled */ initialImport?: { content: string; contentB64: string }; /** [P37] */ onOpenSubscription?: () => void; /** [P49] the client was renamed (or the rename undone) */ onRenamed?: (c: ClientSummary) => void; /** [P65] what Tovira is doing with this client's captures */ processing?: ProcessingItem[]; /** [P65] the rep just sent something */ onCaptured?: (kind: CaptureKind) => void; /** [P65] Try again */ onRetry?: (noteId: string) => Promise<boolean>; /** Connect WhatsApp: waiting messages were just handed to the reader */ onWaitingRead?: () => void }): JSX.Element {
+function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onSubscribe, onOpenLeadSheet, timeZone, billingStatus, onOpenClient, initialImport, onOpenSubscription, onRenamed, processing = [], onCaptured, onRetry, onWaitingRead, messagesLeft = null }: { client: ClientSummary; clients?: Array<{ id: string; name: string }>; onBack: () => void; /** [P39-8] where back goes ("Clients", "Find", "Today") */ backLabel?: string; onSubscribe: (plan: Plan) => void; onOpenLeadSheet?: () => void; timeZone?: string; billingStatus?: string; onOpenClient?: (clientId: string) => void; /** [P36-2] a shared chat to import here, prefilled */ initialImport?: { content: string; contentB64: string }; /** [P37] */ onOpenSubscription?: () => void; /** [P49] the client was renamed (or the rename undone) */ onRenamed?: (c: ClientSummary) => void; /** [P65] what Tovira is doing with this client's captures */ processing?: ProcessingItem[]; /** [P65] the rep just sent something ([P101] waiting: it waits for messages) */ onCaptured?: (kind: CaptureKind, waiting?: boolean) => void; /** [P101] the rep's messages left; null until known */ messagesLeft?: number | null; /** [P65] Try again */ onRetry?: (noteId: string) => Promise<boolean>; /** Connect WhatsApp: waiting messages were just handed to the reader */ onWaitingRead?: () => void }): JSX.Element {
   const [notes, setNotes] = useState<NoteSummary[]>([]);
   const [pending, setPending] = useState<PendingRecording[]>([]);
   // [P84-9] the packs a chat waiting for messages offers (labels only); none for a trial
@@ -1216,7 +1267,7 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
   const [overview, setOverview] = useState<ClientOverview | null>(null);
   const [stakeholders, setStakeholders] = useState<Stakeholder[]>([]);
   const [addOpen, setAddOpen] = useState(!!initialImport);
-  const [capture, setCapture] = useState<'voice' | 'paste' | 'import' | null>(initialImport ? 'import' : null);
+  const [capture, setCapture] = useState<'voice' | 'paste' | 'import' | 'source' | null>(initialImport ? 'import' : null);
 
 
   const refresh = (): void => {
@@ -1309,13 +1360,27 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
   }
 
   const [pasteTooLong, setPasteTooLong] = useState(false);
-  /** [P99 follow-up] the over-long note's text, carried into the chat import's paste box so nothing is typed twice */
+  /** [P101 · owner, Prompt 96, 22 Dec] a WhatsApp chat given to "Add a chat, an email or a call": its text, or its file,
+   *  carried into the existing chat import so nothing is pasted or chosen twice */
   const [importFromNote, setImportFromNote] = useState<string | null>(null);
+  const [importFile, setImportFile] = useState<string | null>(null);
+  const chatFromSource = (input: { text?: string; file?: File }): void => {
+    if (!input.file) { setImportFile(null); setImportFromNote(input.text ?? ''); setCapture('import'); return; }
+    const reader = new FileReader();
+    reader.onload = () => {
+      if (!(reader.result instanceof ArrayBuffer)) return;
+      const bytes = new Uint8Array(reader.result);
+      let binary = '';
+      for (let i = 0; i < bytes.length; i += 0x8000) binary += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+      setImportFromNote(null); setImportFile(btoa(binary)); setCapture('import');
+    };
+    reader.readAsArrayBuffer(input.file); // bytes, never text: a .zip must survive intact
+  };
   async function savePaste(e: React.FormEvent): Promise<void> {
     e.preventDefault();
     if (!paste.trim()) return;
     setStatus(null);
-    // [P99 follow-up · owner, 8 Dec] over 5,000 characters: nothing is sent and nothing is lost (the text stays in the box)
+    // [P101 · owner, Prompt 96, 22 Dec] over 420,000 characters (3,000 messages): nothing is sent and nothing is lost
     if (noteTooLong(paste)) { setPasteTooLong(true); return; }
     try {
       await clientsApi.createPasteNote(client.id, paste);
@@ -1386,8 +1451,10 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
             <button type="button" className="ui-sheet__option" onClick={() => { setCapture('voice'); void startRec(); }}>
               <span>Record</span><span className="ui-sheet__hint">A voice note, up to 10 minutes.</span>
             </button>
-            <button type="button" className="ui-sheet__option" onClick={() => setCapture('import')}>
-              <span>Import a WhatsApp chat</span><span className="ui-sheet__hint">Choose a WhatsApp chat export.</span>
+            {/* [P101 · owner, Prompt 96, 22 Dec] one way in for a chat, an email thread or a call transcript (it read
+                "Import a WhatsApp chat"); a chat goes on to the same chat import as before */}
+            <button type="button" className="ui-sheet__option" onClick={() => setCapture('source')}>
+              <span>Add a chat, an email or a call</span><span className="ui-sheet__hint">Paste it or upload a file.</span>
             </button>
           </div>
         </Sheet>
@@ -1412,9 +1479,23 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
               style={{ width: '100%' }}
               dir="auto"
             />
-            {pasteTooLong && <NoteTooLong onImport={() => { setImportFromNote(paste); setCapture('import'); }} />}
+            <UsesLine text={paste} messagesLeft={messagesLeft} />
+            {pasteTooLong && <NoteTooLong />}
             <button type="submit" disabled={!paste.trim()}>Save note</button>
           </form>
+        )}
+        {capture === 'source' && (
+          <div className="tov-capture">
+            <AddSource
+              api={sourcesApi}
+              clientId={client.id}
+              clientName={client.name}
+              messagesLeft={messagesLeft}
+              onChat={chatFromSource}
+              onAdded={(added) => { setCapture(null); setAddOpen(false); refresh(); onCaptured?.(added.kind, added.waiting); }}
+              onCancel={() => { setCapture(null); setAddOpen(false); }}
+            />
+          </div>
         )}
         {(capture === 'import' || showImport) && (
           <div className="tov-capture">
@@ -1422,7 +1503,7 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
               clientId={client.id}
               api={clientsApi}
               onImported={() => {
-                if (importFromNote !== null) { setImportFromNote(null); setPaste(''); setPasteTooLong(false); } // [P99 follow-up] the over-long note went in as a chat
+                setImportFromNote(null); setImportFile(null); // [P101] what "Add a chat, an email or a call" handed over went in
                 setShowImport(false);
                 setCapture(null);
                 setAddOpen(false);
@@ -1430,9 +1511,9 @@ function ClientDetail({ client, clients = [], onBack, backLabel = 'Clients', onS
                 onCaptured?.('chat'); // [P65]
               }}
               onOpenClient={onOpenClient}
-              key={importFromNote ? 'from-note' : 'import'}
-              initialContent={importFromNote ?? initialImport?.content}
-              initialContentBase64={initialImport?.contentB64}
+              key={importFromNote !== null ? 'from-text' : importFile ? 'from-file' : 'import'}
+              initialContent={importFromNote ?? (importFile ? undefined : initialImport?.content)}
+              initialContentBase64={importFile ?? (importFromNote !== null ? undefined : initialImport?.contentB64)}
               onOpenSubscription={onOpenSubscription}
             />
           </div>

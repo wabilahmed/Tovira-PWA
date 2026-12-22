@@ -3,7 +3,20 @@
  * enforces isolation at the DB via RLS.
  */
 
-export type NoteSource = 'voice' | 'paste' | 'whatsapp_export' | 'ask_conversation';
+/** [P101 · owner, Prompt 96] 'email' (a thread the rep pasted or uploaded) and 'call_transcript' (a transcript the
+ *  rep pasted or uploaded) are stored like a chat: one message per email, one per speaker turn. */
+export type NoteSource = 'voice' | 'paste' | 'whatsapp_export' | 'ask_conversation' | 'email' | 'call_transcript';
+
+/** A dated, speaker-attributed thread, stored as messages: a chat, an email thread or a call transcript. */
+export function isThreadSource(source: NoteSource): boolean {
+  return source === 'whatsapp_export' || source === 'email' || source === 'call_transcript';
+}
+/** [P101] How a source is presented to the certified extraction prompt, which is NOT changed: an email thread and a
+ *  call transcript are read as what they are stored as, a timestamped, speaker-attributed thread (the same rules:
+ *  receipts cite the message time, the owner of a promise is who said it). */
+export function promptSourceOf(source: NoteSource): 'voice' | 'paste' | 'whatsapp_export' | 'ask_conversation' {
+  return source === 'email' || source === 'call_transcript' ? 'whatsapp_export' : source;
+}
 
 /** One speaker-attributed message from an imported chat export (P1-4b). */
 export interface ImportedMessage {
@@ -20,6 +33,9 @@ export interface ImportedMessage {
    *  rep restores it (excluded=false). The message is STILL STORED — it is the rep's own record and the
    *  receipt source — but never rendered into text sent to a model. Absent/false = not held. */
   excluded?: boolean;
+  /** [P101] An email: the sender's address, and the names of people who were only copied in on it (cc). */
+  senderEmail?: string | null;
+  copiedIn?: string[];
 }
 
 /** MISFILE-POST (B2): a soft, deterministic suggestion that this note may belong to another

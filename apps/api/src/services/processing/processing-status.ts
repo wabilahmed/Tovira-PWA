@@ -15,7 +15,7 @@ import { extractionState } from '../notes/extraction-state.js';
  *   failed   : the reason in plain words, and whether Try again can run it again
  * Items finished in the last day are kept, so the client page can show the summary when the rep comes back.
  */
-export type CaptureKind = 'chat' | 'voice' | 'typed';
+export type CaptureKind = 'chat' | 'voice' | 'typed' | 'email' | 'call';
 export type ProcessingStage = 'waiting' | 'transcribing' | 'reading';
 export type FailureReason = 'ours' | 'recording_missing';
 /** [P84-9] 'messages': a chat with more messages to read than the rep has left waits for a pack or the reset.
@@ -46,14 +46,14 @@ export interface ProcessingStatus { items: ProcessingItem[]; working: number }
 export const RECENT_MS = 24 * 3_600_000;
 
 export function kindOf(n: Pick<NoteRecord, 'source'>): CaptureKind | null {
-  return n.source === 'whatsapp_export' ? 'chat' : n.source === 'voice' ? 'voice' : n.source === 'paste' ? 'typed' : null;
+  return n.source === 'whatsapp_export' ? 'chat' : n.source === 'voice' ? 'voice' : n.source === 'paste' ? 'typed' : n.source === 'email' ? 'email' : n.source === 'call_transcript' ? 'call' : null;
 }
 
 /** "Usually about N minutes": a short note about a minute; a voice note or a chat about two; a very large chat longer.
  *  (Lab: 63s for a short note, 98s for 5,615 messages, plus up to 15s waiting for the background pass.) */
 export function etaMinutes(kind: CaptureKind, messageCount: number): number {
   if (kind === 'typed') return 1;
-  if (kind === 'voice') return 2;
+  if (kind === 'voice' || kind === 'email' || kind === 'call') return 2;
   return messageCount > 6000 ? 5 : 2;
 }
 
@@ -75,7 +75,9 @@ export function toItem({ note: n, clientName, hold, found }: ItemInput): Process
   if (!kind) return null;
   const s = extractionState(n);
   const base = { noteId: n.id, clientId: n.clientId, clientName, kind, startedAt: n.createdAt, settledAt: n.settledAt ?? null };
-  const messageCount = kind === 'chat' ? n.messages?.length ?? 0 : undefined;
+  // a chat: its messages. [P101] Anything else: the messages it uses (1 per 140 characters), once its text is known
+  // (a voice note has none until it is transcribed).
+  const messageCount = kind === 'chat' ? n.messages?.length ?? 0 : kind === 'voice' && !n.rawText?.trim() ? undefined : messagesToCharge(n);
   if (s === 'queued' || s === 'processing') {
     if (hold) return { ...base, state: 'held', hold, ...(messageCount !== undefined ? { messageCount } : {}) };
     return { ...base, state: 'working', stage: stageOf(n), etaMinutes: etaMinutes(kind, messageCount ?? 0), ...(messageCount !== undefined ? { messageCount } : {}) };

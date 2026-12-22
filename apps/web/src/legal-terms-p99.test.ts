@@ -28,7 +28,7 @@ const live = blocks(page);
 const before = blocks(read('legal-archive/2026-11-17/terms.html'));
 
 const SIX_NINE_TO_THIRTEEN = [
-  '6.9 Your messages. Your subscription gives you the number of messages you chose, every month. We count the messages in a chat you import, after Tovira has removed the chatter it does not read. Every voice note you record and every note you type counts as one message.',
+  '6.9 Your messages. Your subscription gives you the number of messages you chose, every month. We count the messages in a chat you import, after Tovira has removed the chatter it does not read. For everything else Tovira reads for you (a note you type, a voice note you record, an email or a call transcript you add), we count one message for every 140 characters of the text Tovira reads, rounded up, and never less than one message. For a voice note we count the characters of its transcript. One item can use at most 3,000 messages.',
   'Plan messages are for the current month only. Any you have not used are lost when the month ends and do not carry over to the next month. On a monthly plan your messages refill at each renewal. On a yearly plan they refill every month on the same day of the month as your original payment.',
   'When your plan messages for the month are used up, Tovira uses any pack messages you have (6.10). When those are used up too, Tovira reads nothing new until your messages refill, until you raise your number (6.11, 6.12) or until you buy a pack. Until then a chat cannot be imported, and voice notes and notes you add are saved and are read once you have messages again. Everything else keeps working, including viewing and exporting your data.',
   "6.10 Packs. Messages you buy as a one-time pack don't expire while your account exists and carry over from month to month. They are used only after your plan messages for the month, work only while you have an active subscription, can't be refunded or exchanged for cash, and are lost if you delete your account. The price of each pack is shown before you buy it.",
@@ -54,10 +54,13 @@ const CHANGED: Array<[RegExp, string[]]> = [
   [/^13\.4 /, ['13.4 If you close your account, everything is deleted immediately and cannot be recovered. Export your data first — export works right up to the moment you delete. If you close your account, you lose the rest of the period you paid for and any pack messages, and nothing is refunded unless the law requires a refund (6.5). If we close your account under 13.2 or 13.3, we will give you the chance to export before closure wherever practical.']],
 ];
 
-describe('[P99-D] the corrected Terms, version 2026-12-09', () => {
-  it('is version 2026-12-09, last updated 9 December 2026; the Privacy Policy is unchanged', () => {
-    expect(TERMS_VERSION).toBe('2026-12-09');
-    expect(page).toContain('data-doc-version="2026-12-09">Last updated: 9 December 2026 · Version 2026-12-09</p>');
+// [P101 · owner, Prompt 96, 22 Dec] pins moved: the owner replaced the sentence "Every voice note you record and every
+// note you type counts as one message." in 6.9 with the new counting rule, and the version moved to 2026-12-22. Every
+// other word pinned here is unchanged (see legal-terms-p101.test.ts for the one-sentence difference).
+describe('[P99-D] the corrected Terms, version 2026-12-09, as amended on 2026-12-22', () => {
+  it('is version 2026-12-22, last updated 22 December 2026; the Privacy Policy is unchanged', () => {
+    expect(TERMS_VERSION).toBe('2026-12-22');
+    expect(page).toContain('data-doc-version="2026-12-22">Last updated: 22 December 2026 · Version 2026-12-22</p>');
     expect(PRIVACY_VERSION).toBe('2026-11-18');
     expect(read('apps/web/privacy/index.html')).toContain('Version 2026-11-18');
   });
@@ -98,7 +101,7 @@ describe('[P99-D] the corrected Terms, version 2026-12-09', () => {
       'for the months left in your year only', 'Your lower number and lower price start at your yearly renewal.', // yearly
       'The switch happens at the end of your current month', // monthly to yearly
       'You can switch from yearly to monthly only when your year ends.',
-      'Every voice note you record and every note you type counts as one message.',
+      'For everything else Tovira reads for you (a note you type, a voice note you record, an email or a call transcript you add), we count one message for every 140 characters of the text Tovira reads, rounded up, and never less than one message. For a voice note we count the characters of its transcript. One item can use at most 3,000 messages.',
     ]) expect(t, s).toContain(s);
   });
   it('the liability floor is USD 19 (11.4)', () => {
@@ -129,12 +132,13 @@ describe('[P99-D] the corrected Terms, version 2026-12-09', () => {
     expect(numbered).toEqual(['6.1', '6.2', '6.3', '6.4', '6.5', '6.6', '6.7', '6.8', '6.9', '6.10', '6.11', '6.12', '6.13']);
     expect(live.filter((b) => /^\d+\. /.test(b))).toHaveLength(16);
   });
-  it('the new wording is frozen in legal-archive/2026-12-09; 2026-12-08 differs from it only in 6.5 and the version line', () => {
-    expect(blocks(read('legal-archive/2026-12-09/terms.html'))).toEqual(live);
+  it('the new wording is frozen in legal-archive/2026-12-22; 2026-12-08 differs from 2026-12-09 only in 6.5 and the version line', () => {
+    expect(blocks(read('legal-archive/2026-12-22/terms.html'))).toEqual(live);
     const v1208 = blocks(read('legal-archive/2026-12-08/terms.html'));
     expect(read('legal-archive/2026-12-08/terms.html')).toContain('Version 2026-12-08');
-    const differ = live.map((b, i) => [b, v1208[i]] as const).filter(([a, b]) => a !== b);
-    expect(v1208).toHaveLength(live.length);
+    const v1209 = blocks(read('legal-archive/2026-12-09/terms.html')); // [P101] the 9 December text now lives in the archive
+    const differ = v1209.map((b, i) => [b, v1208[i]] as const).filter(([a, b]) => a !== b);
+    expect(v1208).toHaveLength(v1209.length);
     expect(differ.map(([a]) => a.slice(0, 12))).toEqual(['Last updated', '6.5 Cancella']);
     expect(differ[1]![1]!.endsWith('Payments are not refunded, unless the law requires a refund.')).toBe(true);
     expect(read('legal-archive/2026-11-17/terms.html')).toContain('Version 2026-11-17');

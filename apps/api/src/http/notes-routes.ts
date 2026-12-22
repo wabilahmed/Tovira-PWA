@@ -1,7 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import { DAILY_LIMIT_MESSAGE, type DailyLimitService } from '../services/limits/daily-limits.js';
 import { runOutLine, trialRunOutLine, notEnoughLine, ADD_MESSAGES_LINE, SUBSCRIBE_LINE } from '../services/spend/messages-copy.js';
-import { messagesToRead, readingEstimate, readingLine } from '../services/import/reading-estimate.js';
+import { messagesToRead, readingEstimate, readingLine, CHARS_PER_MESSAGE, ITEM_MAX_CHARS, ITEM_TOO_LONG_MESSAGE, itemOverCap } from '../services/import/reading-estimate.js';
 import type { IncomingMessage, ServerResponse } from 'node:http';
 import type { AuthService } from '../services/auth/auth-service.js';
 import type { ClientRepository } from '../ports/client-repository.js';
@@ -50,10 +50,15 @@ function redactForStore(text: string, noteHint: string): string {
   return r.redacted;
 }
 
-// [P99 follow-up · owner, 8 Dec] 5,000 (was 100,000): a note counts as 1 message, so a whole chat must not go in as
-// one note. Notes stored before the change are untouched. Voice notes keep their own limit (10 minutes).
-export const MAX_PASTE_CHARS = 5_000;
-export const NOTE_TOO_LONG_MESSAGE = `This looks like a whole chat. A note holds up to ${MAX_PASTE_CHARS.toLocaleString('en-US')} characters. Import the chat instead and Tovira reads every message.`;
+// [P101 · owner, Prompt 96, 22 Dec] A note counts 1 message per 140 characters, so the 5,000-character limit is gone:
+// one item can use at most 3,000 messages (420,000 characters). Over that the rep is told kindly, keeps their text
+// (nothing is stored) and is offered to split it. Voice notes keep their own limit (10 minutes).
+export const MAX_PASTE_CHARS = ITEM_MAX_CHARS;
+export const NOTE_TOO_LONG_MESSAGE = ITEM_TOO_LONG_MESSAGE;
+/** [P101] The same content added twice is not counted twice. A typed note longer than one message whose words are
+ *  already on this client's record is not stored again: the rep is told it is already there. A short note (one
+ *  message) may be a real repeat ("Called, no answer."), so it is always kept. */
+const sameWords = (a: string, b: string): boolean => a.replace(/\s+/g, ' ').trim() === b.replace(/\s+/g, ' ').trim();
 const MAX_IMPORT_CHARS = 5_000_000; // a full multi-year chat export
 // [IMP-10] Any upload that claims to be a chat export but can't be opened (corrupt/truncated/empty zip)
 // → a calm 422 with the way out. NEVER a 500.
@@ -297,16 +302,21 @@ export async function handleNoteRoute(
         sendJson(res, 400, { error: 'validation', message: 'A message is required.' });
         return true;
       }
-      if (text.length > MAX_PASTE_CHARS) {
-        sendJson(res, 413, { error: 'note_too_long', message: NOTE_TOO_LONG_MESSAGE, maxChars: MAX_PASTE_CHARS });
+      if (itemOverCap(text.trim().length)) {
+        sendJson(res, 413, { error: 'item_too_long', message: ITEM_TOO_LONG_MESSAGE, maxChars: ITEM_MAX_CHARS });
         return true;
+      }
+      const stored = redactForStore(text, `paste note (client ${clientId})`);
+      if (stored.trim().length > CHARS_PER_MESSAGE) {
+        const same = (await deps.notes.listByClient(userId, clientId)).find((n) => n.source === 'paste' && sameWords(n.rawText ?? '', stored));
+        if (same) { sendJson(res, 200, { duplicate: true, id: same.id, message: 'This note is already here. Nothing was added or counted again.' }); return true; }
       }
       // Tier-1 sensitive values are redacted BEFORE storage (never stored). Emojis and
       // line breaks otherwise preserved. Queued for extraction.
       const note = await deps.notes.create(userId, {
         clientId,
         source: 'paste',
-        rawText: redactForStore(text, `paste note (client ${clientId})`),
+        rawText: stored,
         audioKey: null,
         status: 'pending_extraction',
         capturedAt: Date.now(), // [P57-2] relative dates resolve from the save

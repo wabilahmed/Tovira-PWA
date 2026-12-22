@@ -25,7 +25,8 @@ export interface OverviewPromise {
   sourceMessageAt: string | null;
   receipt?: FactReceipt;
 }
-export interface ConversationEntry { noteId: string; kind: 'whatsapp' | 'voice' | 'paste' | 'note'; messageCount: number | null; lastAt: string | null; createdAt: number }
+/** [P101 · owner, Prompt 96, 22 Dec] + 'email' and 'call'; `messagesUsed`: the messages that item used (any kind). */
+export interface ConversationEntry { noteId: string; kind: 'whatsapp' | 'voice' | 'paste' | 'note' | 'email' | 'call'; messageCount: number | null; lastAt: string | null; createdAt: number; messagesUsed?: number }
 export interface StatusSuggestion { status: 'cold' | 'done'; outcome?: 'lost'; reason: string }
 export interface ClientOverview {
   /** [P69] what the client said they care about, each with its source (absent from an older server). */

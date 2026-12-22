@@ -54,8 +54,13 @@ const HOLD_SAVED: Record<Exclude<NonNullable<ProcessingItem['hold']>, 'messages'
 
 /** [P84-9 · owner] the line on a chat held for messages */
 export const WAITING_FOR_MESSAGES = 'Waiting for messages: add messages to read this chat';
-/** [P99 · owner, Prompt 92] a voice note or a typed note counts as 1 message, so it waits the same way */
+/** [P99 · owner, Prompt 92] a voice note or a typed note waits the same way; [P101] so do an email and a call */
 export const waitingForMessages = (kind: ProcessingItem['kind']): string => (kind === 'chat' ? WAITING_FOR_MESSAGES : `Waiting for messages: add messages to read this ${NOUN[kind]}`);
+/** [P101 · owner, Prompt 96, 22 Dec] A note, a voice note, an email and a call use 1 message per 140 characters, so the
+ *  card says how many this one uses: "This voice note uses 5 messages." (A chat is unchanged: its messages are counted
+ *  one for one, and the card already says how many it is reading.) */
+export const usesMessages = (kind: ProcessingItem['kind'], messages: number): string => `This ${NOUN[kind]} uses ${messages.toLocaleString('en-US')} ${messages === 1 ? 'message' : 'messages'}.`;
+const usesLineOf = (i: ProcessingItem): string | null => (i.kind !== 'chat' && typeof i.messageCount === 'number' && i.messageCount > 0 ? usesMessages(i.kind, i.messageCount) : null);
 /** [P84-6 · owner] a chat that could not be read (its messages were given back) */
 export const CHAT_NOT_READ = "Couldn't read this chat. Your messages weren't used.";
 
@@ -78,6 +83,7 @@ export function ProcessingCard({ items, onOpenSection, onRetry, onTopUp, onSubsc
     <div className="ui-stack ui-gap-2" data-testid="processing-cards" style={{ margin: 'var(--space-3) 0' }}>
       {shown.map((i) => {
         const what = `this ${NOUN[i.kind]}`;
+        const uses = usesLineOf(i);
         const close = <Button variant="text" size="sm" onClick={() => dismiss(i.noteId)}>Dismiss</Button>;
         if (i.state === 'working') {
           return (
@@ -86,6 +92,7 @@ export function ProcessingCard({ items, onOpenSection, onRetry, onTopUp, onSubsc
                 <p className="ui-strong" style={{ margin: 0 }}>{`Tovira is analysing ${what}.`}</p>
                 <p style={{ margin: 0 }}>{`${minutesLine(i.etaMinutes)} You can leave this page.`}</p>
                 <p className="ui-secondary" style={{ margin: 0 }} data-testid="processing-stage">{stageLine(i)}</p>
+                {uses && <p className="ui-secondary" style={{ margin: 0 }} data-testid="processing-uses">{uses}</p>}
               </div>
             </div>
           );
@@ -96,6 +103,7 @@ export function ProcessingCard({ items, onOpenSection, onRetry, onTopUp, onSubsc
             <div key={i.noteId} className="ui-banner ui-banner--warning" role="status" data-testid={`processing-${i.noteId}`} data-state="held">
               <div>
                 <p className="ui-strong" style={{ margin: 0 }}>{waitingForMessages(i.kind)}</p>
+                {uses && <p style={{ margin: 0 }} data-testid="processing-uses">{uses}</p>}
                 <p className="ui-secondary" style={{ margin: 0 }}>{canBuy ? 'It’s saved. Tovira reads it as soon as you add messages or the month resets.' : 'It’s saved. Tovira reads it once you subscribe.'}</p>
               </div>
               <div className="ui-cluster ui-gap-3">

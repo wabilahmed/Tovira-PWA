@@ -366,8 +366,9 @@ async function main(): Promise<void> {
   // discover it.
   const allowanceStatus = new AllowanceStatusService({ allowance: aiAllowance, allowanceAed: config.monthlyAiAllowanceAed, messagesAllowance: config.monthlyMessages, trialAllowanceAed: config.trialAiAllowanceAed, trialMessagesAllowance: config.trialMessages, planFor, billingWindowFor: aiBillingWindowFor }); // [P84-5] a trial: 5,000 messages, AED 30
   // [P83 · owner] A chat's messages (stripped) are counted once, against the month and then the packs, before it is read.
-  // Not enough left → it waits, unread. [P99 · owner, Prompt 92, 8 Dec] Every voice note and every typed note counts
-  // as 1 message, the same way (this replaces "notes never count"). A note that is gone counts nothing.
+  // Not enough left → it waits, unread. [P101 · owner, Prompt 96, 22 Dec] An email, a call transcript, a typed note
+  // and a voice note count 1 message per 140 characters of the text read, rounded up, minimum 1 (this replaces
+  // "every note counts as 1" [P99]). A note that is gone counts nothing.
   const chargeChatMessages = async (u: string, id: string): Promise<boolean> => {
     const n = await notes.findByIdForUser(u, id);
     return n ? allowanceStatus.chargeMessages(u, id, messagesToCharge(n)) : true;
@@ -817,7 +818,7 @@ async function main(): Promise<void> {
   const server = createApiServer({
     tour,
     // [P36-5] the client page's summaries — deterministic, no model call.
-    clientOverview: new ClientOverviewService({ clients, ...surfacing, aliases: contactAliases, coldThresholdDays: config.coldThresholdDays, promiseStaleThresholdDays: config.promiseStaleThresholdDays }),
+    clientOverview: new ClientOverviewService({ clients, ...surfacing, aliases: contactAliases, coldThresholdDays: config.coldThresholdDays, promiseStaleThresholdDays: config.promiseStaleThresholdDays , messagesUsed: (u: string, ids: string[]) => allowanceStatus.chargedMessages(u, ids) }),
     pool: appPool,
     auth,
     clients,

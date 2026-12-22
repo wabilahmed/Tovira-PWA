@@ -20,7 +20,7 @@ import type { PushableAlert } from '../push/push-dispatch-service.js';
  * then recorded in the in-app list only, and a voice or typed note not at all (the toast and the page say it). A push
  * goes only to a device the rep turned notifications on for. [P65-6] A failure on our side also emails the admins.
  */
-export type SettledKind = 'chat' | 'voice' | 'typed';
+export type SettledKind = 'chat' | 'voice' | 'typed' | 'email' | 'call';
 export interface ImportCompletionDeps {
   notes: Pick<NoteRepository, 'findByIdForUser'>;
   clients: Pick<ClientRepository, 'findByIdForUser'>;
@@ -38,9 +38,9 @@ export interface ImportCompletionDeps {
 }
 
 const TERMINAL: ReadonlySet<string> = new Set(['extracted', 'needs_review', 'import_failed', 'transcription_failed']);
-const kindOf = (n: NoteRecord): SettledKind | null => (n.source === 'whatsapp_export' ? 'chat' : n.source === 'voice' ? 'voice' : n.source === 'paste' ? 'typed' : null);
+const kindOf = (n: NoteRecord): SettledKind | null => (n.source === 'whatsapp_export' ? 'chat' : n.source === 'voice' ? 'voice' : n.source === 'paste' ? 'typed' : n.source === 'email' ? 'email' : n.source === 'call_transcript' ? 'call' : null);
 /** "your chat with Anjali Mehra", "your voice note about Anjali Mehra", "your note about Anjali Mehra" */
-export const yourCapture = (kind: SettledKind, name: string): string => (kind === 'chat' ? `your chat with ${name}` : `your ${kind === 'voice' ? 'voice note' : 'note'} about ${name}`);
+export const yourCapture = (kind: SettledKind, name: string): string => (kind === 'chat' ? `your chat with ${name}` : kind === 'email' ? `your emails with ${name}` : kind === 'call' ? `your call with ${name}` : `your ${kind === 'voice' ? 'voice note' : 'note'} about ${name}`);
 
 export class ImportCompletionService {
   private readonly now: () => number;

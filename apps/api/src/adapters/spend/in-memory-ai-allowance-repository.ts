@@ -121,6 +121,12 @@ export class InMemoryAiAllowanceRepository implements AiAllowanceRepository {
     return this.charged.get(noteId)?.userId === userId;
   }
 
+  async chargedMessages(userId: string, noteIds: string[]): Promise<Map<string, number>> {
+    const out = new Map<string, number>();
+    for (const id of noteIds) { const c = this.charged.get(id); if (c?.userId === userId) out.set(id, c.messages); }
+    return out;
+  }
+
   async setPlanAllowance(userId: string, periodKey: string, allowanceAed: number, messagesAllowance: number): Promise<AiMonth | null> {
     const row = this.months.get(this.key(userId, periodKey));
     if (!row) return null;

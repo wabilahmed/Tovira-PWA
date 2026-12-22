@@ -28,9 +28,11 @@ export interface ClientOverviewDeps {
   coldThresholdDays: number;
   /** Overdue past this many days → stale (off the active count, still listed). Default 90. */
   promiseStaleThresholdDays?: number;
+  /** [P101] What each note used, in messages. Optional (old wiring: not shown). */
+  messagesUsed?: (userId: string, noteIds: string[]) => Promise<Map<string, number>>;
 }
 
-export type ConversationKind = 'whatsapp' | 'voice' | 'paste' | 'note';
+export type ConversationKind = 'whatsapp' | 'voice' | 'paste' | 'note' | 'email' | 'call';
 export interface ConversationEntry {
   noteId: string;
   kind: ConversationKind;
@@ -40,6 +42,8 @@ export interface ConversationEntry {
   lastAt: string | null;
   /** When it was captured / imported (ms). */
   createdAt: number;
+  /** [P101 · owner, Prompt 96] The messages this item used (any kind); absent until it has been counted. */
+  messagesUsed?: number;
 }
 export interface StatusSuggestion {
   status: 'cold' | 'done';
@@ -70,7 +74,7 @@ export interface ClientOverview {
 }
 
 const DAY_MS = 86_400_000;
-const KIND: Record<string, ConversationKind> = { whatsapp_export: 'whatsapp', voice: 'voice', paste: 'paste' };
+const KIND: Record<string, ConversationKind> = { whatsapp_export: 'whatsapp', voice: 'voice', paste: 'paste', email: 'email', call_transcript: 'call' };
 
 export class ClientOverviewService {
   constructor(private readonly deps: ClientOverviewDeps) {}
@@ -99,6 +103,10 @@ export class ClientOverviewService {
       }
       if (last && (!lastMessageAt || last > lastMessageAt)) lastMessageAt = last;
       conversations.push({ noteId: n.id, kind: KIND[n.source] ?? 'note', messageCount: n.messages && n.messages.length > 0 ? n.messages.length : null, lastAt: last, createdAt: n.createdAt });
+    }
+    if (this.deps.messagesUsed && notes.length > 0) {
+      const usedBy = await this.deps.messagesUsed(userId, notes.map((n) => n.id)).catch(() => new Map<string, number>());
+      for (const c of conversations) { const u = usedBy.get(c.noteId); if (u !== undefined) c.messagesUsed = u; }
     }
     if (!lastMessageAt && notes.length > 0) lastMessageAt = new Date(Math.max(...notes.map((n) => n.createdAt))).toISOString().slice(0, 16);
     conversations.sort((a, b) => (b.lastAt ?? new Date(b.createdAt).toISOString()).localeCompare(a.lastAt ?? new Date(a.createdAt).toISOString()));

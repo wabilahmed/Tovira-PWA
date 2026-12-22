@@ -23,7 +23,7 @@ export function failureClassOf(n: { status: string; source: string; rawText: str
   if (n.source === 'voice' && !n.rawText?.trim()) return 'transcription failed';
   return 'extraction failed';
 }
-const PATH: Record<'chat' | 'voice' | 'typed', string> = { chat: 'WhatsApp chat', voice: 'voice note', typed: 'typed note' };
+const PATH: Record<'chat' | 'voice' | 'typed' | 'email' | 'call', string> = { chat: 'WhatsApp chat', voice: 'voice note', typed: 'typed note', email: 'email thread', call: 'call transcript' };
 
 export interface AdminEventsDeps {
   email: EmailSender;
@@ -65,7 +65,7 @@ export class AdminEvents {
 
   /** [P65-6 · owner] Tovira couldn't read something on our side: the rep, the path and the error class. Never the
    *  content (no note text, no client name). */
-  async processingFailed(email: string, kind: 'chat' | 'voice' | 'typed', note: { status: string; source: string; rawText: string | null }): Promise<void> {
+  async processingFailed(email: string, kind: 'chat' | 'voice' | 'typed' | 'email' | 'call', note: { status: string; source: string; rawText: string | null }): Promise<void> {
     await this.send(`Tovira couldn't read a ${PATH[kind]}`, [`Rep: ${email}`, `Path: ${PATH[kind]}`, `Error: ${failureClassOf(note)}`], '/admin/costs');
   }
 

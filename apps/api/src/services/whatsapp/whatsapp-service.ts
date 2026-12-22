@@ -12,6 +12,7 @@ import { counterpartFromFileName } from '../import/misfile.js';
 import { isTooLong, tooLongMessage } from '../import/long-chat.js';
 import { inboundMessages, linkCodeOf, type InboundMessage } from './payload.js';
 import { REPLY } from './copy.js';
+import { stageableSource } from '../sources/stage.js';
 
 /**
  * [P67 · owner] Send a chat export to Tovira's WhatsApp number.
@@ -218,6 +219,19 @@ export class WhatsAppService {
     // bytes live in this function's memory only and are dropped when it returns.
     const fileName = doc.fileName ?? 'WhatsApp Chat.txt';
     const r = readChatExport(fileName, bytes);
+    const chat = r.ok ? parseWhatsAppExport(r.file.content) : null;
+    // [P101 · owner, Prompt 96] Not a chat export: an email or a call transcript file is staged the same way (its
+    // text only), nothing is read, and the rep finishes in the app. Anything else is refused as before.
+    if (!r.ok || !chat?.ok || chat.messages.length === 0) {
+      const src = await stageableSource(bytes, fileName).catch(() => null);
+      if (src) {
+        const id = `src-${randomUUID()}`;
+        await putBatchFile(this.deps.storage, userId, id, 0, { name: fileName, content: src.text }, this.now());
+        console.info(`[whatsapp] ${src.kind} staged for rep ${userId} (${id}); nothing read until the rep adds it in the app`);
+        await this.reply(m, REPLY.gotSource(src.kind, `${this.deps.settings.appBaseUrl}/app?source=${encodeURIComponent(id)}`));
+        return;
+      }
+    }
     if (!r.ok) {
       log(bytes.length, r.reason, r.meta);
       await this.reply(m, r.reason === 'too_large' ? REPLY.tooLarge : r.reason === 'web_page' ? REPLY.couldNotDownload : REPLY.notAnExport);

@@ -16,27 +16,36 @@ import type { ConversationEntry } from './clientPageClient.js';
  * line, never a source enum. The note's state (queued / analysing / held / failed), the follow-up draft and the
  * move-to-another-client control stay with each entry.
  */
-const KIND_LABEL: Record<ConversationEntry['kind'], string> = { whatsapp: 'WhatsApp chat', voice: 'Voice note', paste: 'Pasted message', note: 'Note' };
+// [P101 · owner, Prompt 96, 22 Dec] + an email thread ("Email") and a call ("Call"), each labelled by its kind
+const KIND_LABEL: Record<ConversationEntry['kind'], string> = { whatsapp: 'WhatsApp chat', voice: 'Voice note', paste: 'Pasted message', note: 'Note', email: 'Email', call: 'Call' };
 
 function kindOf(n: NoteSummary, entry?: ConversationEntry): ConversationEntry['kind'] {
   if (entry) return entry.kind;
   const src = n.source as string;
-  return src === 'whatsapp_export' ? 'whatsapp' : src === 'voice' ? 'voice' : src === 'paste' ? 'paste' : 'note';
+  return src === 'whatsapp_export' ? 'whatsapp' : src === 'voice' ? 'voice' : src === 'paste' ? 'paste' : src === 'email' ? 'email' : src === 'call_transcript' ? 'call' : 'note';
 }
 
 export function conversationTitle(n: NoteSummary, entry?: ConversationEntry): string {
   const count = entry?.messageCount ?? null;
-  return [KIND_LABEL[kindOf(n, entry)], formatBody(entry?.lastAt ?? n.createdAt), count ? `${count} message${count === 1 ? '' : 's'}` : null].filter(Boolean).join(' · ');
+  // [P101] the messages this item used, when the server says: "· used 12 messages"
+  const used = entry?.messagesUsed;
+  const unit = unitOf(kindOf(n, entry));
+  const usedBit = typeof used === 'number' && used > 0 ? `used ${used.toLocaleString('en-US')} message${used === 1 ? '' : 's'}` : null;
+  return [KIND_LABEL[kindOf(n, entry)], formatBody(entry?.lastAt ?? n.createdAt), count ? `${count} ${unit}${count === 1 ? '' : 's'}` : null, usedBit].filter(Boolean).join(' · ');
 }
 
 /** The section summary: "1 WhatsApp chat · 187 messages · imported 19 Oct 2026", or null (→ "Nothing yet"). */
+/** [P101] What an item is made of: a chat has messages, an email thread has emails, a call has turns. (What it USED is
+ *  always said in messages, separately.) */
+const unitOf = (k: ConversationEntry['kind']): string => (k === 'email' ? 'email' : k === 'call' ? 'turn' : 'message');
+
 export function conversationsSummary(entries: ConversationEntry[]): string | null {
   if (entries.length === 0) return null;
   const counts = new Map<ConversationEntry['kind'], number>();
   for (const e of entries) counts.set(e.kind, (counts.get(e.kind) ?? 0) + 1);
   const plural = (k: ConversationEntry['kind'], n: number) => `${n} ${KIND_LABEL[k]}${n === 1 ? '' : 's'}`;
-  const kinds = (['whatsapp', 'voice', 'paste', 'note'] as const).filter((k) => counts.has(k)).map((k) => plural(k, counts.get(k)!));
-  const messages = entries.reduce((s, e) => s + (e.messageCount ?? 0), 0);
+  const kinds = (['whatsapp', 'email', 'call', 'voice', 'paste', 'note'] as const).filter((k) => counts.has(k)).map((k) => plural(k, counts.get(k)!));
+  const messages = entries.reduce((s, e) => s + (e.kind === 'email' || e.kind === 'call' ? 0 : e.messageCount ?? 0), 0); // chat messages only
   const latest = entries.reduce((a, b) => (b.createdAt > a.createdAt ? b : a));
   return [kinds.join(' · '), messages > 0 ? `${messages} messages` : null, `${latest.kind === 'whatsapp' ? 'imported' : 'added'} ${formatBody(latest.createdAt)}`].filter(Boolean).join(' · ');
 }

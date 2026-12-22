@@ -16,7 +16,8 @@ export interface Bubble {
 }
 
 export interface ReceiptSource {
-  kind: 'chat' | 'voice' | 'note' | 'quote';
+  /** [P101] 'email' and 'call' are stored like a chat: messages with a sender, a time, the text and a side */
+  kind: 'chat' | 'voice' | 'note' | 'quote' | 'email' | 'call';
   noteId: string | null;
   repKnown: boolean;
   bubbles: Bubble[];

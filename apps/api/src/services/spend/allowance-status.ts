@@ -116,4 +116,9 @@ export class AllowanceStatusService {
   isCharged(userId: string, noteId: string): Promise<boolean> {
     return this.deps.allowance.isCharged(userId, noteId);
   }
+
+  /** [P101] What each of these items used, in messages (absent: not counted yet). */
+  chargedMessages(userId: string, noteIds: string[]): Promise<Map<string, number>> {
+    return this.deps.allowance.chargedMessages(userId, noteIds);
+  }
 }

@@ -2,7 +2,8 @@
  * [P65 · owner] What Tovira is doing with what the rep sent (GET /processing). The server is the source of truth, so
  * the status is right whichever page sent it and after the app was closed.
  */
-export type CaptureKind = 'chat' | 'voice' | 'typed';
+// [P101 · owner, Prompt 96, 22 Dec] + 'email' and 'call': an email thread and a call transcript, pasted or uploaded
+export type CaptureKind = 'chat' | 'voice' | 'typed' | 'email' | 'call';
 export interface FoundCounts { /** [P69] things the client cares about; absent from an older server */ caresAbout?: number; promises: number; overduePromises: number; dates: number; requirements: number; people: number; needsAnswer: number }
 export interface ProcessingItem {
   noteId: string;
@@ -11,6 +12,8 @@ export interface ProcessingItem {
   kind: CaptureKind;
   state: 'working' | 'held' | 'done' | 'failed';
   stage?: 'waiting' | 'transcribing' | 'reading';
+  /** A chat: its messages. [P101] A typed note, an email, a call and a transcribed voice note: the messages it uses
+   *  (1 per 140 characters). Absent until the length is known (a voice note not transcribed yet). */
   messageCount?: number;
   etaMinutes?: number;
   hold?: 'subscribe' | 'payment' | 'messages'; // [P84-9] 'messages': more to read than is left; [P99] no 'allowance': nothing waits for cost
@@ -44,12 +47,12 @@ export class ProcessingClient implements ProcessingApi {
   }
 }
 
-/** "chat", "voice note", "note" */
-export const NOUN: Record<CaptureKind, string> = { chat: 'chat', voice: 'voice note', typed: 'note' };
+/** "chat", "voice note", "note", "email", "call" */
+export const NOUN: Record<CaptureKind, string> = { chat: 'chat', voice: 'voice note', typed: 'note', email: 'email', call: 'call' };
 
 /** The toast the moment something is sent: "Analysing your chat with Anjali Mehra…" */
 export function readingToast(kind: CaptureKind, clientName: string): string {
-  return kind === 'chat' ? `Analysing your chat with ${clientName}…` : `Analysing your ${NOUN[kind]} about ${clientName}…`;
+  return kind === 'chat' || kind === 'email' || kind === 'call' ? `Analysing your ${NOUN[kind]} with ${clientName}…` : `Analysing your ${NOUN[kind]} about ${clientName}…`;
 }
 
 const plural = (n: number, one: string, many = `${one}s`): string => `${n} ${n === 1 ? one : many}`;

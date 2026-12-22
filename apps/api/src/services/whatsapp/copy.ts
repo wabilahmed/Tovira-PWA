@@ -26,4 +26,7 @@ export const REPLY = {
       : `Tovira can’t analyse chats right now because your plan isn’t active. Check it here: ${appUrl}/app?view=subscription`,
   gotChat: (name: string | null, link: string): string =>
     `Got your chat${name ? ` with ${name}` : ''}. Tap to confirm who it’s with: ${link}`,
+  /** [P101 · owner, Prompt 96] an email or a call transcript file: staged, finished in the app */
+  gotSource: (kind: 'email' | 'call_transcript', link: string): string =>
+    `Got your ${kind === 'email' ? 'email' : 'call transcript'}. Tap to add it and say who the client is: ${link}`,
 } as const;
