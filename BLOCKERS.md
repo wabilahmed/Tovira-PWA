@@ -464,5 +464,25 @@ Built and tested on invented cases only. Open items, none of them fixed by guess
 - **The WhatsApp-number path stages only a file Tovira is sure is an email or a call transcript.** Anything it
   cannot tell is refused with the existing "not a chat export" reply, which does not mention emails or calls.
 - **Email forwarding address:** design only (`~/Tovira-p96b-2026-12-22/email-forwarding-plan.md`).
-- **Still held for a gated deploy and NOT included in this one:** [P88-2] the restriction registry branch, the two
-  [P86] N+1 loops, and the unused font packages. They were not part of Prompt 96.
+- ~~Still held for a gated deploy~~ **Corrected 23 Dec ([P102]):** this line was wrong. [P88-2] the restriction
+  registry and the two [P86] N+1 loops shipped on 30 Nov with [P96] (see their CLOSED notes above). Only
+  `@fontsource/ibm-plex-sans-arabic` remains in `apps/web/package.json`.
+
+## [P102] Extraction on Sonnet 5.6 at medium; zero invented promises; "back" (owner, Prompt 97, 23 Dec)
+- **The gate rule today:** an invented promise in any pass fails the gate. Zero, not a rate. A clean run with fewer
+  than 960 pooled extractions is provisional. The pooled 1.2% ceiling stays as a second net.
+- **Owner decision open:** a failed run stays in the ledger but does not by itself fail a later clean run of the same
+  code, so a re-run can pass. Say if a failure should stick until the code changes.
+- **Expect false fails.** Sonnet 5 invented a promise about once in 500 extractions; Sonnet 5.6 invented none in 1,350
+  (six local gates, 22 Dec). A normal gate is 225 extractions and a certification 975.
+- **The tip screen and everyday words.** The broad list runs only on the tips the AI writes (a flagged tip is dropped,
+  nobody reviews it). Fixed: "back" (a body only) and "pain point". NOT fixed, still drop a whole tip, none seen in
+  the recorded tips so far: health "operation", "treatment", "ill", "doctor", "clinic", "pain", "stroke", "sick...",
+  "medic...", "depress...", "injur..."; political "party", "vote...", "govern...", "minist...", "protest",
+  "conservative", "liberal..."; criminal "court", "charged", "police", "drug...", "fraud..."; religion "church",
+  "temple", "Eid", "Ramadan", "fasting"; ethnicity nationalities, "Western", "expat..."; sexual life "affair",
+  "orientation", "trans". "cold", "heart", "pressure" and "patient" alone were never on any list.
+- **Until the owner applies the settings, production stays on Sonnet 5** with the new code (the screen fix included).
+  The certification covers Sonnet 5.6 at medium.
+- **Roll back:** remove the MODEL_EXTRACT and EFFORT_EXTRACT lines from `infra/terraform/ecs.tf`, provision, redeploy.
+

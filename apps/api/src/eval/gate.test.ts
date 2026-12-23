@@ -94,19 +94,18 @@ describe('[GATE-SELFTEST] every hard metric can fail the gate', () => {
 describe('[GATE-SELFTEST] aggregate fabrication bar', () => {
   const bigN = GATE_FAB.minExtractions; // enough extractions to certify
 
-  it('CERTIFIES a rate at/under the ceiling over a sufficient sample', () => {
-    // measured ~0.22%: 1 fabrication in minExtractions is under the 0.5% ceiling.
-    const r = fabricationGate({ ...cleanMetrics, fabricatedPromises: 1, notes: bigN }, 'at-rate');
+  // [P102 · owner, Prompt 97, 23 Dec] PIN MOVED: zero, not a rate. One invented promise in a full sample fails.
+  it('CERTIFIES zero invented promises over a sufficient sample', () => {
+    const r = fabricationGate({ ...cleanMetrics, fabricatedPromises: 0, notes: bigN }, 'clean');
     expect(r.passed).toBe(true);
     expect(r.provisional).toBe(false);
-    expect(r.ratePct).toBeLessThanOrEqual(GATE_FAB.maxRatePct);
   });
 
-  it('FAILS when the aggregate rate exceeds the ceiling', () => {
-    // 2% fabrication rate — a real regression, well over 0.5%.
-    const r = fabricationGate({ ...cleanMetrics, fabricatedPromises: Math.ceil(bigN * 0.02), notes: bigN }, 'over-rate');
+  it('FAILS on a single invented promise, however large the sample', () => {
+    const r = fabricationGate({ ...cleanMetrics, fabricatedPromises: 1, notes: bigN }, 'one');
     expect(r.passed).toBe(false);
-    expect(r.reasons.join(' ')).toMatch(/fabrication rate/i);
+    expect(r.reasons.join(' ')).toMatch(/zero tolerance/i);
+    expect(fabricationGate({ ...cleanMetrics, fabricatedPromises: Math.ceil(bigN * 0.02), notes: bigN }, 'over-rate').passed).toBe(false);
   });
 
   it('marks a below-minimum sample PROVISIONAL (never a certification)', () => {
@@ -180,7 +179,7 @@ describe('[P1-9] extraction quality gate', () => {
     const perRunRate = metrics.fabricatedPromises / metrics.notes;
     const big = fabricationGate({ ...metrics, fabricatedPromises: Math.round(perRunRate * GATE_FAB.minExtractions), notes: GATE_FAB.minExtractions }, 'fabricating-stub');
     expect(big.passed).toBe(false);
-    expect(big.reasons.join(' ')).toMatch(/fabrication rate/i);
+    expect(big.reasons.join(' ')).toMatch(/zero tolerance/i); // [P102 · owner] the reason now names the zero rule
   });
 
   // NEGATIVE: any guessed date fails the gate.

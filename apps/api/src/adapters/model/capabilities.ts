@@ -20,6 +20,10 @@ export interface ModelCapabilities {
 }
 
 export function modelCapabilities(model: string): ModelCapabilities {
+  // [P102 · owner, Prompt 97] Sonnet 5.6 (checked 2026-12-22): effort defaults to MEDIUM when none is sent, so it is
+  // always sent explicitly; thinking cannot be turned off; sampling parameters are refused. Listed before the
+  // Sonnet 5 prefix, which it would otherwise fall under (no effort sent).
+  if (model.startsWith('claude-sonnet-5-6')) return { explicitEffort: true, sampling: false, canDisableThinking: false };
   if (model.startsWith('claude-sonnet-5-5')) return { explicitEffort: true, sampling: false, canDisableThinking: false };
   if (model.startsWith('claude-haiku-5-5')) return { explicitEffort: true, sampling: false, canDisableThinking: true };
   if (model.startsWith('claude-sonnet-5')) return { explicitEffort: false, sampling: false, canDisableThinking: false };

@@ -40,6 +40,11 @@ resource "aws_ecs_task_definition" "api" {
       { name = "PORT", value = "3001" },
       { name = "AUTH_STORE", value = "postgres" },
       { name = "MODEL_PROVIDER", value = "anthropic" },
+      # [P102 · owner, Prompt 97, 23 Dec] Extraction runs on Claude Sonnet 5.6 at effort medium (certified in CI on
+      # this exact pair). Keep the two lines together: without EFFORT_EXTRACT the app would send "low", which was
+      # never tested. Roll back by removing both lines (extraction returns to Sonnet 5).
+      { name = "MODEL_EXTRACT", value = "claude-sonnet-5-6" },
+      { name = "EFFORT_EXTRACT", value = "medium" },
       { name = "MODEL_AUX", value = "claude-haiku-5-5" },
       # [P23-B4] Windowed extraction for long imported chats (validated in config.ts: 1/0/true/false).
       # Owner turned it on 2026-10-19 after the read-only kept-promise check came back zero.

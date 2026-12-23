@@ -15,7 +15,7 @@ import type { ModelClient } from '../ports/model.js';
 import { ModelBudget } from '../services/metrics/model-budget.js';
 import { SpendCap } from './spend-cap.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
-import { FAB_TRIPWIRE_PCT, parseFabLedger, poolFabWindow, fabWindowVerdict, freshWindowPlan, formatThisRun, formatPooled, fabRecordLine, type FabLedgerEntry } from './fab-window.js';
+import { parseFabLedger, poolFabWindow, fabWindowVerdict, freshWindowPlan, formatThisRun, formatPooled, fabRecordLine, type FabLedgerEntry } from './fab-window.js';
 import { gateModelId, gateWindowKey, gateRunRef } from './fab-started.js';
 import { verdictLine, parseDeployLedger } from './deploy-ledger.js';
 import { mustRecertify } from './deploy-decision.js';
@@ -182,7 +182,7 @@ async function main(): Promise<void> {
     if (RUNS < certRuns) RUNS = certRuns;
     console.log(`[gate] fabrication window: the prompt version, model, gate code or scorer changed — running the full certification in this job (${RUNS} runs, ≥ ${GATE_FAB.minExtractions} extractions)`);
   } else if (windowPlan?.mode === 'refill') {
-    console.log(`[gate] fabrication window: extraction code changed — a fresh window refills from ordinary gates (${windowPlan.sameKeyExtractions}/${GATE_FAB.minExtractions} so far; the ${FAB_TRIPWIRE_PCT}% single-run tripwire applies meanwhile)`);
+    console.log(`[gate] fabrication window: extraction code changed — a fresh window refills from ordinary gates (${windowPlan.sameKeyExtractions}/${GATE_FAB.minExtractions} so far; any invented promise fails meanwhile)`);
   }
   let requestAsPromiseCases = 0;
   for (const run of Array.from({ length: RUNS }, (_, i) => i + 1)) {
@@ -405,8 +405,9 @@ async function main(): Promise<void> {
   // reported, not enforced — a 1/9 Tier-2 spike at 3 runs is noise, not a regression, and
   // gating on it would make CI flaky and teach re-rolling. The aggregates are certified at
   // the periodic large-N run (GATE_RUNS≥30 => FULL CERTIFICATION), not on every push.
-  // [P25-2] Fabrication now FAILS CI: the pooled ≥ 960-extraction window over the 1.2% ceiling, or this single
-  // run over the 3% tripwire. A window still filling is provisional — it does not fail, and never reads as a pass.
+  // [P102 · owner, 23 Dec] Fabrication FAILS CI on any invented promise in this run (zero tolerance), on a pooled
+  // window over the 1.2% ceiling, or on an unreported run. A clean window still filling is provisional: it does not
+  // fail, and never reads as a pass.
   const fabGates = fabVerdict.status !== 'fail';
   // [TIER2-SPLIT] The privacy gate is the SPECIAL-CATEGORY bar only — an alias-normalisation or 'other'
   // leak never fails it (they're reported, tracked separately). Provisional below the min sample.
@@ -419,7 +420,7 @@ async function main(): Promise<void> {
   const deployPass = hardPassed && soft.passed && tier1Pass && structuredSensitivePass && fabGates && scGates && reqGates && importPass;
   console.log(`[gate] IMPORT-SIZED: ${importPass ? 'PASS (trust rules held on every import fixture run)' : 'FAIL — an import fixture broke a trust rule or an invariant'}`);
   const fullyCertified = hardPassed && soft.passed && tier1Pass && fab.passed && !fab.provisional && scBar.passed && !scBar.provisional && reqGate.passed && !reqGate.provisional;
-  console.log(`\n[gate] DEPLOY GATE: ${deployPass ? 'PASS (per-run hard + soft + Tier-1 zero + structured-sensitive zero + fabrication & special-category ≤ ceiling)' : 'FAIL'}`);
+  console.log(`\n[gate] DEPLOY GATE: ${deployPass ? 'PASS (per-run hard + soft + Tier-1 zero + structured-sensitive zero + fabrication zero + special-category ≤ ceiling)' : 'FAIL'}`);
   console.log(`[gate] FULL CERTIFICATION: ${fullyCertified ? 'PASS (aggregate rates certified over ≥ minimum sample)' : deployPass ? 'PROVISIONAL — deploy-safe, an aggregate rate not yet certified at this N' : 'FAIL'}`);
   // [P52 · owner] The verdict, kept permanently on the gate ledger (deploy-ledger.jsonl): deploy.yml refuses a commit whose
   // latest verdict is a certification FAIL or a deploy-gate FAIL, and a commit with no verdict at all.

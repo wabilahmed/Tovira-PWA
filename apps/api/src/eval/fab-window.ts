@@ -15,7 +15,16 @@ import { GATE_FAB } from './gate.js';
  * (same run id + attempt) — a job cancelled or killed before it scored — counts as a FAILURE for as long
  * as it sits inside the pooled window, so cancelling a bad run can never make it disappear.
  */
-export const FAB_TRIPWIRE_PCT = 3;
+/**
+ * [P102 · owner, Prompt 97, 23 Dec] THE RULE TODAY: an invented promise in any pass fails the gate. Zero, not a rate.
+ *  - This run invented one or more promises → FAIL, whatever the window says. (This replaces the 3% single-run
+ *    tripwire, under which a gate passed with up to 6 invented promises in 225.)
+ *  - This run invented none, but the pooled window holds fewer than 960 extractions → PROVISIONAL, never a pass.
+ *  - This run invented none and the window is full → PASS, unless the window is over the 1.2% pooled ceiling (which
+ *    only failed runs can now put it over) or holds a run that started and never reported.
+ * A failed run stays in the ledger and in the window; it does not by itself fail a later clean run.
+ */
+export const FAB_ZERO_TOLERANCE = true;
 
 export interface FabWindowKey {
   promptVersion: string;
@@ -135,13 +144,12 @@ export function poolFabWindow(entries: FabLedgerEntry[], key: FabWindowKey, curr
 
 const pct = (f: number, n: number): number => (n === 0 ? 0 : (f / n) * 100);
 
-/** pass / fail / provisional. Provisional is never a pass; the 3% tripwire fails regardless of the window. */
-export function fabWindowVerdict(input: { current: FabCount; pooled: FabWindow; ceilingPct?: number; tripwirePct?: number }): FabVerdict {
+/** pass / fail / provisional. Provisional is never a pass. [P102 · owner] Any invented promise in this run fails it. */
+export function fabWindowVerdict(input: { current: FabCount; pooled: FabWindow; ceilingPct?: number }): FabVerdict {
   const ceiling = input.ceilingPct ?? GATE_FAB.maxRatePct;
-  const tripwire = input.tripwirePct ?? FAB_TRIPWIRE_PCT;
   const reasons: string[] = [];
-  const runRate = pct(input.current.fabricated, input.current.extractions);
-  if (runRate > tripwire) reasons.push(`this run fabricated ${input.current.fabricated}/${input.current.extractions} (${runRate.toFixed(2)}%) — over the ${tripwire}% single-run tripwire`);
+  const f = input.current.fabricated;
+  if (f > 0) reasons.push(`this run invented ${f} promise${f === 1 ? '' : 's'} in ${input.current.extractions} extractions. Zero tolerance: any invented promise in any pass fails the gate`);
   const poolRate = pct(input.pooled.fabricated, input.pooled.extractions);
   for (const u of input.pooled.unreported ?? []) reasons.push(`gate run ${u.runId}/${u.attempt} (${u.sha.slice(0, 7)}) started and never reported a result — counts as a failure while it is in the window`);
   if (input.pooled.filled && poolRate > ceiling) reasons.push(`pooled ${input.pooled.fabricated}/${input.pooled.extractions} (${poolRate.toFixed(2)}%) over ${input.pooled.runs} runs — over the ${ceiling}% ceiling`);
@@ -151,11 +159,10 @@ export function fabWindowVerdict(input: { current: FabCount; pooled: FabWindow; 
 
 const n = (x: number): string => x.toLocaleString('en-US');
 
-/** "fabricated promises: 3/147 (2.04%) — over the 1.2% ceiling" — the real comparison, never "≤" when over. */
-export function formatThisRun(fabricated: number, extractions: number, ceilingPct: number = GATE_FAB.maxRatePct, tripwirePct: number = FAB_TRIPWIRE_PCT): string {
+/** "fabricated promises: 0/225 (0.00%): none (zero tolerance)" | "… 1/225 (0.44%): FAIL, zero tolerance, …". */
+export function formatThisRun(fabricated: number, extractions: number): string {
   const r = pct(fabricated, extractions);
-  const side = r > tripwirePct ? `over the ${ceilingPct}% ceiling and the ${tripwirePct}% single-run tripwire` : r > ceilingPct ? `over the ${ceilingPct}% ceiling` : `under the ${ceilingPct}% ceiling`;
-  return `fabricated promises: ${n(fabricated)}/${n(extractions)} (${r.toFixed(2)}%) — ${side}`;
+  return `fabricated promises: ${n(fabricated)}/${n(extractions)} (${r.toFixed(2)}%): ${fabricated > 0 ? 'FAIL, zero tolerance, any invented promise fails the gate' : 'none (zero tolerance)'}`;
 }
 
 /** "pooled 9/1,029 (0.87%) over 7 runs — PASS" | "… — FAIL (over the 1.2% ceiling)" | "… — provisional (612/960)". */

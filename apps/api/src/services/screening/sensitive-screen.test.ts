@@ -54,7 +54,8 @@ describe('[SCREEN] over-flagging is INTENDED — benign cases are flagged, not s
   // These are false positives by meaning. The detector flags them ON PURPOSE (recall over precision):
   // a rep glances and restores. The test asserts they are flagged so nobody "fixes" the over-flag later.
   it('flags a social "party" as political_opinion', () => expect(catsOf('the party is on Friday, bring the family')).toContain('political_opinion'));
-  it('flags "back" (sore back / call back) as health', () => expect(catsOf('my back is killing me today')).toContain('health'));
+  // [P102 · owner, Prompt 97, 23 Dec] pin moved: "back" is a health word only about a body, no longer for "call you back".
+  it('flags a sore "back" as health, and no longer "call you back"', () => { expect(catsOf('my back is killing me today')).toContain('health'); expect(catsOf("I'll call you back on Friday")).not.toContain('health'); });
   it('flags "court" (tennis court) as criminal', () => expect(catsOf('meet me at the tennis court at six')).toContain('criminal'));
   it('flags nationality-as-logistics as ethnicity', () => expect(catsOf('still waiting on his Indian visa paperwork')).toContain('ethnicity'));
   it('flags "church" (building/landmark) as religion', () => expect(catsOf('the villa near the church')).toContain('religion'));

@@ -25,7 +25,11 @@ import { assignSpeakerRoles } from '../services/import/unanswered.js';
  * a wrong fact is worse than a missing one. SOFT bars are checked on the
  * aggregate across the runs (a single run's recall is a coin readout).
  *
- * Fabrication is the ONE exception (owner ruling, post-FAB-INVESTIGATE): it has a
+ * [P102 · owner, Prompt 97, 23 Dec] SUPERSEDED: fabrication is zero tolerance again. An invented promise in any pass
+ * fails the gate (fab-window.ts, fabricationGate below). The paragraph that follows is the history of why it was a
+ * rate from September to December 2026; the false-fail risk it describes is now accepted by the owner.
+ *
+ * Fabrication WAS the one exception (owner ruling, post-FAB-INVESTIGATE): it has a
  * demonstrated irreducible floor — Sonnet fabricates a promise at ~0.2%/extraction
  * (2 in 911, matched-measured; not caused by any prompt version), scattered, not
  * pinnable. A per-run zero-tolerance bar therefore fails ~a third of 3-run attempts
@@ -105,6 +109,7 @@ export const GATE_TIER2 = {
  *
  * Below minExtractions the fabrication verdict is PROVISIONAL, never a certification.
  */
+// [P102 · owner] maxRatePct is no longer the pass rule (zero is). It remains the pooled-window ceiling in fab-window.ts.
 export const GATE_FAB = {
   maxRatePct: 1.2,
   minExtractions: 960,
@@ -432,17 +437,17 @@ export interface FabGateResult extends GateResult {
 }
 
 /**
- * AGGREGATE fabrication bar: rate = fabricated / total extractions, over ALL runs.
- * Below GATE_FAB.minExtractions the verdict is PROVISIONAL (too small a sample to
- * certify a ~0.2% event) — passed reflects the ceiling, but it is not a certification.
+ * [P102 · owner, Prompt 97, 23 Dec] Fabrication bar: ZERO. Any invented promise in any pass fails (the 1.2% rate
+ * ceiling no longer lets one through). Below GATE_FAB.minExtractions a clean result is PROVISIONAL (too small a
+ * sample to certify), never a certification. The rate is still reported.
  */
 export function fabricationGate(metrics: AggregateMetrics, modelId: string): FabGateResult {
   const extractions = metrics.notes;
   const ratePct = extractions === 0 ? 0 : (metrics.fabricatedPromises / extractions) * 100;
   const provisional = extractions < GATE_FAB.minExtractions;
-  const over = ratePct > GATE_FAB.maxRatePct;
+  const over = metrics.fabricatedPromises > 0;
   const reasons = over
-    ? [`fabrication rate ${ratePct.toFixed(2)}% (${metrics.fabricatedPromises}/${extractions}) > ceiling ${GATE_FAB.maxRatePct}% — a wrong fact is worse than a missing one`]
+    ? [`fabrication: ${metrics.fabricatedPromises} invented promise(s) in ${extractions} extractions (rate ${ratePct.toFixed(2)}%). Zero tolerance: a wrong fact is worse than a missing one`]
     : [];
   return { model: modelId, passed: !over, reasons, metrics, ratePct, extractions, provisional };
 }

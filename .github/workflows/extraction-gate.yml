@@ -48,6 +48,9 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MODEL_PROVIDER: anthropic
+          # [P102 · owner] the drift check runs the model and effort production runs (infra/terraform/ecs.tf)
+          MODEL_EXTRACT: claude-sonnet-5-6
+          EFFORT_EXTRACT: medium
           # The eval only calls loadConfig() + the model client — it never opens a DB connection.
           # loadConfig requires DATABASE_URL, so give it a valid dummy that is never dialed.
           DATABASE_URL: postgres://gate:gate@localhost:5432/gate

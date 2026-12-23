@@ -64,6 +64,7 @@ export interface EmbeddingPriceRow {
 
 const ANTHROPIC_SOURCE = { source: 'https://www.anthropic.com/pricing', checkedOn: '2026-10-03' };
 const ANTHROPIC_55_SOURCE = { source: 'https://platform.claude.com/docs/en/about-claude/pricing', checkedOn: '2026-10-18' };
+const ANTHROPIC_56_SOURCE = { source: 'https://platform.claude.com/docs/en/about-claude/pricing', checkedOn: '2026-12-22' };
 const GROQ_SOURCE = { source: 'https://groq.com/pricing', checkedOn: '2026-10-03' };
 
 /**
@@ -78,6 +79,8 @@ export const AI_PRICES = {
     'claude-haiku-4-5-20251001': { inputPerMTok: 1, outputPerMTok: 5, cacheWritePerMTok: 2, cacheWrite5mPerMTok: 1.25, cacheReadPerMTok: 0.1, ...ANTHROPIC_SOURCE },
     // [P23-A2] Claude Sonnet 5.5: Sonnet 5 prices except the cache read, $0.10 (0.05x).
     'claude-sonnet-5-5': { inputPerMTok: 2, outputPerMTok: 10, cacheWritePerMTok: 4, cacheWrite5mPerMTok: 2.5, cacheReadPerMTok: 0.1, ...ANTHROPIC_55_SOURCE },
+    // [P102] Claude Sonnet 5.6: the Sonnet 5.5 prices (cache read $0.10).
+    'claude-sonnet-5-6': { inputPerMTok: 2, outputPerMTok: 10, cacheWritePerMTok: 4, cacheWrite5mPerMTok: 2.5, cacheReadPerMTok: 0.1, ...ANTHROPIC_56_SOURCE },
     // [P23-A2] Claude Haiku 5.5: priced by prompt length — over 100,000 prompt tokens, the whole request 5x.
     'claude-haiku-5-5': {
       inputPerMTok: 0.1, outputPerMTok: 0.5, cacheWritePerMTok: 0.2, cacheWrite5mPerMTok: 0.125, cacheReadPerMTok: 0.01,

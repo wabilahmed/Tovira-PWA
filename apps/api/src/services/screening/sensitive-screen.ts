@@ -9,7 +9,7 @@
  *   • a MISS sends special-category data to an external model, irreversibly.
  * The costs are asymmetric, so the lexicons are deliberately broad and WILL over-flag. Known, accepted
  * over-flags (each an ordinary business word that also indicates a category):
- *   • health:    "back" (sore back / "call you back"), "operation", "treatment", "pain"
+ *   • health:    "operation", "treatment", "pain" (but not "pain point", see EXCLUSIONS)
  *   • religion:  "church" (a landmark/building), "temple", "fasting"
  *   • ethnicity: nationality-as-logistics ("his Indian visa", "the Filipino agent")
  *   • political: "party" (a social event), "minister"
@@ -17,6 +17,12 @@
  *   • sexual:    "affair" (a business affair)
  * These are flagged on purpose; the review restores them. Do NOT "fix" them to raise precision — the
  * test suite asserts several of them stay flagged.
+ *
+ * [P102 · owner, Prompt 97, 23 Dec] "back" is the one exception. Since P55 this screen no longer runs on client
+ * messages (the precise list does); it runs on the tips the AI writes for the rep (pointer-postcheck), where nobody
+ * reviews a flag: the tip is simply dropped. The bare word dropped good tips ("before you go back to him"). "back"
+ * is now a health word only where it is about a body: see BACK_AS_BODY. Known misses, accepted: "trouble with the
+ * back", "the back again".
  *
  * DELIBERATE PRECISION CARVE-OUTS (recorded so the recall claim is honest, not silent):
  *   • Ubiquitous interjections — "inshallah", "mashallah", "alhamdulillah", "wallah" — are NOT in the
@@ -72,11 +78,11 @@ export interface SensitiveMatch {
  */
 const LEXICON: Record<SensitiveCategory, { latin: string[]; stems: string[]; suffixes?: string[]; script: string[] }> = {
   health: {
-    // kept exact (inflection would collide): ill/illness (illegal, illustrate), back (backyard),
+    // kept exact (inflection would collide): ill/illness (illegal, illustrate),
     // operation (operations=business), treatment (treaty/treat), surgery (surge/surging=price surge),
     // hospital (hospitality), doctor (doctoral), clinic.
     latin: ['hospital', 'surgery', 'operation', 'ill', 'illness', 'doctor', 'clinic', 'treatment',
-      'pain', 'back', 'covid', 'stroke', 'heart attack', 'blood pressure',
+      'pain', 'backache', 'backaches', 'covid', 'stroke', 'heart attack', 'blood pressure',
       // Arabizi
       'mustashfa', 'mareed', '3amaliya', 'dawa', '3ilaj', 'doktor'],
     stems: ['chemo', 'diabet', 'pregnan', 'cancer', 'diagnos', 'therap', 'medic', 'anxi', 'depress',
@@ -139,6 +145,25 @@ const LEXICON: Record<SensitiveCategory, { latin: string[]; stems: string[]; suf
   },
 };
 
+/**
+ * [P102 · owner] "back" as a body part, the only way it is a health word:
+ *   • somebody's back, or a described one: "his back", "my back is killing me", "a bad back", "lower back".
+ *     Not a place ("our back office", "your back door"), not the idioms "behind his back" and "got your back".
+ *     "her back" is also what follows a verb of contact or return ("call her back", "pay her back", "win her back"),
+ *     so after one of those verbs it is not a body; "hurt her back", "her back is sore" still are.
+ *   • back + a complaint: "back pain", "back trouble", "back problems", "back brace".
+ *   • the back doing something a body does: "the back is playing up again".
+ */
+const BACK_PLACE = '(?!\\s+(?:office|offices|door|doors|room|rooms|yard|garden|entrance|gate|end|catalogue|catalog|lane|wall|seat|seats|pocket|orders?|burner|log)\\b)';
+const HER_BACK_VERB = 'call|calls|called|calling|ring|rings|rang|ringing|phone|phones|phoned|text|texts|texted|message|messaged|email|emails|emailed|write|wrote|pay|pays|paid|paying|get|gets|got|getting|bring|brings|brought|bringing|take|takes|took|taking|send|sends|sent|sending|want|wants|wanted|win|wins|won|winning|welcome|welcomes|welcomed|invite|invites|invited|ask|asks|asked|drive|drove|walk|walked|hold|held|give|gives|gave';
+const BACK_AS_BODY: RegExp[] = [
+  new RegExp(`(?<!\\b(?:behind|got|watch|watches|watching|cover|covers|covering)\\s+)\\b(?:my|his|their|your|our)\\s+back\\b${BACK_PLACE}`, 'gi'),
+  new RegExp(`(?<!\\b(?:behind|got|watch|watches|watching|cover|covers|covering|${HER_BACK_VERB})\\s+)\\bher\\s+back\\b${BACK_PLACE}`, 'gi'),
+  new RegExp(`\\b(?:bad|sore|lower|upper|stiff|injured|aching|dodgy|weak|painful)\\s+back\\b${BACK_PLACE}`, 'gi'),
+  /\bback\s+(?:pain|pains|ache|aches|trouble|troubles|problem|problems|issue|issues|spasm|spasms|brace|strain|injur\w*|surger\w*|operation|condition)\b/gi,
+  /\bback\s+(?:is|was|has\s+been|keeps|still)\s+(?:playing|acting|killing|giving|sore|bad|hurting|aching|stiff|in\s+pain|worse|gone)\b/gi,
+];
+
 function escapeRegExp(s: string): string {
   return s.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
@@ -148,10 +173,11 @@ function escapeRegExp(s: string): string {
  * stem plus trailing word chars (`\bstem\w*`), a suffix regex matching any word ENDING in a root
  * (`\b\w*suffix\b`), and a substring script regex. All case-insensitive except script (no case in Arabic).
  */
-const COMPILED: Array<{ category: SensitiveCategory; latin: RegExp | null; stem: RegExp | null; suffix: RegExp | null; script: RegExp | null }> = SENSITIVE_CATEGORIES.map((category) => {
+const COMPILED: Array<{ category: SensitiveCategory; latin: RegExp | null; stem: RegExp | null; suffix: RegExp | null; script: RegExp | null; context: RegExp[] }> = SENSITIVE_CATEGORIES.map((category) => {
   const { latin, stems, suffixes, script } = LEXICON[category];
   return {
     category,
+    context: category === 'health' ? BACK_AS_BODY : [],
     latin: latin.length ? new RegExp(`\\b(?:${latin.map(escapeRegExp).join('|')})\\b`, 'gi') : null,
     stem: stems.length ? new RegExp(`\\b(?:${stems.map(escapeRegExp).join('|')})\\w*`, 'gi') : null,
     suffix: suffixes && suffixes.length ? new RegExp(`\\b\\w*(?:${suffixes.map(escapeRegExp).join('|')})\\b`, 'gi') : null,
@@ -171,6 +197,8 @@ const EXCLUSIONS: Array<{ cats: SensitiveCategory[]; re: RegExp; why: string }> 
   { cats: ['political_opinion'], re: /^government\s+(fee|fees|service|services|transfer|transfers|department|departments|portal|charge|charges|entity|entities|office|offices|approval|approvals)\b/i, why: 'government + an admin noun is a fee/service, not a political opinion' },
   // "medical centre/complex/clinic" = a building amenity, not a health condition.
   { cats: ['health'], re: /^medical\s+(cent(re|er)s?|complex(es)?|clinics?|facilit(y|ies)|buildings?|towers?|districts?)\b/i, why: 'a medical centre/complex is a building amenity, not a health condition of the client' },
+  // [P102 · owner] "pain point" = a sales phrase (what bothers the client about a deal), not a pain.
+  { cats: ['health'], re: /^pain\s+points?\b/i, why: 'a pain point is a sales phrase, not a health condition' },
   // aromatherapy = a spa amenity (the -therapy suffix would otherwise catch it).
   { cats: ['health'], re: /^aromatherap(y|ies|ist|ists)\b/i, why: 'aromatherapy is a spa amenity, not a medical treatment of the client' },
   // nationality/region + school/market/amenity noun = a landmark or demographic descriptor, not a person.
@@ -194,8 +222,8 @@ function isExcluded(text: string, match: SensitiveMatch): boolean {
 export function screenSensitive(text: string): SensitiveMatch[] {
   if (!text) return [];
   const out: SensitiveMatch[] = [];
-  for (const { category, latin, stem, suffix, script } of COMPILED) {
-    for (const re of [latin, stem, suffix, script]) {
+  for (const { category, latin, stem, suffix, script, context } of COMPILED) {
+    for (const re of [latin, stem, suffix, script, ...context]) {
       if (!re) continue;
       re.lastIndex = 0;
       let m: RegExpExecArray | null;

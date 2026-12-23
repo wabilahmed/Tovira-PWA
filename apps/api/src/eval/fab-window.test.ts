@@ -53,19 +53,22 @@ describe('[P25-2] pooling', () => {
   });
 });
 
+// [P102 · owner, Prompt 97, 23 Dec] PINS MOVED: an invented promise in any pass now fails the gate (zero, not a rate).
+// The 3% single-run tripwire is gone; the pooled 1.2% ceiling and the provisional rule stay. See fab-zero-p102.test.ts.
 describe('[P25-2] verdict', () => {
   it('a pooled rate above 1.2% fails', () => {
     const v = fabWindowVerdict({ current: { extractions: 147, fabricated: 1 }, pooled: { runs: 7, extractions: 1029, fabricated: 13, filled: true } });
     expect(v.status).toBe('fail');
   });
-  it('a pooled rate at or under 1.2% passes', () => {
-    expect(fabWindowVerdict({ current: { extractions: 147, fabricated: 1 }, pooled: { runs: 7, extractions: 1029, fabricated: 9, filled: true } }).status).toBe('pass');
+  it('a clean run over a pooled rate at or under 1.2% passes; [P102] a run that invented one fails', () => {
+    expect(fabWindowVerdict({ current: { extractions: 147, fabricated: 0 }, pooled: { runs: 7, extractions: 1029, fabricated: 9, filled: true } }).status).toBe('pass');
+    expect(fabWindowVerdict({ current: { extractions: 147, fabricated: 1 }, pooled: { runs: 7, extractions: 1029, fabricated: 9, filled: true } }).status).toBe('fail');
   });
-  it('a single gate above 3% fails at once, whatever the window says (5/147 = 3.40%)', () => {
+  it('[P102] a single gate with any invented promise fails at once, whatever the window says', () => {
     const v = fabWindowVerdict({ current: { extractions: 147, fabricated: 5 }, pooled: { runs: 1, extractions: 147, fabricated: 5, filled: false } });
     expect(v.status).toBe('fail');
-    expect(v.reasons.join(' ')).toMatch(/3%/);
-    expect(fabWindowVerdict({ current: { extractions: 147, fabricated: 4 }, pooled: { runs: 1, extractions: 147, fabricated: 4, filled: false } }).status).toBe('provisional'); // 2.72% — under the tripwire
+    expect(v.reasons.join(' ')).toMatch(/zero tolerance/i);
+    expect(fabWindowVerdict({ current: { extractions: 147, fabricated: 4 }, pooled: { runs: 1, extractions: 147, fabricated: 4, filled: false } }).status).toBe('fail'); // was provisional under the 3% tripwire
   });
   it('a window still filling is provisional — never a pass', () => {
     expect(fabWindowVerdict({ current: { extractions: 147, fabricated: 0 }, pooled: { runs: 4, extractions: 612, fabricated: 0, filled: false } }).status).toBe('provisional');
@@ -73,13 +76,10 @@ describe('[P25-2] verdict', () => {
 });
 
 describe('[P25-3] the log line tells the truth (exact wording)', () => {
-  it('this run, under / over the ceiling', () => {
-    expect(formatThisRun(1, 147)).toBe('fabricated promises: 1/147 (0.68%) — under the 1.2% ceiling');
-    expect(formatThisRun(3, 147)).toBe('fabricated promises: 3/147 (2.04%) — over the 1.2% ceiling');
-    expect(formatThisRun(0, 147)).toBe('fabricated promises: 0/147 (0.00%) — under the 1.2% ceiling');
-  });
-  it('this run over the 3% tripwire says so', () => {
-    expect(formatThisRun(5, 147)).toBe('fabricated promises: 5/147 (3.40%) — over the 1.2% ceiling and the 3% single-run tripwire');
+  it('[P102] this run: none, or FAIL', () => {
+    expect(formatThisRun(0, 147)).toBe('fabricated promises: 0/147 (0.00%): none (zero tolerance)');
+    expect(formatThisRun(1, 147)).toBe('fabricated promises: 1/147 (0.68%): FAIL, zero tolerance, any invented promise fails the gate');
+    expect(formatThisRun(5, 147)).toBe('fabricated promises: 5/147 (3.40%): FAIL, zero tolerance, any invented promise fails the gate');
   });
   it('pooled window: PASS / FAIL / provisional (no pass word while provisional)', () => {
     expect(formatPooled({ runs: 7, extractions: 1029, fabricated: 9, filled: true })).toBe('pooled 9/1,029 (0.87%) over 7 runs — PASS');

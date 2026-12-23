@@ -107,7 +107,8 @@ jobs:
   # [P25-2] Fabrication FAILS this job: every gate run (re-runs included) appends one record to the
   # append-only ledger on the `gate-ledger` branch (fab-ledger.jsonl), and the gate pools the most recent
   # same-key records (prompt version + model + extraction fingerprint) to >= 960 extractions; pooled > 1.2%
-  # fails, and a single run > 3% fails at once. A missing/unreadable ledger fails CLOSED. Gate jobs are
+  # fails. [P102 · owner, 23 Dec] ZERO TOLERANCE: any invented promise in any pass of a run fails that run at once
+  # (this replaced the 3% single-run tripwire); a clean run under 960 pooled extractions is provisional. A missing/unreadable ledger fails CLOSED. Gate jobs are
   # serialised so each one reads the ledger after the previous run's record has landed.
   # [P26-3] The job first appends a "started" record; a start with no result (a job cancelled or killed
   # before it scored) counts as a FAILURE while it is in the window.
@@ -148,6 +149,9 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MODEL_PROVIDER: anthropic
+          # [P102 · owner] the gate certifies the model and effort production runs (infra/terraform/ecs.tf)
+          MODEL_EXTRACT: claude-sonnet-5-6
+          EFFORT_EXTRACT: medium
           DATABASE_URL: postgres://gate:gate@localhost:5432/gate
         run: |
           if [ -z "$ANTHROPIC_API_KEY" ]; then
@@ -162,6 +166,9 @@ jobs:
         env:
           ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
           MODEL_PROVIDER: anthropic
+          # [P102 · owner] the gate certifies the model and effort production runs (infra/terraform/ecs.tf)
+          MODEL_EXTRACT: claude-sonnet-5-6
+          EFFORT_EXTRACT: medium
           # The eval only calls loadConfig() + the model client — it never opens a
           # DB connection. loadConfig requires DATABASE_URL to be present, so give
           # it a syntactically valid dummy that is never dialed.
