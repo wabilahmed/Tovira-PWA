@@ -345,7 +345,16 @@ describe('[P101-D4] "going quiet" uses the real date of the email, not the day i
     await deps.clients.setLastTouched(r.userId, id, old);
     await send(r, '/sources', THREAD, { ...OK, clientKey: L });
     const after = (await deps.clients.findByIdForUser(r.userId, id))!.lastTouchedAt;
-    expect(after).toBe(Date.parse('2026-11-04T09:05:00Z')); // the last email's own date
+    // [P106 · owner, Prompt 99, 23 Dec] "count from the client's last message, as chats do, not the last message from
+    // anyone". Pin moved: it was the last email's own date (the rep's reply, 4 Nov 09:05).
+    expect(after).toBe(Date.parse('2026-11-03T16:40:00Z')); // the client's own last email
+  });
+  it('[P106] the rep replying last does not make a quiet client look in touch', async () => {
+    const r = await rep();
+    const made = await send(r, '/sources', THREAD, { ...OK, clientKey: L }); // a new client made from the thread
+    expect(made.status).toBe(201);
+    const c = (await deps.clients.findByIdForUser(r.userId, made.body.clientId as string))!;
+    expect(c.lastTouchedAt).toBe(Date.parse('2026-11-03T16:40:00Z'));
   });
   it('NEGATIVE: an older thread never moves the date backwards', async () => {
     const r = await rep();

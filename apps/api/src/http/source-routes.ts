@@ -16,6 +16,7 @@ import { ITEM_MAX_CHARS, ITEM_TOO_LONG_MESSAGE, charsToRead, itemOverCap, messag
 import { looksLikeEmail, parseEmailText, parseEml } from '../services/sources/email-parse.js';
 import { isGenericSpeaker, looksLikeTranscript, parseTranscriptText } from '../services/sources/transcript-parse.js';
 import { readSourceFile, DEFAULT_MAX_FILE_BYTES } from '../services/sources/file-text.js';
+import { lastClientMessageMs } from '../services/import/chat-contact.js';
 import { emailMessages, emailParticipants, emailQuestions, lastDateMs, personKey, transcriptMessages, transcriptQuestions, type SourceQuestion } from '../services/sources/source-import.js';
 import type { ParsedEmailThread, ParsedTranscript, SourceKind } from '../services/sources/types.js';
 import { msgAsText } from '../services/sources/stage.js';
@@ -284,8 +285,10 @@ export async function handleSourceRoute(req: IncomingMessage, res: ServerRespons
   if (clean[0]?.copiedIn && fresh[0] && !fresh[0].copiedIn) fresh[0] = { ...fresh[0], copiedIn: clean[0].copiedIn };
   const toCharge = messagesForChars(charsToRead({ source, messages: fresh }));
   const note = await deps.notes.create(userId, { clientId: client.id, source, rawText: renderThread(fresh), audioKey: null, status: 'pending_extraction', messages: fresh, capturedAt: Date.now() });
-  // [D4] "going quiet" uses the real date of the email or call, never the day it was added
-  const real = lastDateMs(fresh);
+  // [D4] "going quiet" uses the real date of the email or call, never the day it was added.
+  // [P106 · owner, Prompt 99] An email thread counts from the client's own last email, as chats do, not the last
+  // email from anyone; a call keeps the call date.
+  const real = source === 'email' ? lastClientMessageMs(fresh, Date.now()) : lastDateMs(fresh);
   // [P105 · owner, Prompt 98] and a client made for this very thread takes the thread's date, not the day it was added
   if (real !== null && (madeNow || real > client.lastTouchedAt)) await deps.clients.setLastTouched(userId, client.id, Math.min(real, Date.now()));
   if (deps.storage && meta.stagedId && STAGED_ID.test(meta.stagedId)) await clearBatch(deps.storage, userId, meta.stagedId).catch(() => undefined);

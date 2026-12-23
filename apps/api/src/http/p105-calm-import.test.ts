@@ -224,7 +224,8 @@ describe('[P105-4] the real date everywhere', () => {
     const res = await fetch(`${base}/sources`, { method: 'POST', headers: { authorization: `Bearer ${r.token}`, 'content-type': 'application/octet-stream', 'x-tovira-source': encodeURIComponent(JSON.stringify({ consent: true, firstImportAck: true, clientKey: 'e:layla@haddad-interiors.example' })) }, body: Buffer.from(thread, 'utf8') });
     const body = (await res.json()) as { clientId: string };
     expect(res.status).toBe(201);
-    expect(await clockOf(r, body.clientId)).toBe(Date.parse('2026-03-04T09:05:00Z'));
+    // [P106 · owner, Prompt 99] pin moved: the client's own last email (3 Mar 16:40), not the rep's reply (4 Mar 09:05)
+    expect(await clockOf(r, body.clientId)).toBe(Date.parse('2026-03-03T16:40:00Z'));
     expect((await deps.quiet.calmIds(r.userId)).has(body.clientId)).toBe(true); // and it is calm: no alert for it
   });
 });

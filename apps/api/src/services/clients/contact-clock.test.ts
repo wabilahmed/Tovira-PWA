@@ -13,8 +13,17 @@ describe('[P105] the real last-contact date of a stored item', () => {
   it('NEGATIVE: a chat with no dated client message is not guessed: the moment it was stored', () => {
     expect(noteContactMs({ source: 'whatsapp_export', createdAt: NOW - DAY, messages: [msg(null, 'client'), msg('2026-08-01T10:00', 'rep'), msg('2026-09-01T10:00', 'client', true)] }, NOW)).toBe(NOW - DAY);
   });
-  it('an email thread or a call: its last dated message', () => {
-    expect(noteContactMs({ source: 'email', createdAt: NOW, messages: [msg('2026-03-03T16:40', 'client'), msg('2026-03-04T09:05', 'rep')] }, NOW)).toBe(Date.parse('2026-03-04T09:05:00Z'));
+  // [P106 · owner, Prompt 99, 23 Dec] "Going quiet for emails: count from the client's last message, as chats do, not
+  // the last message from anyone. Calls keep the call date." Pin moved: it was the last dated email from anyone [P101 D4].
+  it('an email thread: the client\'s own last email, not the last email from anyone', () => {
+    expect(noteContactMs({ source: 'email', createdAt: NOW, messages: [msg('2026-03-03T16:40', 'client'), msg('2026-03-04T09:05', 'rep')] }, NOW)).toBe(Date.parse('2026-03-03T16:40:00Z'));
+    expect(noteContactMs({ source: 'email', createdAt: NOW, messages: [msg('2026-03-03T16:40', 'client'), msg('2026-03-05T10:00', 'unknown'), msg('2026-03-06T08:00', 'client')] }, NOW)).toBe(Date.parse('2026-03-06T08:00:00Z'));
+  });
+  it('NEGATIVE: an email thread with no email from the client gives no message date: the moment it was stored', () => {
+    expect(noteContactMs({ source: 'email', createdAt: NOW - 5000, messages: [msg('2026-03-04T09:05', 'rep'), msg('2026-03-05T10:00', 'unknown')] }, NOW)).toBe(NOW - 5000);
+  });
+  it('a call keeps the call date, whoever spoke last', () => {
+    expect(noteContactMs({ source: 'call_transcript', createdAt: NOW, messages: [msg('2026-05-02T11:00', 'client'), msg('2026-05-02T11:20', 'rep')] }, NOW)).toBe(Date.parse('2026-05-02T11:20:00Z'));
     expect(noteContactMs({ source: 'call_transcript', createdAt: NOW, messages: [msg('2026-05-02T11:00', 'rep')] }, NOW)).toBe(Date.parse('2026-05-02T11:00:00Z'));
   });
   it('a typed or voice note: the moment the rep added it', () => {

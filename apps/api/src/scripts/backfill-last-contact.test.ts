@@ -92,13 +92,15 @@ describe('[P105] going-quiet backfill: the rule', () => {
     expect(plan.corrections).toEqual([]);
   });
 
-  it('an email thread uses its last dated message, whoever sent it; a call too', () => {
+  // [P106 · owner, Prompt 99, 23 Dec] "Going quiet for emails: count from the client's last message, as chats do, not
+  // the last message from anyone. Calls keep the call date." Pin moved: the email was the rep's later one (120 days).
+  it('an email thread uses the client\'s own last email; a call keeps its last dated turn, whoever spoke', () => {
     const stored = NOW - 10 * DAY;
     const email = note('c1', 'email', stored, [msg('client', NOW - 150 * DAY), msg('rep', NOW - 120 * DAY), msg('rep', null)]);
     const call = note('c2', 'call_transcript', stored, [msg('unknown', NOW - 95 * DAY)]);
     const plan = planLastContact([client('c1', stored), client('c2', stored + 2_000)], [email, call], NOW);
     expect(plan.corrections.map((x) => [x.clientId, x.toMs])).toEqual([
-      ['c1', Date.parse(`${wall(NOW - 120 * DAY)}:00Z`)],
+      ['c1', Date.parse(`${wall(NOW - 150 * DAY)}:00Z`)],
       ['c2', Date.parse(`${wall(NOW - 95 * DAY)}:00Z`)],
     ]);
   });

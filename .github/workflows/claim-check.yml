@@ -1,0 +1,55 @@
+name: Claim check (manual)
+
+# [P106 · owner, Prompt 99, 23 Dec] The landing page's and the game's own example chats, read through the production
+# extraction, to prove every "Tovira caught" claim on those pages (scripts/eval/claim-check.ts).
+#
+# MANUAL ONLY: it runs when the owner triggers it, never on a push, a pull request or a clock.
+#   gh workflow run claim-check.yml
+# Run it after a model change (CI prints a reminder then), or after the example chats or the claims on a page change.
+#
+# COST: about 60 model calls on short chats, about USD 0.60 (AED 2) a run on Claude Sonnet 5.6.
+# It always checks the model and effort PRODUCTION runs, read from infra/terraform/ecs.tf.
+# The job goes red when a claim is not caught as the page shows it; the table is in the job summary and the artifact.
+
+on:
+  workflow_dispatch:
+
+jobs:
+  claim-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+      - run: npm ci
+      - name: The model production runs (infra/terraform/ecs.tf)
+        run: npx tsx scripts/ops/claim-check-reminder.ts --production >> "$GITHUB_ENV"
+      - name: Read the pages' own chats through the production extraction
+        env:
+          ANTHROPIC_API_KEY: ${{ secrets.ANTHROPIC_API_KEY }}
+          MODEL_PROVIDER: anthropic
+          # loadConfig requires DATABASE_URL; the check uses in-memory stores and never dials it.
+          DATABASE_URL: postgres://claims:claims@localhost:5432/claims
+        run: |
+          if [ -z "$ANTHROPIC_API_KEY" ]; then
+            echo "::error::No ANTHROPIC_API_KEY secret set: the claim check cannot run."
+            exit 1
+          fi
+          echo "Claim check on $MODEL_EXTRACT at effort ${EFFORT_EXTRACT:-default}"
+          set +e
+          npx tsx scripts/eval/claim-check.ts --out claim-check.json --md claim-check.md
+          code=$?
+          set -e
+          [ -f claim-check.md ] && cat claim-check.md >> "$GITHUB_STEP_SUMMARY"
+          exit $code
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: claim-check
+          path: |
+            claim-check.md
+            claim-check.json
+          if-no-files-found: ignore

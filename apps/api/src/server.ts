@@ -610,6 +610,7 @@ export function createApiServer(deps: ApiDeps): Server {
         withholdRestricted: restrictedTodayView(deps.restriction, deps.notes, deps.clients), // [P87-3] the digest counts with the same view
         ...(deps.clientOverview ? { careLines: (uid: string, ids: ReadonlyMap<string, string>) => deps.clientOverview!.careLines(uid, ids) } : {}), // [P69]
         ...(deps.quiet ? { quiet: deps.quiet } : {}), // [P105]
+        quietDismiss: { get: (uid: string) => deps.auth.quietSummaryDismissedAt(uid), set: (uid: string, atMs: number) => deps.auth.dismissQuietSummary(uid, atMs) }, // [P106]
       })) return;
       if (await handleBookScanRoute(request, response, { auth: deps.auth, bookScan: deps.bookScan, billing: deps.billing })) return;
       if (deps.accessAnswers && (await handleAccessAnswersRoute(request, response, { auth: deps.auth, answers: deps.accessAnswers }))) return; // [P46-6c.2]

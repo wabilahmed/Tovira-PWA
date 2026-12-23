@@ -135,6 +135,11 @@ jobs:
           node-version: 20
           cache: npm
       - run: npm ci
+      - name: Remind to run the claim check when the extraction model changed (P106 · manual job claim-check.yml)
+        env:
+          BEFORE: ${{ github.event.before }}
+          SHA: ${{ github.sha }}
+        run: npx tsx scripts/ops/claim-check-reminder.ts
       - name: Carry the verdict forward when nothing the gate scores changed (P75 · scripts/ops/gate-graph.ts)
         id: inherit
         env:

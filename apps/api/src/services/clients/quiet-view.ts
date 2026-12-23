@@ -45,16 +45,27 @@ export class QuietView {
     return new Map((await this.forUser(userId)).map((x) => [x.client.id, x.basis.observedSinceMs]));
   }
 
-  /** The one summary: calm clients quiet past the threshold, longest first. Closed deals are not listed. */
-  async summary(userId: string, nowMs: number): Promise<QuietSummary> {
+  /**
+   * The one summary: calm clients quiet past the threshold, longest first. Closed deals are not listed.
+   * [P106 · owner, Prompt 99] `dismissedAtMs`: the rep tapped "Got it" then. Everything that was in the summary is
+   * gone for good; only a client whose item was added after that is summarised (it gets no alert, so it is not
+   * dropped silently).
+   */
+  async summary(userId: string, nowMs: number, dismissedAtMs: number | null = null): Promise<QuietSummary> {
     const hidden = this.deps.withheld ? await this.deps.withheld(userId) : () => false;
     const clients = (await this.forUser(userId))
       .filter(({ client, basis }) => basis.calm
+        && (dismissedAtMs === null || basis.observedSinceMs > dismissedAtMs)
         && nowMs - client.lastTouchedAt > this.deps.coldThresholdDays * DAY_MS
         && client.leadStatus !== 'done' && client.outcome !== 'won' && client.outcome !== 'lost_confirmed'
         && !hidden(client.name))
       .sort((a, b) => a.client.lastTouchedAt - b.client.lastTouchedAt)
       .map(({ client }) => ({ id: client.id, name: client.name, silentDays: Math.floor((nowMs - client.lastTouchedAt) / DAY_MS) }));
     return { count: clients.length, clients };
+  }
+
+  /** [P106] The moment to record for "Got it": now, and never before the newest item of a client it is summarising. */
+  async dismissMark(userId: string, nowMs: number): Promise<number> {
+    return (await this.forUser(userId)).reduce((at, { basis }) => (basis.calm && basis.observedSinceMs > at ? basis.observedSinceMs : at), nowMs);
   }
 }

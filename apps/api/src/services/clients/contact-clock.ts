@@ -7,7 +7,9 @@ import { lastDateMs } from '../sources/source-import.js';
  * place that works the date out again (a moved note, an undone import, the correction of existing clients).
  *
  *   - a chat: the client's own last message [P104]; with none that reads, the moment the chat was stored;
- *   - an email thread or a call: its last dated message [P101 D4]; with none, the moment it was stored;
+ *   - an email thread: the client's own last email, as chats do [P106 · owner, Prompt 99]; with none, the moment it
+ *     was stored;
+ *   - a call: the call's date, its last dated turn [P101 D4]; with none, the moment it was stored;
  *   - a typed note, a voice note, a pasted message, a picture: the moment the rep added it.
  * Never a message date after `nowMs`. Nothing is guessed: a message with no date that reads is not used.
  */
@@ -22,7 +24,8 @@ export function noteContactMs(note: ContactNote, nowMs: number): number {
   const messages = (note.messages ?? []) as ImportedMessage[];
   let at: number | null = null;
   if (note.source === 'whatsapp_export') at = lastClientMessageMs(messages, nowMs);
-  else if (note.source === 'email' || note.source === 'call_transcript') at = lastDateMs(messages);
+  else if (note.source === 'email') at = lastClientMessageMs(messages, nowMs); // [P106 · owner] as chats do
+  else if (note.source === 'call_transcript') at = lastDateMs(messages);
   // a message's date is never taken past now; the moment the note itself was stored is a fact and is kept as it is
   return at !== null ? Math.min(at, nowMs) : note.createdAt;
 }

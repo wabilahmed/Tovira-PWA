@@ -110,6 +110,14 @@ export class HeroClient {
     } catch { /* best effort: a missed report only means no win-back credit */ }
   }
 
+  /** [P106 · owner, Prompt 99] "Got it" on the first-import summary: kept with the account, so it stays gone. */
+  async dismissQuietSummary(): Promise<boolean> {
+    try {
+      const res = await fetch(`${this.baseUrl}/today/quiet-summary/dismiss`, { method: 'POST', credentials: 'include' });
+      return res.ok;
+    } catch { return false; }
+  }
+
   /** Manual refresh of today's priorities (rate-limited server-side). */
   async refreshToday(): Promise<{ actions: TodayAction[]; refreshesRemaining: number; quietSummary?: QuietSummary } | 'rate_limited' | null> {
     try {

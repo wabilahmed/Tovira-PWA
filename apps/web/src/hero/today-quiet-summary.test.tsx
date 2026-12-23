@@ -60,4 +60,35 @@ describe('[P105] Today: the one summary for clients who were already quiet when 
     const text = (await screen.findByTestId('quiet-summary')).textContent ?? '';
     expect(text).not.toMatch(/[!$]|AED|cold|lost/i);
   });
+
+  // [P106 · owner, Prompt 99, 23 Dec] "The first-import summary card gets a 'Got it' button. Once dismissed it stays
+  // gone; those clients remain under Find."
+  it('"Got it" tells the server and takes the card away', async () => {
+    const a = api(people(3));
+    const dismissQuietSummary = vi.fn().mockResolvedValue(true);
+    render(<HeroInsights api={{ ...a, dismissQuietSummary }} />);
+    await screen.findByTestId('quiet-summary');
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    await waitFor(() => expect(screen.queryByTestId('quiet-summary')).toBeNull());
+    expect(dismissQuietSummary).toHaveBeenCalledTimes(1);
+  });
+
+  it('NEGATIVE: when the server did not take it, the card stays (it would only come back on the next visit)', async () => {
+    const a = api(people(3));
+    render(<HeroInsights api={{ ...a, dismissQuietSummary: vi.fn().mockResolvedValue(false) }} />);
+    await screen.findByTestId('quiet-summary');
+    fireEvent.click(screen.getByRole('button', { name: 'Got it' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Got it' })).toBeTruthy());
+    expect(screen.getByTestId('quiet-summary')).toBeTruthy();
+  });
+
+  // [P106 · owner, Prompt 99] "a client shown in the first-import summary counts for 'Clients Tovira helped you win
+  // back' ... under the existing Ledger rules": the summary on screen is the alert reaching the rep.
+  it('the clients in the summary are reported as shown, once', async () => {
+    const coldShown = vi.fn().mockResolvedValue(undefined);
+    render(<HeroInsights api={{ ...api(people(7)), coldShown }} />);
+    await screen.findByTestId('quiet-summary');
+    await waitFor(() => expect(coldShown).toHaveBeenCalledTimes(1));
+    expect(coldShown.mock.calls[0]![0]).toEqual(['c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7']);
+  });
 });

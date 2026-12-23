@@ -552,3 +552,35 @@ Built and tested on invented cases only. Open items, none of them fixed by guess
   Sonnet 5; seven late fixes were not re-checked). The hero lines "Decides before September" and "Worried about the
   service charge" (27 Nov) were never run through the model. Nothing has been checked on Sonnet 5.6 except the email
   and call cases.
+
+## [P106] Claim check in the repo; emails count from the client; "Got it"; summary win-backs (owner, Prompt 99, 23 Dec)
+
+- **Claim check:** `scripts/eval/claim-check.ts` reads the 30 game chats (`landing-data.ts`) and the landing page's own
+  lines through the real chat import and extraction, on the model in config. It refuses to run if a claim it checks is
+  no longer on the page. Manual CI job: `gh workflow run claim-check.yml` (never on a push); it reads the model and
+  effort production runs from `infra/terraform/ecs.tf`. A push that changes the extraction model or effort prints a
+  reminder in CI (`scripts/ops/claim-check-reminder.ts`, gate job).
+- **The one run (23 Dec, Sonnet 5.6 at medium, AED 2.10; a five-chat trial before it, AED 0.45):** 73 claims.
+  Not caught: "Selling current home first" (Property 3; caught in the trial, missed in the run), "Wants one point of
+  contact" (Insurance 5), "Wants a sea view" (landing brief; no message on the page says it), "Worried about the
+  service charge" (landing brief; the page's line is the question "What's the service charge?", and Tovira stores no
+  worry from a question). Caught, but not as the page words it: "Tenth anniversary in May" (Tovira: a ten-year
+  milestone, occasion not stated), "Decides before September" (Tovira: needs it before September), "Loves the beach.
+  Every weekend." (Tovira: at the beach every weekend). No copy was changed. Proposals are in the owner's report.
+- **Traps stored as a want (4):** "Somewhere nice", "To be properly covered", "For their money to grow", "Open to
+  hearing what's out there". The game tells the player these say nothing; Tovira stores each as a want.
+- **The mechanical verdict is a word match.** Six rows it called "caught differently" say the same thing in other
+  words (for example "Won't take a pay cut" against "A package no lower than their current one"). A person reads the
+  table; the job goes red on anything not "caught as shown".
+- **FINDING, not changed (owner decision):** the gate's own rule for "a model setting changed in ecs.tf"
+  (`gate-graph.ts`, `modelSettingChanged`) matches `MODEL*`, `ANTHROPIC*`, `BEDROCK*` and `EXTRACT_*`, so a change to
+  `EFFORT_EXTRACT` alone does not force a gate run. The claim-check reminder does cover it.
+- **Emails (owner):** going quiet counts from the client's own last email, as chats do; a call keeps the call date. A
+  thread with no email from the client leaves the date alone. Pins moved with owner notes (four tests).
+- **Win-back (my reading; owner to confirm):** the summary on Today counts as the going-quiet alert reaching the rep,
+  so its clients can be win-backs under the existing rule, unchanged: the client's first own message within 7 days
+  after it was shown. The owner's wording was "if the rep re-contacts them and the deal is later won"; the existing
+  rule needs neither a won deal nor the rep's message, and has the 7-day window. Nothing in the rule was changed.
+- **"Got it" (owner):** kept with the account (`users.ui_prefs.quietSummaryDismissedAt`, no migration), so it is gone
+  on every device. My addition: an old chat added after "Got it" is summarised on its own, because it gets no alert
+  and would otherwise be dropped silently. The clients stay under Find.

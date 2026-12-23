@@ -17,6 +17,8 @@ export interface HeroApi {
   todayResult?(): Promise<{ actions: TodayAction[]; refreshesRemaining: number | null; quietSummary?: QuietSummary } | LoadFailed>;
   /** [P47-2] Report the going-quiet cards shown (the alert reached the rep). Optional for older mocks. */
   coldShown?(clientIds: string[]): Promise<void>;
+  /** [P106 · owner, Prompt 99] "Got it" on the first-import summary. True when the server kept it. Optional for older mocks. */
+  dismissQuietSummary?(): Promise<boolean>;
 }
 
 /** [P39-5] "Wednesday 21 Oct" — the date under the Today title, in the rep's own clock. */
@@ -92,11 +94,19 @@ export function HeroInsights({ api, now = () => new Date(), top, needsAnswer, on
   const reported = useRef(new Set<string>());
   useEffect(() => {
     if (loading || !api.coldShown) return;
-    const ids = actions.filter((a) => a.kind === 'cold' && a.clientId && !reported.current.has(a.clientId)).map((a) => a.clientId!);
+    // [P106 · owner, Prompt 99] the first-import summary on screen reached the rep too: its clients can be win-backs,
+    // under the same Ledger rules (the server checks each one really is quiet).
+    const ids = [...actions.filter((a) => a.kind === 'cold' && a.clientId).map((a) => a.clientId!), ...(quiet?.clients ?? []).map((c) => c.id)]
+      .filter((id, i, all) => !reported.current.has(id) && all.indexOf(id) === i);
     if (ids.length === 0) return;
     ids.forEach((id) => reported.current.add(id));
     void api.coldShown(ids);
-  }, [actions, loading, api]);
+  }, [actions, quiet, loading, api]);
+
+  async function gotIt(): Promise<void> {
+    if (!api.dismissQuietSummary) return;
+    if (await api.dismissQuietSummary()) setQuiet(null);
+  }
 
   async function refresh(): Promise<void> {
     setRefreshing(true);
@@ -136,7 +146,7 @@ export function HeroInsights({ api, now = () => new Date(), top, needsAnswer, on
       {top}
 
       <Section title="To do today" explanation="What's due and who's waiting on you.">
-        {quiet && <QuietSummaryCard summary={quiet} onOpenClient={onOpenClient} />}
+        {quiet && <QuietSummaryCard summary={quiet} onOpenClient={onOpenClient} {...(api.dismissQuietSummary ? { onGotIt: () => void gotIt() } : {})} />}
         {actions.length === 0 ? (
           quiet ? null : <p className="ui-secondary">Nothing for today yet. Capture a note after your next conversation and tomorrow&rsquo;s list will write itself.</p>
         ) : (
@@ -209,7 +219,7 @@ export function HeroInsights({ api, now = () => new Date(), top, needsAnswer, on
 /** [P105 · owner, Prompt 98] "First import is calm": clients who were already quiet when their chat, email or call was
  *  added get no going-cold card each. One summary, in the coach voice, with the first five and the rest one tap away. */
 const QUIET_FIRST = 5;
-function QuietSummaryCard({ summary, onOpenClient }: { summary: QuietSummary; onOpenClient?: (clientId: string) => void }): JSX.Element {
+function QuietSummaryCard({ summary, onOpenClient, onGotIt }: { summary: QuietSummary; onOpenClient?: (clientId: string) => void; onGotIt?: () => void }): JSX.Element {
   const [all, setAll] = useState(false);
   const n = summary.count;
   const shown = all ? summary.clients : summary.clients.slice(0, QUIET_FIRST);
@@ -229,7 +239,11 @@ function QuietSummaryCard({ summary, onOpenClient }: { summary: QuietSummary; on
           />
         ))}
       </ul>
-      {!all && summary.clients.length > QUIET_FIRST && <Button variant="text" size="sm" onClick={() => setAll(true)}>Show all {n}</Button>}
+      <div className="ui-cluster ui-cluster--between ui-gap-2">
+        {!all && summary.clients.length > QUIET_FIRST ? <Button variant="text" size="sm" onClick={() => setAll(true)}>Show all {n}</Button> : <span />}
+        {/* [P106 · owner, Prompt 99] once dismissed it stays gone; the clients remain under Find */}
+        {onGotIt && <Button variant="secondary" size="sm" onClick={onGotIt}>Got it</Button>}
+      </div>
     </Card>
   );
 }

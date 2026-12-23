@@ -19,12 +19,14 @@ export interface HeroRouteDeps {
   /** [P69 · owner] One "Cares about" line per client (clientId → line). Optional: absent → no line. */
   careLines?: (userId: string, clients: ReadonlyMap<string, string>) => Promise<Map<string, string>>;
   /** [P105 · owner, Prompt 98] "First import is calm": no going-cold card for these clients, one summary instead. */
-  quiet?: { calmIds(userId: string): Promise<Set<string>>; summary(userId: string, nowMs: number): Promise<{ count: number; clients: Array<{ id: string; name: string; silentDays: number }> }> };
+  quiet?: { calmIds(userId: string): Promise<Set<string>>; summary(userId: string, nowMs: number, dismissedAtMs?: number | null): Promise<{ count: number; clients: Array<{ id: string; name: string; silentDays: number }> }>; dismissMark(userId: string, nowMs: number): Promise<number> };
+  /** [P106 · owner, Prompt 99] "Got it" on that summary, kept with the account: once dismissed it stays gone. */
+  quietDismiss?: { get(userId: string): Promise<number | null>; set(userId: string, atMs: number): Promise<void> };
 }
 
 const GET_PATHS = ['/hero/status', '/hero/patterns', '/hero/risk', '/today'];
 
-/** GET /hero/status, /hero/patterns, /hero/risk, /today; POST /today/refresh. */
+/** GET /hero/status, /hero/patterns, /hero/risk, /today; POST /today/refresh, /today/quiet-summary/dismiss. */
 export async function handleHeroRoute(
   req: IncomingMessage,
   res: ServerResponse,
@@ -34,7 +36,8 @@ export async function handleHeroRoute(
   const path = (req.url ?? '/').split('?')[0]!;
   const isGet = method === 'GET' && GET_PATHS.includes(path);
   const isRefresh = method === 'POST' && path === '/today/refresh';
-  if (!isGet && !isRefresh) return false;
+  const isQuietDismiss = method === 'POST' && path === '/today/quiet-summary/dismiss';
+  if (!isGet && !isRefresh && !isQuietDismiss) return false;
 
   const identity = await deps.auth.authenticate(extractToken(req));
   if (!identity) {
@@ -45,6 +48,14 @@ export async function handleHeroRoute(
   // Today's register + patterns/risk are premium — a lapsed trial gets a 402.
   if (!(await requireEntitled(deps.billing, userId, res))) return true;
   const now = Date.now();
+  // [P106 · owner, Prompt 99] "Got it" on the first-import summary: once dismissed it stays gone.
+  const dismissedAt = deps.quietDismiss ? await deps.quietDismiss.get(userId) : null;
+
+  if (isQuietDismiss) {
+    if (deps.quiet && deps.quietDismiss) await deps.quietDismiss.set(userId, await deps.quiet.dismissMark(userId, now));
+    sendJson(res, 200, { dismissed: true });
+    return true;
+  }
 
   if (isRefresh) {
     try {
@@ -52,7 +63,7 @@ export async function handleHeroRoute(
       // [P105] first import is calm: the same rule as GET /today
       const calmNow = deps.quiet ? await deps.quiet.calmIds(userId) : new Set<string>();
       const actions = fresh.filter((a) => !(a.kind === 'cold' && a.clientId && calmNow.has(a.clientId)));
-      const quietSummary = deps.quiet ? await deps.quiet.summary(userId, now) : null;
+      const quietSummary = deps.quiet ? await deps.quiet.summary(userId, now, dismissedAt) : null;
       sendJson(res, 200, { actions, refreshesRemaining: await deps.priorities.refreshesRemaining(userId, now), ...(quietSummary && quietSummary.count > 0 ? { quietSummary } : {}) });
     } catch (err) {
       if (err instanceof RefreshLimitError) {
@@ -113,7 +124,7 @@ export async function handleHeroRoute(
         return line ? { ...a, cares: line } : a;
       });
     }
-    const quietSummary = deps.quiet ? await deps.quiet.summary(userId, now) : null;
+    const quietSummary = deps.quiet ? await deps.quiet.summary(userId, now, dismissedAt) : null;
     sendJson(res, 200, { actions, refreshesRemaining: await deps.priorities.refreshesRemaining(userId, now), ...(quietSummary && quietSummary.count > 0 ? { quietSummary } : {}) });
   }
   return true;

@@ -117,6 +117,9 @@ export const VERIFY_TTL_MS = 7 * 24 * 60 * 60 * 1000;
 export const VERIFY_RESEND_LIMIT = 3;
 const hashToken = (raw: string): string => createHash('sha256').update(raw).digest('hex');
 
+/** [P106] The saved-preferences key for "Got it" on the first-import summary. Never sent to the app. */
+const QUIET_DISMISSED = 'quietSummaryDismissedAt';
+
 export class AuthService {
   private readonly deps: AuthServiceDeps;
   private readonly now: () => number;
@@ -222,8 +225,23 @@ export class AuthService {
     const current = await this.uiPrefs(userId);
     const incoming = cleanSections((patch as { clientSections?: unknown } | null)?.clientSections);
     const next: UiPrefs = { clientSections: { ...current.clientSections, ...incoming } };
-    await this.deps.users.updateUiPrefs(userId, next as unknown as Record<string, unknown>);
+    // [P106] what the account keeps beside the sections (the "Got it" on the first-import summary) is not the app's to drop
+    const at = await this.quietSummaryDismissedAt(userId);
+    await this.deps.users.updateUiPrefs(userId, { ...(next as unknown as Record<string, unknown>), ...(at !== null ? { [QUIET_DISMISSED]: at } : {}) });
     return next;
+  }
+
+  /** [P106 · owner, Prompt 99] When the rep tapped "Got it" on the first-import summary (ms); null when never. */
+  async quietSummaryDismissedAt(userId: string): Promise<number | null> {
+    const v = (await this.deps.users.getUiPrefs(userId))[QUIET_DISMISSED];
+    return typeof v === 'number' && Number.isFinite(v) ? v : null;
+  }
+
+  /** [P106] Record "Got it". Kept with the account, so it stays gone on every device. Never moves backwards. */
+  async dismissQuietSummary(userId: string, atMs: number): Promise<void> {
+    const raw = await this.deps.users.getUiPrefs(userId);
+    const was = typeof raw[QUIET_DISMISSED] === 'number' ? (raw[QUIET_DISMISSED] as number) : 0;
+    await this.deps.users.updateUiPrefs(userId, { ...raw, [QUIET_DISMISSED]: Math.max(was, atMs) });
   }
 
   /**
