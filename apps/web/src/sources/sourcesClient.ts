@@ -35,7 +35,11 @@ export interface Participant { key: string; name: string | null; email: string |
 export interface EmailSummary { index: number; from: string | null; sentAt: string | null; subject: string | null; forwarded: boolean }
 export interface Speaker { label: string; generic: boolean; turns: number }
 interface Counted { messages: number; messagesLeft?: number; line?: string; notEnough?: boolean }
-export interface EmailPreview extends Counted { ok: true; kind: 'email'; questions: SourceQuestion[]; participants: Participant[]; emails: EmailSummary[]; attachments: string[] }
+export interface EmailPreview extends Counted {
+  ok: true; kind: 'email'; questions: SourceQuestion[]; participants: Participant[]; emails: EmailSummary[]; attachments: string[];
+  /** [P104] the one person whose address is already exactly one client: preselected, and the rep still confirms */
+  suggestedClient?: { key: string; clientName: string };
+}
 export interface CallPreview extends Counted { ok: true; kind: 'call_transcript'; questions: SourceQuestion[]; speakers: Speaker[]; callDate: string | null; callStartTime: string | null }
 export type SourceProblem = { ok: false; error: 'item_too_long' | 'unreadable' | 'too_large' | 'other'; message: string };
 export type PreviewResult =

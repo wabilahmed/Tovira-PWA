@@ -147,8 +147,10 @@ describe('[P89] copy rules: WhatsApp wording is accurate', () => {
 
 describe('[P89] the owner\'s claim corrections (27 Nov), each pinned both ways', () => {
   const both = (now: string[], never: RegExp) => { for (const s of now) expect(LANDING_TEXT, s).toContain(s); expect(PUBLIC.match(never)?.[0] ?? null).toBeNull(); };
-  it('1. reading: "Tovira reads the chat. Months of history, in minutes." (a chatter filter runs first; the limit is 3,000 messages)', () => {
-    both(['Tovira reads the chat', 'Months of history, in minutes.'], /reads every line|Years of history|every message you've ever/i);
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (this expected "Tovira reads the chat"; the banned wordings are unchanged)
+  it('1. reading: "Tovira reads it. Months of history, in minutes." (a chatter filter runs first; the limit is 3,000 messages)', () => {
+    both(['Tovira reads it', 'Months of history, in minutes.'], /reads every line|Years of history|every message you've ever/i);
   });
   it('2. going quiet: 30 days (the alert\'s threshold), and their last message (not what they asked)', () => {
     both(['No reply in 30 days', 'Their last message: "When is the handover?"'], /No reply in 1\d days|Last thing they asked/i);
@@ -180,13 +182,17 @@ describe('[P89] the owner\'s claim corrections (27 Nov), each pinned both ways',
   it('8. the trial: 14 days free with 5,000 messages, no card (not the plan\'s 10,000)', () => {
     both(['14 days free with 5,000 messages. No card.'], /14 days free,? no card(?! needed)|10,000 messages free/i);
   });
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (this expected the step "Export a chat"; the banned wording is unchanged)
   it('9. no "send it to our WhatsApp number" while the number is limited (see the WhatsApp rules above)', () => {
-    both(['Export a chat'], /WhatsApp number/i);
+    both(['Send it in'], /WhatsApp number/i);
   });
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (this expected "Tovira only sees the chats you send."; the banned wordings are unchanged)
   it('the "Different on purpose" claims, as checked on 27 Nov (the daily digest is real; Tovira only sees what it is sent)', () => {
     // [P98 · owner, Prompt 93, 7 Dec] moved: the explaining lines under each statement are removed (this also expected 'Every day it tells you
     // what needs your attention.')
-    both(['AI chatbots wait to be asked. Tovira speaks first.', 'Tovira only sees the chats you send.'], /reads all your chats|connects to your inbox/i);
+    both(['AI chatbots wait to be asked. Tovira speaks first.', 'Tovira only sees what you send it.'], /reads all your chats|connects to your inbox/i);
     expect(LANDING_TEXT).not.toContain('Every day it tells you what needs your attention.');
   });
 });

@@ -14,7 +14,9 @@ import { resolve } from 'node:path';
 const html = readFileSync(resolve(process.cwd(), 'apps/web/index.html'), 'utf8');
 const d = new DOMParser().parseFromString(html, 'text/html');
 const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
-const DESC = 'Tovira reads your client chats and catches the details that close deals.';
+// [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+// (this expected "Tovira reads your client chats and catches the details that close deals.")
+const DESC = 'Tovira reads your client chats, emails and calls and catches the details that close deals.';
 
 describe('[P69→P89] the hero', () => {
   it('headline and subhead (the owner\'s Marker wording of the P69 promise)', () => {
@@ -30,11 +32,13 @@ describe('[P69→P89] the hero', () => {
 });
 
 describe('[P69→P89] what Tovira does, in order (the three steps)', () => {
-  it('export a chat, Tovira reads the chat, your brief is ready before the meeting', () => {
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (this expected step 1 "Export a chat" with "Or record a voice note." and step 2 "Tovira reads the chat")
+  it('send it in, Tovira reads it, your brief is ready before the meeting', () => {
     const steps = [...d.querySelectorAll('#how .t2-in > div > div')].map((s) => [...s.children].map(text));
     expect(steps).toEqual([
-      ['1', 'Export a chat', 'Or record a voice note.'],
-      ['2', 'Tovira reads the chat', 'Months of history, in minutes.'],
+      ['1', 'Send it in', 'A chat export, an email or a call transcript. Or record a voice note.'],
+      ['2', 'Tovira reads it', 'Months of history, in minutes.'],
       ['3', 'Your brief is ready before the meeting', 'Open it and walk in prepared.'],
     ]);
   });
@@ -60,8 +64,10 @@ describe('[P69] memory is the supporting line, never the headline', () => {
     for (const l of leads) expect(l).not.toMatch(/memory|remember/i);
     expect(html).not.toMatch(/memory for sales people/i);
   });
-  it('NEGATIVE: no line says Tovira reads what it was not given (it only sees the chats you give it)', () => {
-    expect(html).toContain('It only sees the chats you give it.');
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (this expected "It only sees the chats you give it."; the banned wordings are unchanged)
+  it('NEGATIVE: no line says Tovira reads what it was not given (it only sees what you give it)', () => {
+    expect(html).toContain('It only sees what you give it.');
     expect(html).not.toMatch(/reads (all|every one of) your (chats|messages)|reading your WhatsApp|access to your WhatsApp/i);
   });
 });

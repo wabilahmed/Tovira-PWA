@@ -9,6 +9,10 @@
  *  - Signatures, legal footers and tracking text are cut only from a recognised marker to the end of that
  *    email's body. A sentence in the middle is never removed. When unsure, the text is kept.
  *  - Attachments are listed by name and never read.
+ *
+ * [P104 · owner, 23 Dec] A conversation printed to PDF from Gmail or from Outlook is read too (see "printed to
+ * PDF" below): what the printer added to each page is taken out, and each printed message keeps its own sender and
+ * date. The same rules hold: a date that does not read one way only is null, and a sender is never made up.
  */
 import type { EmailParseResult, ParsedEmail, ParsedPerson } from './types.js';
 
@@ -106,7 +110,13 @@ function parseDate(raw: string | undefined): string | null {
   else return null;
   if (y < 1970 || mo < 1 || mo > 12 || d < 1 || d > new Date(Date.UTC(y, mo, 0)).getUTCDate()) return null;
 
-  // The time normally follows the date; some clients put it first.
+  const time = timeBeside(s, start, end);
+  return time === null ? null : `${pad(y, 4)}-${pad(mo)}-${pad(d)}T${time}`;
+}
+
+/** The time written beside a date that sits at [start, end) of `s`: 'HH:MM', '00:00' when none is written, and
+ *  null when the time cannot exist. The time normally follows the date; some clients put it first. */
+function timeBeside(s: string, start: number, end: number): string | null {
   const timeRe = new RegExp(TIME_SRC, 'i');
   const t = timeRe.exec(s.slice(end)) ?? timeRe.exec(s.slice(0, start));
   let hh = 0;
@@ -118,7 +128,35 @@ function parseDate(raw: string | undefined): string | null {
     if (half && hh >= 1 && hh <= 12) hh = (hh % 12) + (half === 'p' ? 12 : 0);
     if (hh > 23 || mm > 59) return null;
   }
-  return `${pad(y, 4)}-${pad(mo)}-${pad(d)}T${pad(hh)}:${pad(mm)}`;
+  return `${pad(hh)}:${pad(mm)}`;
+}
+
+const NUMERIC_DATE_RE = /(?<![\d/.-])(\d{1,2})([/.-])(\d{1,2})\2(\d{4})(?![\d/.-])/;
+const WEEKDAY_RE = /(?<![a-z])(sun|mon|tue|wed|thu|fri|sat)(?:s|day|sday|nesday|r|rs|rsday|urday)?(?![a-z])/i;
+const WEEKDAYS = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'];
+const daysIn = (y: number, mo: number): number => new Date(Date.UTC(y, mo, 0)).getUTCDate();
+
+/**
+ * An all-number date on the date line of a printed message ("Tue 12/15/2026 9:41 AM"), or null. It is read only
+ * when it can be read ONE way: day-then-month and month-then-day must not both be real dates (12/15 has no month
+ * 15; 03/04 could be March or April, so it is null). A weekday written beside it must be that day's weekday, or
+ * it is null. Four-digit year only. Nothing is assumed about the country the printer was set to.
+ */
+function parseNumericDate(raw: string): string | null {
+  const s = raw.replace(/\s+/g, ' ').trim();
+  const m = NUMERIC_DATE_RE.exec(s);
+  if (!m) return null;
+  const [a, b, y] = [Number(m[1]), Number(m[3]), Number(m[4])];
+  if (y < 1970) return null;
+  const readings = new Set<string>();
+  if (b >= 1 && b <= 12 && a >= 1 && a <= daysIn(y, b)) readings.add(`${pad(b)}-${pad(a)}`); // day, month
+  if (a >= 1 && a <= 12 && b >= 1 && b <= daysIn(y, a)) readings.add(`${pad(a)}-${pad(b)}`); // month, day
+  if (readings.size !== 1) return null;
+  const day = `${pad(y, 4)}-${[...readings][0] ?? ''}`;
+  const weekday = WEEKDAY_RE.exec(s);
+  if (weekday && WEEKDAYS[new Date(`${day}T00:00:00Z`).getUTCDay()] !== (weekday[1] ?? '').toLowerCase()) return null;
+  const time = timeBeside(s, m.index, m.index + m[0].length);
+  return time === null ? null : `${day}T${time}`;
 }
 
 // ───────────────────────────────────────────────────── people ─────────────────────────────────────────────────────
@@ -300,6 +338,17 @@ const QUOTED_RE = /^\s{0,3}>/;
 const FORWARD_SUBJECT_RE = /^\s*(?:fw|fwd)\s*:/i;
 const TZ_LEAD_RE = /^(?:[\s,]*(?:[+-]\d{4}|(?:GMT|UTC)(?:[+-]\d{1,2}(?::?\d{2})?)?|\([^)]{1,40}\))(?=[\s,]|$))*[\s,]*/;
 
+const PEOPLE_KEYS = new Set(['to', 'cc', 'bcc', 'reply-to']);
+const LEADING_ADDRESS_RE = new RegExp(`^<\\s*(?:mailto:)?${ADDR}\\s*>`, 'i');
+
+/** A recipient list that a PDF wrapped with no indent: the list so far ends in a separator, or the new line opens
+ *  with the "<address>" of the name the last line ended on. Anything else is not taken into the list. */
+function continuesPeople(soFar: string, line: string): boolean {
+  const t = line.trim();
+  if (!t || HEADER_LINE_RE.test(t)) return false;
+  return /[,;]\s*$/.test(soFar) || LEADING_ADDRESS_RE.test(t);
+}
+
 interface HeaderBlock {
   fields: Map<string, string>;
   /** Index of the first line after the block. */
@@ -319,7 +368,7 @@ function readHeaderBlock(lines: string[], start: number): HeaderBlock | null {
       if (fields.has(key)) break; // a second "From:" is the next email
       fields.set(key, (m[2] ?? '').trim());
       last = key;
-    } else if (last && /^[ \t]+\S/.test(line)) {
+    } else if (last && (/^[ \t]+\S/.test(line) || (PEOPLE_KEYS.has(last) && continuesPeople(fields.get(last) ?? '', line)))) {
       fields.set(last, `${fields.get(last) ?? ''} ${line.trim()}`); // a wrapped recipient list
     } else break;
   }
@@ -473,6 +522,274 @@ function recover(lines: string[], meta: Meta, forwarded: boolean, attachments: s
   return { older, own: { ...meta, lines: ownLines, forwarded } };
 }
 
+// ─────────────────────────────── printed to PDF: Gmail and Outlook print layouts ───────────────────────────────
+// [P104] Built from knowledge of the two print layouts. A PDF's text layer gives lines in drawing order: the sender
+// and the date of one printed message may be one line or two, in either order, and what the printer puts on every
+// page (the mail address bar, the page number, the time of printing, the window title) lands in the middle of a body.
+
+const PRINT_URL_SRC = 'https?://(?:mail\\.google\\.com/mail|outlook\\.(?:office|office365|live)\\.com)/\\S*';
+const PAGE_COUNT_SRC = '(?:Page\\s+)?\\d{1,3}\\s*(?:/|of)\\s*\\d{1,3}';
+const PRINT_STAMP_SRC = '\\d{1,2}[/.]\\d{1,2}[/.]\\d{2,4},?\\s+\\d{1,2}:\\d{2}(?::\\d{2})?(?:\\s*[AP]M)?';
+const PRINT_TITLE_SRC = '(?:Gmail - .+|.+ - Gmail|Mail - .+ - Outlook)';
+// Always the printer's, never a sentence a person wrote: taken out wherever they sit.
+const PRINT_URL_LINE_RE = new RegExp(`^(?:${PAGE_COUNT_SRC}\\s+)?${PRINT_URL_SRC}(?:\\s+${PAGE_COUNT_SRC})?$`, 'i');
+const PRINT_STAMPED_TITLE_RE = new RegExp(`^(?:${PRINT_STAMP_SRC}\\s+${PRINT_TITLE_SRC}|${PRINT_TITLE_SRC}\\s+${PRINT_STAMP_SRC})$`, 'i');
+const PAGE_OF_RE = /^Page \d{1,3} of \d{1,3}$/i;
+const QUOTED_HIDDEN_RE = /^\[Quoted text hidden\]$/i;
+// A person could have written these on a line of their own, so they are taken out only when the text also carries
+// a mail address bar or a stamped title, which says a browser printed it.
+const PRINT_TITLE_RE = new RegExp(`^${PRINT_TITLE_SRC}$`, 'i');
+const PRINT_STAMP_RE = new RegExp(`^${PRINT_STAMP_SRC}$`, 'i');
+const BARE_PAGE_COUNT_RE = /^(\d{1,3})\s*\/\s*(\d{1,3})$/;
+
+/** Take out what the printer added to each page. Words a person wrote are never changed. */
+function stripPrintFurniture(lines: string[]): string[] {
+  const always = (t: string): boolean => PRINT_URL_LINE_RE.test(t) || PRINT_STAMPED_TITLE_RE.test(t) || PAGE_OF_RE.test(t) || QUOTED_HIDDEN_RE.test(t);
+  const browser = lines.some((l) => PRINT_URL_LINE_RE.test(l.trim()) || PRINT_STAMPED_TITLE_RE.test(l.trim()));
+  const kept = lines.filter((line) => {
+    const t = line.trim();
+    if (always(t)) return false;
+    if (!browser) return true;
+    const count = BARE_PAGE_COUNT_RE.exec(t);
+    if (count && Number(count[1]) >= 1 && Number(count[1]) <= Number(count[2])) return false;
+    return !PRINT_TITLE_RE.test(t);
+  });
+  if (!browser) return kept;
+  // The time of printing on a line of its own. Outlook prints a message's own date the same way, so a line that
+  // is the date line of a printed message is kept.
+  const used = new Set<number>();
+  kept.forEach((line, i) => {
+    if (!PRINT_STAMP_RE.test(line.trim())) return;
+    let prev = i - 1;
+    if (prev >= 0 && isBlank(kept[prev])) prev--;
+    if (readPrintRow(kept, i) || (prev >= 0 && (readPrintRow(kept, prev)?.end ?? 0) > i)) used.add(i);
+  });
+  return kept.filter((line, i) => used.has(i) || !PRINT_STAMP_RE.test(line.trim()));
+}
+
+const BARE_LABEL_RE = /^\*{0,2}(From|Sent|Date|To|Cc|Bcc|Subject|Attachments|Reply-To|Importance)\s*:\*{0,2}\s*$/i;
+const BARE_FROM_RE = /^\*{0,2}From\s*:\*{0,2}\s*$/i;
+
+/**
+ * A printed header whose labels and values came out on separate lines ("From:" / the sender / "Sent:" / the date):
+ * each value goes back beside its label. Only from a bare "From:" line, and only when at least two labels are
+ * each followed by a value, so one lone label with body text under it is left alone.
+ */
+function joinSplitLabels(lines: string[]): string[] {
+  const out: string[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? '';
+    if (!BARE_FROM_RE.test(line)) {
+      out.push(line);
+      continue;
+    }
+    const block: string[] = [];
+    let pairs = 0;
+    let j = i;
+    while (j < lines.length) {
+      const label = lines[j] ?? '';
+      const value = lines[j + 1] ?? '';
+      if (BARE_LABEL_RE.test(label) && value.trim() !== '' && !HEADER_LINE_RE.test(value)) {
+        block.push(`${label.trim()} ${value.trim()}`);
+        pairs++;
+        j += 2;
+      } else if (HEADER_LINE_RE.test(label)) {
+        block.push(label);
+        j++;
+      } else break;
+    }
+    if (pairs >= 2) {
+      out.push(...block);
+      i = j - 1;
+    } else out.push(line);
+  }
+  return out;
+}
+
+/**
+ * Classic Outlook prints the name of the mailbox owner on the first line, above the newest email's header. That
+ * line is not an email. It is skipped only when it is exactly the name or the address of someone the thread's own
+ * header lines name; any other first line is kept and read as before.
+ */
+function afterMailboxLine(lines: string[], start: number): number {
+  const first = (lines[start] ?? '').replace(/\s+/g, ' ').trim().toLowerCase();
+  if (!first || first.length > 80 || HEADER_LINE_RE.test(lines[start] ?? '')) return start;
+  let j = firstNonBlank(lines, start + 1);
+  if (RULE_LINE_RE.test(lines[j] ?? '')) j = firstNonBlank(lines, j + 1);
+  const hb = readHeaderBlock(lines, j);
+  if (!hb || !hb.fields.has('from') || hb.fields.size < 3) return start;
+  for (const line of lines) {
+    const m = HEADER_LINE_RE.exec(line);
+    const key = (m?.[1] ?? '').toLowerCase();
+    if (key !== 'from' && key !== 'to' && key !== 'cc') continue;
+    for (const p of parsePeople(m?.[2])) if (p.name?.toLowerCase() === first || p.email === first) return j;
+  }
+  return start;
+}
+
+const PERSON_ONLY_RE = new RegExp(`^[^<>@]{0,100}<\\s*(?:mailto:)?${ADDR}\\s*>$`, 'i');
+const MESSAGE_COUNT_RE = /^\d{1,4} messages?$/i;
+const RECIPIENT_LINE_RE = /^(To|Cc|Bcc|Reply-To)\s*:[ \t]*(.*)$/i;
+
+/** A short line with a number in it and no address: where a printed message's date sits. Whether it READS as a
+ *  date is decided later; a line that does not is a date the rep is asked for, never a reason to merge two emails. */
+function isDateLine(line: string): boolean {
+  const t = line.trim();
+  return t.length >= 4 && t.length <= 60 && /\d/.test(t) && !/[<>@]/.test(t) && t.split(/\s+/).length <= 9 && !HEADER_LINE_RE.test(t) && !MESSAGE_COUNT_RE.test(t);
+}
+
+/** "<date> Name <address>" on one line (the date drawn first): the date ends at its time, the sender is the rest. */
+function splitDateFirst(line: string): [date: string, person: string] | null {
+  if (!line.endsWith('>')) return null;
+  for (const t of line.matchAll(new RegExp(TIME_SRC, 'gi'))) {
+    const cut = t.index + t[0].length;
+    const tail = line.slice(cut).trim();
+    if (PERSON_ONLY_RE.test(tail) && isDateLine(line.slice(0, cut))) return [line.slice(0, cut), tail];
+  }
+  return null;
+}
+
+/** "Name <address>" and nothing else on the line (not a date and a sender together). */
+const isPersonLine = (line: string): boolean => PERSON_ONLY_RE.test(line) && !splitDateFirst(line);
+
+interface PrintRow {
+  start: number;
+  /** Index of the first line of the message's body. */
+  end: number;
+  meta: Meta;
+}
+
+/**
+ * The head of one message as Gmail and Outlook on the web print it: "Name <address>" and the date (one line or
+ * two, either order), then a "To:" or "Cc:" line. All three are needed, and the sender must carry an address:
+ * a name with no address, or a name and a date with no recipient line under them, is not a message head.
+ */
+function readPrintRow(lines: string[], i: number): PrintRow | null {
+  const line = (lines[i] ?? '').trim();
+  if (!line || line.length > 260) return null;
+  const near = (from: number): number => firstNonBlank(lines, from, from + 1); // at most one blank line between
+  let person: string | null = null;
+  let date = '';
+  let next = i + 1;
+  const joined = /^(.*>)\s+([^<>]+)$/.exec(line);
+  const dateFirst = splitDateFirst(line);
+  if (joined && PERSON_ONLY_RE.test(joined[1] ?? '') && isDateLine(joined[2] ?? '')) {
+    person = joined[1] ?? '';
+    date = joined[2] ?? '';
+  } else if (dateFirst) {
+    [date, person] = dateFirst;
+  } else if (isPersonLine(line)) {
+    const j = near(i + 1);
+    if (isDateLine(lines[j] ?? '')) {
+      person = line;
+      date = (lines[j] ?? '').trim();
+      next = j + 1;
+    }
+  } else if (isDateLine(line)) {
+    const j = near(i + 1);
+    const below = (lines[j] ?? '').trim();
+    if (isPersonLine(below)) {
+      person = below;
+      date = line;
+      next = j + 1;
+    }
+  }
+  if (person === null) return null;
+  const from = parseOnePerson(person);
+  if (!from?.email) return null;
+
+  const fields = new Map<string, string>();
+  let last: string | null = null;
+  let j = near(next);
+  for (; j < lines.length; j++) {
+    const m = RECIPIENT_LINE_RE.exec((lines[j] ?? '').trim());
+    if (m) {
+      const key = (m[1] ?? '').toLowerCase();
+      if (fields.has(key)) break;
+      fields.set(key, (m[2] ?? '').trim());
+      last = key;
+    } else if (last && continuesPeople(fields.get(last) ?? '', lines[j] ?? '')) {
+      fields.set(last, `${fields.get(last) ?? ''} ${(lines[j] ?? '').trim()}`);
+    } else break;
+  }
+  if (fields.size === 0) return null;
+  const sentAt = parseDate(date) ?? parseNumericDate(date);
+  return { start: i, end: j, meta: { from, to: parsePeople(fields.get('to')), cc: parsePeople(fields.get('cc')), sentAt, subject: null } };
+}
+
+const FILE_SIZE_SRC = '\\d+(?:[.,]\\d+)?\\s?(?:bytes|[KMG]B?)';
+const FILE_NAME_SRC = '[^\\s@][^@]{0,118}\\.[A-Za-z][A-Za-z0-9]{1,4}';
+const FILE_AND_SIZE_RE = new RegExp(`^(${FILE_NAME_SRC})\\s+${FILE_SIZE_SRC}$`, 'i');
+const FILE_SIZE_RE = new RegExp(`^${FILE_SIZE_SRC}$`, 'i');
+const FILE_NAME_RE = new RegExp(`^${FILE_NAME_SRC}$`);
+
+/**
+ * Gmail lists a message's attachments under it: a file name with its size beside or under it ("quote.pdf", "120K").
+ * They are named for the rep and taken out of the body. Only from the END of the message, and only a name that has
+ * a size with it: a file name the sender wrote in a sentence, or alone on the last line, stays in the body.
+ */
+function takeListedAttachments(lines: string[], attachments: string[]): string[] {
+  const kept = [...lines];
+  const names: string[] = [];
+  const lastLine = (): string => {
+    while (kept.length > 0 && isBlank(kept[kept.length - 1])) kept.pop();
+    return (kept[kept.length - 1] ?? '').trim();
+  };
+  for (;;) {
+    const last = lastLine();
+    const both = FILE_AND_SIZE_RE.exec(last);
+    if (both && !(both[1] ?? '').includes('://')) {
+      names.unshift((both[1] ?? '').trim());
+      kept.pop();
+      continue;
+    }
+    const above = (kept[kept.length - 2] ?? '').trim();
+    if (FILE_SIZE_RE.test(last) && FILE_NAME_RE.test(above) && !above.includes('://')) {
+      names.unshift(above);
+      kept.splice(-2);
+      continue;
+    }
+    break;
+  }
+  if (names.length === 0) return lines;
+  if (/^\d{1,3} attachments?$/i.test(lastLine())) kept.pop();
+  for (const name of names) if (!attachments.includes(name)) attachments.push(name);
+  return kept;
+}
+
+/**
+ * A printed conversation, message by message, or null when the text has no printed message head in it. Each
+ * message's body goes through the same thread reader as a pasted email, so a quoted or forwarded email inside it
+ * is recovered with its own sender and date, and the same email printed and quoted is still one email.
+ */
+function readPrintedMessages(lines: string[], attachments: string[]): RawEmail[] | null {
+  const rows: PrintRow[] = [];
+  for (let i = 0; i < lines.length; i++) {
+    const row = readPrintRow(lines, i);
+    if (!row) continue;
+    rows.push(row);
+    i = row.end - 1;
+  }
+  const first = rows[0];
+  if (!first) return null;
+  const raws: RawEmail[] = [];
+  // Above the first message the printer puts the account, the subject and "3 messages". The subject is taken only
+  // when exactly one line is left for it. More than a title there is somebody's text: kept, and given to nobody.
+  const head = lines.slice(0, first.start);
+  const extra = head.map((l) => l.trim()).filter((t) => t !== '' && !/^gmail$/i.test(t) && !PERSON_ONLY_RE.test(t) && !MESSAGE_COUNT_RE.test(t));
+  let subject: string | null = null;
+  if (extra.length > 2) {
+    const r = recover(head, emptyMeta(), false, attachments, 0);
+    raws.push(...r.older, r.own);
+  } else if (extra.length === 1) subject = extra[0] ?? null;
+  rows.forEach((row, n) => {
+    const body = takeListedAttachments(lines.slice(row.end, rows[n + 1]?.start ?? lines.length), attachments);
+    const r = recover(body, { ...row.meta, subject }, false, attachments, 0);
+    raws.push(...r.older, r.own);
+  });
+  return raws;
+}
+
 // ──────────────────────────────────────────── de-duplicate, order, result ────────────────────────────────────────────
 
 const bodyKey = (body: string): string => body.toLowerCase().replace(/[\s>]+/g, ' ').trim();
@@ -522,10 +839,13 @@ function buildResult(raws: RawEmail[], attachments: string[]): EmailParseResult 
 
 /** A pasted email or thread, or the text taken from a PDF of one. */
 export function parseEmailText(text: string): EmailParseResult {
-  const lines = toLines(text);
-  if (!lines.some((l) => hasWords(l))) return { ok: false, reason: REASON_EMPTY };
+  const read = toLines(text);
+  if (!read.some((l) => hasWords(l))) return { ok: false, reason: REASON_EMPTY };
+  const lines = joinSplitLabels(stripPrintFurniture(read));
   const attachments: string[] = [];
-  const start = firstNonBlank(lines, 0);
+  const printed = readPrintedMessages(lines, attachments);
+  if (printed) return buildResult(printed, attachments);
+  const start = afterMailboxLine(lines, firstNonBlank(lines, 0));
   // Header lines at the very top describe the newest email. One lone "To: ..." line is not trusted as a header.
   const top = readHeaderBlock(lines, start);
   const trusted = top !== null && (top.fields.size >= 2 || parseOnePerson(top.fields.get('from') ?? '')?.email != null);
@@ -543,11 +863,12 @@ const LOOKS_HEADER_RE = /^(From|To|Cc|Subject|Date|Sent):\s*\S/i;
  * (a note can start with "Subject:"), and a chat export line does not start with a header.
  */
 export function looksLikeEmail(text: string): boolean {
-  const lines = normalizeText(text).split('\n');
+  const lines = joinSplitLabels(stripPrintFurniture(normalizeText(text).split('\n')));
   const keys = new Set<string>();
   let seen = 0;
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i] ?? '';
+    if (readPrintRow(lines, i)) return true; // a message as Gmail or Outlook prints it
     if (FORWARD_MARK_RE.test(line) || ORIGINAL_MARK_RE.test(line) || readIntro(lines, i)) return true;
     if (line.trim() === '' || seen >= 12) continue;
     seen++;

@@ -468,6 +468,33 @@ Built and tested on invented cases only. Open items, none of them fixed by guess
   registry and the two [P86] N+1 loops shipped on 30 Nov with [P96] (see their CLOSED notes above). Only
   `@fontsource/ibm-plex-sans-arabic` remains in `apps/web/package.json`.
 
+## [P104] Prompt 96 follow-up (owner, 23 Dec)
+
+- **Minimum per item:** every email thread, call transcript, typed note and voice note uses at least 2 messages; chats
+  unchanged. Terms 6.9 says "never less than two messages", version 2026-12-23 (published on the owner's instruction;
+  the lawyer file has the questions). A later reply added to a thread already on record also uses at least 2.
+- **Dates from an item's own date (emails and calls only):** `services/sources/item-dates.ts`, after the certified
+  resolver, which is unchanged. A day and month with no year: a deadline takes the coming one when it is no more than
+  six months ahead; a key date needs its weekday. "Next <weekday>" is worked out only when one day can be meant.
+  **Owner decision open:** "next Thursday" said on a Monday to Wednesday (or any case where the coming one is still in
+  the same week by either week start) is left for the rep, because it can mean this week or the one after. Say if it
+  should always mean the coming one. Meetings ("next Tuesday at 3") are not covered.
+- **Going quiet for chats:** the client's last message in the chat, not the import day (`services/import/
+  chat-contact.ts`). It had been the import day since chat import was built (23 Jul). Open: (1) existing clients are
+  not corrected, no backfill was written (the stored date also holds meetings and other touches; lowering it on deploy
+  would fire going-cold alerts and the 90-day "looks lost" rule); (2) moving a misfiled note or undoing an import still
+  recomputes the date from the note's created day; (3) emails and calls use the last message from anyone and only move
+  the date forward, so a NEW client made from an old thread still shows the day it was added.
+- **Gmail and Outlook print-to-PDF:** read by the email parser. Built from knowledge of the layouts, never tried on a
+  real printed file. An all-number date on a printed row is read only when it can be read one way (a day above 12).
+- **Not enough messages for a held note:** with some left but fewer than the note needs, the reply now says what it
+  needs and what is left (it said "You have no messages left", untrue with 1 left).
+- **Email threads still cost more than they earn when the emails are short** (see the cost table in the report):
+  the second call that writes the tips is about 40% of the cost. Moving it to the small model would fix it and needs
+  the tip cases scored first; not done.
+- **Accounts count for the 30-day notice:** needs the owner to run
+  `scripts/ops/run-backfill.sh --script terms-acceptance-audit` (read-only).
+
 ## [P102] Extraction on Sonnet 5.6 at medium; zero invented promises; "back" (owner, Prompt 97, 23 Dec)
 - **The gate rule today:** an invented promise in any pass fails the gate. Zero, not a rate. A clean run with fewer
   than 960 pooled extractions is provisional. The pooled 1.2% ceiling stays as a second net.

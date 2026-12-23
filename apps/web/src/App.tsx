@@ -463,6 +463,9 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
   });
   // [P36-1] A chat for a client who doesn't exist yet (or several chats) comes in from the Clients list.
   const [clientsAction, setClientsAction] = useState<'newFromChat' | 'importSeveral' | null>(null);
+  /** [P104 · owner, 23 Dec] a chat pasted or chosen in "Add a chat, an email or a call" on the way to a new client: carried into the chat import */
+  const [chatSeed, setChatSeed] = useState<File | null>(null);
+  useEffect(() => { if (clientsAction !== 'newFromChat') setChatSeed(null); }, [clientsAction]); // never reused by a later import
   // Connect WhatsApp: Settings' "Choose who Tovira follows" opens the screen on its picker.
   const [connectPicker, setConnectPicker] = useState(false);
   // [P36-3] First-run: "New client from a chat" finishes on the batch summary + Open Book Scan (Day One).
@@ -1074,12 +1077,13 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
             <Page testId="clients-action" label={clientsAction === 'newFromChat' ? 'New client from a chat' : 'Import several chats'}>
               <PageHeader
                 title={clientsAction === 'newFromChat' ? 'New client from a chat' : 'Import several chats'}
-                back={{ label: 'Clients', onBack: () => { setClientsAction(null); setOnboardingImport(false); setStagedImport(null); } }}
+                back={{ label: 'Clients', onBack: () => { setClientsAction(null); setOnboardingImport(false); setStagedImport(null); setChatSeed(null); } }}
               />
               {clientsAction === 'newFromChat'
                 ? <BulkImport
                     key={stagedImport ? `staged-${stagedImport}` : 'single'} api={bulkImportApi} single onSubscribe={startCheckout} onOpenSubscription={openSubscription}
                     {...(stagedImport ? { stagedBatchId: stagedImport } : {})}
+                    {...(chatSeed && !stagedImport ? { initialFile: chatSeed } : {})}
                     onOpenBookScan={() => { loadSeeding(); setClientsAction(null); setOnboardingImport(false); setView('bookscan'); }}
                     onClientReady={onboardingImport ? undefined : (id) => void openImportedClient(id)}
                   />
@@ -1183,7 +1187,7 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
             onSaveRecording={(clientId, blob, recordedAt) => outbox.enqueue({ id: randomId(), clientId, blob, createdAt: recordedAt }).then(() => undefined)}
             onDone={openAfterNewClient}
             onSent={(c, kind) => announce(kind, c.name)} // [P65]
-            onImportChat={() => setClientsAction('newFromChat')}
+            onImportChat={(seed) => { setChatSeed(seed?.file ?? (seed?.text ? new File([seed.text], 'WhatsApp chat.txt', { type: 'text/plain' }) : null)); setClientsAction('newFromChat'); }}
             onImportSeveral={() => setClientsAction('importSeveral')}
             onConnectWhatsApp={() => { setConnectPicker(false); navigate('connect'); }}
           />

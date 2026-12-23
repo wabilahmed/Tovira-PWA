@@ -20,6 +20,7 @@ function fakeClients(seed: ClientRecord[] = []): ClientRepository & { all: Clien
       return c;
     },
     touch: async () => {},
+    setLastTouched: async () => {}, // [P104] a chat sets the going-quiet date from the client's last message
   } as unknown as ClientRepository & { all: ClientRecord[] };
 }
 function fakeNotes(): NoteRepository & { all: NoteRecord[] } {

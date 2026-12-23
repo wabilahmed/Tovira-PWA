@@ -2,6 +2,7 @@ import type { CacheTtl, ModelClient } from '../../ports/model.js';
 import type { ClientRepository } from '../../ports/client-repository.js';
 import { isThreadSource, promptSourceOf, type NoteRepository, type NoteRecord } from '../../ports/note-repository.js';
 import { addCopiedIn, checkTranscriptClarity } from '../sources/post-extract.js';
+import { resolveItemDates } from '../sources/item-dates.js';
 import type { FactsRepository } from '../../ports/facts-repository.js';
 import type { Embedder } from '../../ports/embedder.js';
 import type { ImportedMessage } from '../../ports/note-repository.js';
@@ -571,6 +572,12 @@ export class ExtractionService {
       resolveExtractionDates(extraction, referenceDate, noteId, { dayFirst: note.source === 'whatsapp_export' });
       // [P101 · owner, Prompt 96] The two new sources, checked at write time (no model call, no prompt change):
       // a call transcript's unclear dates are cleared and marked to check; an email's copied-in people are recorded.
+      // [P104 · owner, 23 Dec] An email or a call has a firm date of its own: a day and month with no year, and a
+      // "next <weekday>" that can mean one day only, are worked out from it. Anything unclear stays empty (the rep is asked).
+      if (note.source === 'email' || note.source === 'call_transcript') {
+        const filled = resolveItemDates(extraction);
+        if (filled > 0) console.info(`[item-dates] note ${noteId}: ${filled} date(s) worked out from the item's own date`);
+      }
       if (note.source === 'call_transcript') {
         const unclear = checkTranscriptClarity(extraction);
         if (unclear > 0) console.info(`[transcript-check] note ${noteId}: ${unclear} item(s) marked to check`);

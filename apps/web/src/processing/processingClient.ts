@@ -13,7 +13,7 @@ export interface ProcessingItem {
   state: 'working' | 'held' | 'done' | 'failed';
   stage?: 'waiting' | 'transcribing' | 'reading';
   /** A chat: its messages. [P101] A typed note, an email, a call and a transcribed voice note: the messages it uses
-   *  (1 per 140 characters). Absent until the length is known (a voice note not transcribed yet). */
+   *  (1 per 140 characters, at least 2 [P104]). Absent until the length is known (a voice note not transcribed yet). */
   messageCount?: number;
   etaMinutes?: number;
   hold?: 'subscribe' | 'payment' | 'messages'; // [P84-9] 'messages': more to read than is left; [P99] no 'allowance': nothing waits for cost

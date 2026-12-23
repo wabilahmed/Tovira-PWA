@@ -1058,3 +1058,21 @@ describe('[P100-F5b · owner, Prompt 94 small fixes] the rep can hide a number u
     expect(store.kept(r.userId)).toEqual({ unsaved: [], blocked: [], hidden: [] });
   });
 });
+
+// [P104 · owner, 23 Dec] "Going quiet, for chats: use the date of the client's last message in the chat, not the import day."
+describe('[P104] going quiet uses the client\'s last message, for the feed too', () => {
+  it('a conversation read from the feed dates the client by their own last message, not the rep\'s and not the read', async () => {
+    const r = await rep(); await connect(r); await follow(r, [NADIA]);
+    await inbound(NADIA, ask(1));
+    const clientLast = now;
+    now += 10 * 60_000; await echo(NADIA, 'Yes, I will send the quote for order 1 tomorrow morning');
+    const repLast = now;
+    await quiet();
+    const notes = await notesOf(r, 'Nadia Ferro');
+    expect(notes).toHaveLength(1);
+    const nadia = (await deps.clients.listByUser(r.userId)).find((c) => c.name === 'Nadia Ferro')!;
+    expect(nadia.lastTouchedAt).toBe(clientLast); // exact: the feed's times are written in the rep's own time zone
+    expect(nadia.lastTouchedAt).toBeLessThan(repLast); // NEGATIVE: not the rep's later message
+    expect(nadia.lastTouchedAt).toBeLessThan(now); // NEGATIVE: not the moment it was read
+  });
+});

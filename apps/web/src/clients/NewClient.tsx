@@ -48,7 +48,8 @@ export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, 
   onDone: (clientId: string, created: ClientSummary | null) => void;
   /** [P65] a voice note or a typed note was sent with it, so the app can say it is reading it */
   onSent?: (client: { id: string; name: string }, kind: 'voice' | 'typed') => void;
-  onImportChat: () => void;
+  /** [P104] With a seed: the chat the rep already pasted or chose in "Add a chat, an email or a call". */
+  onImportChat: (seed?: { text?: string; file?: File }) => void;
   onImportSeveral: () => void;
   /** Connect WhatsApp, the second way to bring chats in (only offered when the feature exists for the rep). */
   onConnectWhatsApp?: () => void;
@@ -250,7 +251,7 @@ export function NewClient({ open, onClose, api, startRecorder, onSaveRecording, 
               initialFileName={initialSource?.fileName || undefined}
               stagedId={initialSource?.stagedId}
               onAdded={(added) => { reset(); onSourceAdded?.(added); }}
-              onChat={() => { close(); onImportChat(); }}
+              onChat={(input) => { close(); onImportChat(input); }}
               onCancel={() => (initialSource ? close() : setStep('menu'))}
             />
           </div>

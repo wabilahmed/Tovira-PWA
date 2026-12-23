@@ -26,17 +26,20 @@ export function messagesToRead(messages: ImportedMessage[]): number {
  * [P101 · owner, Prompt 96, 22 Dec] What an item counts for.
  *   - A WhatsApp chat: unchanged. One chat message counts as 1, after chatter is stripped.
  *   - An email thread, a call transcript, a typed note and a voice note: 1 message per 140 characters of the text
- *     Tovira reads, rounded up, never less than 1. A voice note counts the characters of its transcript.
+ *     Tovira reads, rounded up, never less than 2 [P104, below; it said 1]. A voice note counts the characters of its transcript.
  *   - One item can use at most 3,000 messages (420,000 characters).
  * This replaces "every typed note and voice note counts as 1 message" [P99] and the 5,000-character note limit.
+ * [P104 · owner, Prompt 96 follow-up, 23 Dec] MINIMUM PER ITEM: every email thread, call transcript, typed note and
+ * voice note uses at least 2 messages. Chats unchanged. (Reading one costs a fixed amount however short it is.)
  */
+export const ITEM_MIN_MESSAGES = 2;
 export const CHARS_PER_MESSAGE = 140;
 export const ITEM_MAX_MESSAGES = 3_000;
 export const ITEM_MAX_CHARS = ITEM_MAX_MESSAGES * CHARS_PER_MESSAGE; // 420,000
 export const ITEM_TOO_LONG_MESSAGE = 'This is longer than Tovira can read in one go. Your text is still here. Split it into two or more parts and add each one.';
 
 export function messagesForChars(chars: number): number {
-  return Math.max(1, Math.ceil(chars / CHARS_PER_MESSAGE));
+  return Math.max(ITEM_MIN_MESSAGES, Math.ceil(chars / CHARS_PER_MESSAGE));
 }
 export function itemOverCap(chars: number): boolean {
   return chars > ITEM_MAX_CHARS;

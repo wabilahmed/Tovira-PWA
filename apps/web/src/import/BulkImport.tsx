@@ -20,7 +20,7 @@ export const BULK_MAX_UPLOAD_BYTES = 10_000_000;
 
 type Step = 'pick' | 'uploading' | 'review' | 'ack' | 'progress';
 
-export function BulkImport({ api, pollMs = 400, onSubscribe, onOpenBookScan, single = false, onClientReady, onOpenSubscription, title, stagedBatchId }: {
+export function BulkImport({ api, pollMs = 400, onSubscribe, onOpenBookScan, single = false, onClientReady, onOpenSubscription, title, stagedBatchId, initialFile }: {
   api: BulkImportApi; pollMs?: number; onSubscribe?: (plan: Plan) => void; onOpenBookScan?: () => void;
   /** [P39] A heading, only where no PageHeader already names the screen (the first-run guide). */
   title?: string;
@@ -34,6 +34,9 @@ export function BulkImport({ api, pollMs = 400, onSubscribe, onOpenBookScan, sin
   /** [P67] A chat sent to Tovira on WhatsApp, already staged by the server: open straight on its review (the confirm
    *  step). Nothing has been read; the rep confirms who it's with here, exactly as after choosing the file. */
   stagedBatchId?: string;
+  /** [P104 · owner, 23 Dec] A chat the rep already pasted or chose in "Add a chat, an email or a call": read it
+   *  straight away, so nothing is pasted or chosen twice. */
+  initialFile?: File;
 }): JSX.Element {
   const [step, setStep] = useState<Step>('pick');
   const [chosen, setChosen] = useState<Array<{ name: string; size: number }>>([]);
@@ -86,6 +89,15 @@ export function BulkImport({ api, pollMs = 400, onSubscribe, onOpenBookScan, sin
     })();
     return () => { cancelled = true; };
   }, [stagedBatchId, api]);
+
+  // [P104] Handed over from "Add a chat, an email or a call": the same upload and review as a chosen file, once.
+  const handedOver = useRef(false);
+  useEffect(() => {
+    if (!initialFile || stagedBatchId || handedOver.current) return;
+    handedOver.current = true;
+    setChosen([{ name: initialFile.name, size: initialFile.size }]);
+    void startBatch([initialFile]);
+  }, [initialFile, stagedBatchId]);
 
   function onPick(list: FileList | null): void {
     setError(null);

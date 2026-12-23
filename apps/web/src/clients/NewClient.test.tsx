@@ -93,13 +93,15 @@ describe('[P57] + New client', () => {
     fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'x'.repeat(13_440) } });
     expect(screen.getByTestId('uses-line')).toHaveTextContent('This will use about 96 messages. You have 4,200 left.');
     fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'Wants delivery in March.' } });
-    expect(screen.getByTestId('uses-line')).toHaveTextContent('This will use about 1 message. You have 4,200 left.');
+    // [P104 · owner, 23 Dec] Pin moved: "every email thread, call transcript, typed note and voice note uses at least 2 messages. Chats unchanged."
+    expect(screen.getByTestId('uses-line')).toHaveTextContent('This will use about 2 messages. You have 4,200 left.');
   });
   it('NEGATIVE: messages left not known yet: only what it will use', async () => {
     const { user } = setup();
     await user.click(screen.getByRole('button', { name: /^Type it/ }));
     fireEvent.change(screen.getByLabelText('Notes'), { target: { value: 'Wants delivery in March.' } });
-    expect(screen.getByTestId('uses-line').textContent).toBe('This will use about 1 message.');
+    // [P104 · owner, 23 Dec] Pin moved: "every email thread, call transcript, typed note and voice note uses at least 2 messages. Chats unchanged."
+    expect(screen.getByTestId('uses-line').textContent).toBe('This will use about 2 messages.');
   });
 
   it('NEGATIVE: a duplicate is a question; "Add to Sara Khan" adds the note to her client and creates nothing; "Create new" makes a separate one', async () => {
@@ -295,6 +297,21 @@ describe('[P101] + New client: Add an email or a call', () => {
     fireEvent.change(screen.getByLabelText('Paste it here'), { target: { value: '[01/12/2026, 09:15] Layla Haddad: Hello' } });
     await user.click(screen.getByRole('button', { name: 'Continue' }));
     await waitFor(() => expect(onImportChat).toHaveBeenCalled());
+  });
+  // [P104 · owner, 23 Dec] "A chat pasted into the new Add screen carries its text into the chat import."
+  it('[P104] the pasted chat is carried into the chat import: the rep does not paste it twice', async () => {
+    const api = { ...sources(), preview: vi.fn(async () => ({ ok: true as const, kind: 'chat' as const, message: '' })) };
+    const { user, onImportChat } = setup({}, undefined, { sources: api });
+    await user.click(screen.getByRole('button', { name: /^Add an email or a call/ }));
+    fireEvent.change(screen.getByLabelText('Paste it here'), { target: { value: '[01/12/2026, 09:15] Layla Haddad: Hello\n[01/12/2026, 09:16] Sam Karimi: Hi Layla' } });
+    await user.click(screen.getByRole('button', { name: 'Continue' }));
+    await waitFor(() => expect(onImportChat).toHaveBeenCalledWith({ text: '[01/12/2026, 09:15] Layla Haddad: Hello\n[01/12/2026, 09:16] Sam Karimi: Hi Layla' }));
+  });
+  it('[P104] NEGATIVE: "Import a WhatsApp chat" chosen from the menu carries nothing', async () => {
+    const { user, onImportChat } = setup({}, undefined, { sources: sources() });
+    await user.click(screen.getAllByRole('button', { name: /WhatsApp chat/i })[0]!);
+    expect(onImportChat).toHaveBeenCalledTimes(1);
+    expect(onImportChat.mock.calls[0]).toEqual([]);
   });
   it('a file sent to Tovira\'s WhatsApp number opens straight on the flow, with its text', async () => {
     const api = sources();

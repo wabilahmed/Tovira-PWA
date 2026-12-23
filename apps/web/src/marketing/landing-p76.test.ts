@@ -24,8 +24,11 @@ const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace
 const style = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
 
 const FAQ: Array<[string, string]> = [
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (a new first question, and "Who is it not for?" expected "Call-centre teams on recorded calls. Tovira is for people who sell through chat: a few clients for years, or hundreds at once.")
+  ['Does it read my email or listen to my calls?', 'No. Tovira does not connect to your mailbox and does not record calls. You paste or upload an email or a transcript when you want it remembered.'],
   ['Do I have to connect my WhatsApp?', 'No. You export a chat and send Tovira the file.'],
-  ['Who is it not for?', 'Call-centre teams on recorded calls. Tovira is for people who sell through chat: a few clients for years, or hundreds at once.'],
+  ['Who is it not for?', 'Call-centre teams. Tovira is for people who sell through relationships: a few clients for years, or hundreds at once.'],
   // [P98 · owner, Prompt 93, 7 Dec] moved: a third question (this list held the first two)
   ['Can I use Tovira as an app?', 'Yes. Add it to your home screen and it opens like any other app.'],
 ];

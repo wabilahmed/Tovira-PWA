@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildZip, iphoneZipWithoutMedia } from '../whatsapp/__fixtures__/iphone-export-zip.js';
 import { docxText, pdfText, readMsg, readSourceFile, sniffFileKind, type FileTextResult } from './file-text.js';
+import { looksLikeEmail, parseEmailText } from './email-parse.js';
 
 /**
  * [P101] An uploaded file's BYTES become text. Every fixture here is built in code (no binary file committed) and every
@@ -637,5 +638,134 @@ describe('caps', () => {
     refused(await readSourceFile(buildDocx(p(r('Sam Karimi: Thanks for making the time, Layla.'))), { maxTextChars: 30 }));
     refused(await readSourceFile(msgBytes(), { maxTextChars: 30 }));
     expect((await readSourceFile(bytesOf(PLAIN), { maxTextChars: PLAIN.length })).ok).toBe(true);
+  });
+});
+
+// ───────────────────────────── a conversation printed to PDF ─────────────────────────────
+
+/**
+ * [P104] A PDF in the shape Gmail and Outlook print a conversation, built in code, read back through the real PDF
+ * reader and then the email reader. These pages are drawn from knowledge of the two print layouts: they are NOT a
+ * real printed file. Everyone in them is invented.
+ */
+describe('a conversation printed to PDF, through the PDF reader and the email reader', () => {
+  const LAYLA = 'layla@haddad-interiors.example';
+  const SAM = 'sam@northwind.example';
+  const OMAR = 'omar.aziz@haddad-interiors.example';
+  /** One page: each item is [x, y, text], drawn in the order given. */
+  const page = (items: [number, number, string][]): string =>
+    ['BT /F1 10 Tf', ...items.map(([x, y, t]) => `1 0 0 1 ${x} ${y} Tm (${t.replace(/[\\()]/g, '\\$&')}) Tj`), 'ET'].join('\n');
+  const emailsOf = async (pages: string[]) => {
+    const pdf = accepted(await readSourceFile(buildPdf(pages)));
+    expect(pdf.kind).toBe('pdf');
+    expect(looksLikeEmail(pdf.text)).toBe(true);
+    const r = parseEmailText(pdf.text);
+    if (!r.ok) throw new Error(r.reason);
+    return r.thread;
+  };
+  const flat = (s: string): string => s.replace(/\s+/g, ' ').trim();
+
+  it('Gmail: two messages over two pages, the date drawn before the sender in one and after it in the other', async () => {
+    const url = 'https://mail.google.com/mail/u/0/?ik=4f0c2d9a1b&view=pt&search=all';
+    const t = await emailsOf([
+      page([
+        [40, 770, '12/16/26, 8:15 AM'], [250, 770, 'Gmail - Oak panels for the lobby'],
+        [40, 740, `Sam Karimi <${SAM}>`],
+        [40, 716, 'Oak panels for the lobby'],
+        [40, 702, '2 messages'],
+        [400, 670, 'Mon, Dec 14, 2026 at 9:41 AM'], [40, 670, `Layla Haddad <${LAYLA}>`], // the right column first
+        [40, 656, `To: Sam Karimi <${SAM}>`],
+        [40, 636, 'Can you deliver forty oak panels before the end of the month?'],
+        [40, 600, `Sam Karimi <${SAM}>`], [400, 600, 'Mon, Dec 14, 2026 at 11:05 AM'],
+        [40, 586, `To: Layla Haddad <${LAYLA}>`],
+        [40, 572, `Cc: Omar Aziz <${OMAR}>`],
+        [40, 552, 'Yes. I will send the revised quote on Thursday. The first twenty panels'],
+        [40, 30, url], [560, 30, '1/2'],
+      ]),
+      page([
+        [40, 770, '12/16/26, 8:15 AM'], [250, 770, 'Gmail - Oak panels for the lobby'],
+        [40, 740, 'can leave our warehouse next week.'],
+        [40, 726, '[Quoted text hidden]'],
+        [40, 700, 'revised-quote.pdf'],
+        [40, 688, '120K'],
+        [40, 30, url], [560, 30, '2/2'],
+      ]),
+    ]);
+    expect(t.emails).toHaveLength(2);
+    expect(t.emails[0]).toMatchObject({
+      from: { name: 'Layla Haddad', email: LAYLA }, to: [{ name: 'Sam Karimi', email: SAM }], cc: [], sentAt: '2026-12-14T09:41',
+      subject: 'Oak panels for the lobby', body: 'Can you deliver forty oak panels before the end of the month?',
+    });
+    expect(t.emails[1]).toMatchObject({ from: { name: 'Sam Karimi', email: SAM }, cc: [{ name: 'Omar Aziz', email: OMAR }], sentAt: '2026-12-14T11:05' });
+    expect(flat(t.emails[1]!.body)).toBe('Yes. I will send the revised quote on Thursday. The first twenty panels can leave our warehouse next week.');
+    expect(t.attachments).toEqual(['revised-quote.pdf']);
+    // NEGATIVE: nothing the printer added is in a body
+    expect(t.emails.map((e) => e.body).join('\n')).not.toMatch(/mail\.google|Gmail|8:15|[12]\/2|Quoted text|120K|2 messages/);
+  });
+
+  it('Outlook on the web: the sender line, the date line under it, and the page furniture', async () => {
+    const t = await emailsOf([
+      page([
+        [40, 770, '12/16/26, 8:15 AM'], [250, 770, 'Mail - Sam Karimi - Outlook'],
+        [40, 740, 'Re: Site visit'],
+        [40, 716, `Layla Haddad <${LAYLA}>`],
+        [40, 702, 'Tue 12/15/2026 9:41 AM'],
+        [40, 688, `To: Sam Karimi <${SAM}>`],
+        [40, 674, `Cc: Omar Aziz <${OMAR}>`],
+        [40, 650, 'Thursday at ten works for the site visit.'],
+        [40, 30, 'https://outlook.office.com/mail/inbox/id/AAQkADk3ZmE0LTQ5'], [560, 30, '1/1'],
+      ]),
+    ]);
+    expect(t.emails).toHaveLength(1);
+    expect(t.emails[0]).toMatchObject({
+      from: { name: 'Layla Haddad', email: LAYLA }, to: [{ name: 'Sam Karimi', email: SAM }], cc: [{ name: 'Omar Aziz', email: OMAR }],
+      sentAt: '2026-12-15T09:41', subject: 'Re: Site visit', body: 'Thursday at ten works for the site visit.',
+    });
+  });
+
+  it('NEGATIVE, Outlook on the web: a date line that reads two ways comes back with no date, never a guessed one', async () => {
+    const t = await emailsOf([
+      page([
+        [40, 740, 'Re: Site visit'],
+        [40, 716, `Layla Haddad <${LAYLA}>`],
+        [40, 702, 'Tue 03/04/2026 9:41 AM'],
+        [40, 688, `To: Sam Karimi <${SAM}>`],
+        [40, 650, 'Thursday at ten works for the site visit.'],
+      ]),
+    ]);
+    expect(t.emails).toHaveLength(1);
+    expect(t.emails[0]).toMatchObject({ from: { email: LAYLA }, sentAt: null, body: 'Thursday at ten works for the site visit.' });
+  });
+
+  it('classic Outlook: the mailbox owner on the first line, labels and values in two columns, two pages', async () => {
+    const t = await emailsOf([
+      page([
+        [40, 770, 'Sam Karimi'],
+        [40, 740, 'From:'], [130, 740, `Layla Haddad <${LAYLA}>`],
+        [40, 726, 'Sent:'], [130, 726, 'Tuesday, December 15, 2026 9:41 AM'],
+        [40, 712, 'To:'], [130, 712, `Sam Karimi <${SAM}>`],
+        [40, 698, 'Cc:'], [130, 698, `Omar Aziz <${OMAR}>`],
+        [40, 684, 'Subject:'], [130, 684, 'RE: Tile samples'],
+        [40, 660, 'Two samples of the grey tile will do. Please send them to the'],
+        [280, 30, 'Page 1 of 2'],
+      ]),
+      page([
+        [40, 770, 'site office.'],
+        [40, 740, 'From:'], [130, 740, `Sam Karimi <${SAM}>`],
+        [40, 726, 'Sent:'], [130, 726, '14 December 2026 16:20'],
+        [40, 712, 'To:'], [130, 712, `Layla Haddad <${LAYLA}>`],
+        [40, 698, 'Subject:'], [130, 698, 'Tile samples'],
+        [40, 674, 'How many tile samples do you need?'],
+        [280, 30, 'Page 2 of 2'],
+      ]),
+    ]);
+    expect(t.emails).toHaveLength(2);
+    expect(t.emails[0]).toMatchObject({ from: { name: 'Sam Karimi', email: SAM }, sentAt: '2026-12-14T16:20', subject: 'Tile samples', body: 'How many tile samples do you need?' });
+    expect(t.emails[1]).toMatchObject({
+      from: { name: 'Layla Haddad', email: LAYLA }, to: [{ name: 'Sam Karimi', email: SAM }], cc: [{ name: 'Omar Aziz', email: OMAR }],
+      sentAt: '2026-12-15T09:41', subject: 'RE: Tile samples',
+    });
+    expect(flat(t.emails[1]!.body)).toBe('Two samples of the grey tile will do. Please send them to the site office.');
+    expect(t.emails.map((e) => e.body).join('\n')).not.toMatch(/Page \d of \d|^Sam Karimi$/m);
   });
 });

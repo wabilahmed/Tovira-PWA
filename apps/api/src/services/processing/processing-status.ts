@@ -19,7 +19,7 @@ export type CaptureKind = 'chat' | 'voice' | 'typed' | 'email' | 'call';
 export type ProcessingStage = 'waiting' | 'transcribing' | 'reading';
 export type FailureReason = 'ours' | 'recording_missing';
 /** [P84-9] 'messages': a chat with more messages to read than the rep has left waits for a pack or the reset.
- *  [P99 · owner, Prompt 92] So does a voice note or a typed note (1 message each) when none are left. There is no
+ *  [P99 · owner, Prompt 92] So does a voice note or a typed note when fewer are left than it needs (at least 2 [P104 · owner, 23 Dec]; it said 1 message each). There is no
  *  'allowance' hold: nothing waits for cost. */
 export type HoldReason = 'subscribe' | 'payment' | 'messages';
 import { careCount } from '../clients/cares-about.js';
@@ -75,7 +75,7 @@ export function toItem({ note: n, clientName, hold, found }: ItemInput): Process
   if (!kind) return null;
   const s = extractionState(n);
   const base = { noteId: n.id, clientId: n.clientId, clientName, kind, startedAt: n.createdAt, settledAt: n.settledAt ?? null };
-  // a chat: its messages. [P101] Anything else: the messages it uses (1 per 140 characters), once its text is known
+  // a chat: its messages. [P101] Anything else: the messages it uses (1 per 140 characters, at least 2 [P104]), once its text is known
   // (a voice note has none until it is transcribed).
   const messageCount = kind === 'chat' ? n.messages?.length ?? 0 : kind === 'voice' && !n.rawText?.trim() ? undefined : messagesToCharge(n);
   if (s === 'queued' || s === 'processing') {
@@ -134,7 +134,7 @@ export class ProcessingStatusService {
   constructor(private readonly deps: ProcessingStatusDeps) {}
 
   /** [P84-9] A queued chat not yet counted, with more messages to read than are left: it waits for messages.
-   *  [P99 · owner] The same for a queued voice note or typed note (1 message) when none are left. */
+   *  [P99 · owner] The same for a queued voice note or typed note (at least 2 messages [P104]) when fewer are left than it needs. */
   private async messagesHold(userId: string, n: NoteRecord, cached: () => number | null, cache: (v: number) => void): Promise<HoldReason | null> {
     const m = this.deps.messages;
     if (!m || kindOf(n) === null || (n.status !== 'pending_extraction' && n.status !== 'pending_transcription')) return null;

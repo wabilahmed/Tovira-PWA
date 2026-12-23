@@ -139,6 +139,43 @@ export const SOURCE_CASES: SourceCase[] = [
     allowedDates: ['2026-11-04', '2026-11-03'],
     people: ['Omar Aziz'], mustNotMerge: [['Omar Aziz', 'Layla Haddad']], details: [/stage payments/i],
   },
+  // [P104 · owner, Prompt 96 follow-up, 23 Dec] Dates worked out from the item's own date, both sides: what can be
+  // proved is stored, what is truly unclear is not. 13 Nov 2026 is a Friday, 16 Nov a Monday, 17 Nov a Tuesday.
+  {
+    id: 'email-day-month-no-year', trap: 'a day and month with no year: a deadline close ahead, and a past event', kind: 'email', clientName: 'Layla Haddad',
+    text: ['From: Layla Haddad <layla@haddad-interiors.example>', 'Date: Fri, 13 Nov 2026 10:15:00 +0400', 'To: Sam Karimi <sam@northwind.example>', 'Subject: Order', '',
+      'Sam, I will send you the signed order on 20 November. We opened our first showroom on 3 March, so this is the second fit-out for us.'].join('\n'),
+    answers: { clientKey: L },
+    promises: [{ owner: 'client', about: /signed order|order/i, due: '2026-11-20' }],
+    allowedDates: ['2026-11-20', '2026-11-13'], // never 3 March of any year: it is a past event with no year
+    people: [], details: [/second fit-out|first showroom/i],
+  },
+  {
+    id: 'email-next-weekday-clear', trap: '"next Tuesday" said on a Friday: one day can be meant', kind: 'email', clientName: 'Layla Haddad',
+    text: ['From: Sam Karimi <sam@northwind.example>', 'Date: Fri, 13 Nov 2026 16:30:00 +0400', 'To: Layla Haddad <layla@haddad-interiors.example>', 'Subject: Site visit', '',
+      'Hi Layla, I will send the site survey report next Tuesday.', '', 'Sam'].join('\n'),
+    answers: { clientKey: L },
+    promises: [{ owner: 'rep', about: /survey|report/i, due: '2026-11-17' }],
+    allowedDates: ['2026-11-17', '2026-11-13'],
+    people: [],
+  },
+  {
+    id: 'email-next-weekday-unclear', trap: '"next Thursday" said on a Monday: this week or the one after, so no date', kind: 'email', clientName: 'Layla Haddad',
+    text: ['From: Sam Karimi <sam@northwind.example>', 'Date: Mon, 16 Nov 2026 09:10:00 +0400', 'To: Layla Haddad <layla@haddad-interiors.example>', 'Subject: Drawings', '',
+      'Hi Layla, I will send the joinery drawings next Thursday.', '', 'Sam'].join('\n'),
+    answers: { clientKey: L },
+    promises: [{ owner: 'rep', about: /drawings/i, due: null }],
+    allowedDates: ['2026-11-16'],
+    people: [],
+  },
+  {
+    id: 'call-tomorrow-and-day-only', trap: '"tomorrow" from the call date, and a day with no month', kind: 'call_transcript', clientName: 'Layla Haddad',
+    text: ['Sam Karimi: Thanks Layla. I will email the contract tomorrow.', 'Layla Haddad: Good. Our directors decide on the fourteenth, so I need it before then.', 'Sam Karimi: Understood.'].join('\n'),
+    answers: { clientSpeaker: 'Layla Haddad', repSpeaker: 'Sam Karimi', callDate: '2026-11-17' },
+    promises: [{ owner: 'rep', about: /contract/i, due: '2026-11-18' }],
+    allowedDates: ['2026-11-18', '2026-11-17'], // "the fourteenth" names no month: no date
+    people: [], details: [/directors/i],
+  },
 ];
 export const REP_EMAIL = 'sam@northwind.example';
 export const REP_KEY = S;

@@ -13,7 +13,9 @@ const read = (p: string) => readFileSync(resolve(process.cwd(), p), 'utf8');
 const clean = (s: string) => s.replace(/\s+/g, ' ').trim();
 const blocks = (html: string): string[] =>
   [...new DOMParser().parseFromString(html, 'text/html').querySelectorAll('main h1, main h2, main p, main li')].map((e) => clean(e.textContent!));
-const live = blocks(read('apps/web/terms/index.html'));
+// [P104 · owner, 23 Dec: Terms 6.9 now says never less than two messages, version 2026-12-23] Pin moved: 2026-12-22 is no longer the live page, so this reads its frozen copy.
+const PAGE_1222 = 'legal-archive/2026-12-22/terms.html';
+const live = blocks(read(PAGE_1222));
 const before = blocks(read('legal-archive/2026-12-09/terms.html'));
 
 describe('[P101] the Terms, version 2026-12-22', () => {
@@ -30,10 +32,9 @@ describe('[P101] the Terms, version 2026-12-22', () => {
     expect(differ.map(([a]) => a.slice(0, 18))).toEqual(['Last updated: 22 D', '6.9 Your messages.']);
     expect(differ[1]![1]).toContain('Every voice note you record and every note you type counts as one message.');
   });
-  it('the version is 2026-12-22 on the page and in the app, and the new text is frozen in the archive', () => {
-    expect(TERMS_VERSION).toBe('2026-12-22');
-    expect(read('apps/web/terms/index.html')).toContain('data-doc-version="2026-12-22">Last updated: 22 December 2026 · Version 2026-12-22</p>');
-    expect(read('legal-archive/2026-12-22/terms.html')).toBe(read('apps/web/terms/index.html'));
+  it('version 2026-12-22 is frozen in the archive', () => {
+    expect(TERMS_VERSION >= '2026-12-22').toBe(true);
+    expect(read(PAGE_1222)).toContain('data-doc-version="2026-12-22">Last updated: 22 December 2026 · Version 2026-12-22</p>');
     expect(read('legal-archive/2026-12-09/terms.html')).toContain('Version 2026-12-09'); // the outgoing text is untouched
   });
   it('NEGATIVE: a bump asks no one to accept again: the version is only written when someone accepts', () => {

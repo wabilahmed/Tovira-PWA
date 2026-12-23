@@ -167,6 +167,54 @@ describe('[P101] never join a person to an existing client by name alone', () =>
   });
 });
 
+// [P104 · owner, Prompt 96 follow-up, 23 Dec] "'Who is the client?': when the other person's email address matches
+// exactly one existing client, pre-select them. The rep still confirms."
+describe('[P104] "Who is the client?" suggests the person whose address is already a client', () => {
+  it('one person in the thread has the address of exactly one client: suggested, and the question is still asked', async () => {
+    const r = await rep();
+    await newClient(r, 'L. Haddad', 'Layla@Haddad-Interiors.example');
+    const p = await send(r, '/sources/preview', THREAD);
+    expect(p.body.suggestedClient).toEqual({ key: L, clientName: 'L. Haddad' });
+    expect((p.body.questions as Array<{ kind: string }>).map((q) => q.kind)).toContain('client');
+    expect(await used(r)).toBe(0); // a suggestion stores nothing and counts nothing
+    expect(await deps.clients.listByUser(r.userId)).toHaveLength(1);
+  });
+  it('NEGATIVE: nothing is added on the suggestion alone: without the rep\'s answer the import still stops', async () => {
+    const r = await rep();
+    await newClient(r, 'L. Haddad', 'layla@haddad-interiors.example');
+    const c = await send(r, '/sources', THREAD, OK);
+    expect(c.status).toBe(409);
+    expect(c.body).toMatchObject({ error: 'answer_needed', question: 'client_needed' });
+    expect(await used(r)).toBe(0);
+  });
+  it('NEGATIVE: no client has that address, or only the name matches: no suggestion', async () => {
+    const r = await rep();
+    expect((await send(r, '/sources/preview', THREAD)).body.suggestedClient).toBeUndefined();
+    await newClient(r, 'Layla Haddad'); // the same name, no address
+    await newClient(r, 'Layla Haddad', 'layla@another-firm.example'); // the same name, another address
+    expect((await send(r, '/sources/preview', THREAD)).body.suggestedClient).toBeUndefined();
+  });
+  it('NEGATIVE: two clients share the address: no suggestion (never a pick between them)', async () => {
+    const r = await rep();
+    await newClient(r, 'Layla Haddad', 'layla@haddad-interiors.example');
+    await newClient(r, 'Haddad Interiors', 'layla@haddad-interiors.example');
+    expect((await send(r, '/sources/preview', THREAD)).body.suggestedClient).toBeUndefined();
+  });
+  it('NEGATIVE: two people in the thread are each a client: no suggestion', async () => {
+    const r = await rep();
+    await newClient(r, 'Layla Haddad', 'layla@haddad-interiors.example');
+    await newClient(r, 'Nadia Rahman', 'nadia@rahman-lighting.example');
+    const both = THREAD.replace('To: Layla Haddad <layla@haddad-interiors.example>', 'To: Layla Haddad <layla@haddad-interiors.example>, Nadia Rahman <nadia@rahman-lighting.example>');
+    expect((await send(r, '/sources/preview', both)).body.suggestedClient).toBeUndefined();
+  });
+  it('NEGATIVE: a client whose address is only copied in, or is the rep\'s own, is never suggested', async () => {
+    const r = await rep();
+    await newClient(r, 'Karim Haddad', 'karim@haddad-interiors.example'); // copied in on the thread
+    await newClient(r, 'Me', 'sam@northwind.example');
+    expect((await send(r, '/sources/preview', THREAD)).body.suggestedClient).toBeUndefined();
+  });
+});
+
 describe('[P101] the same content added twice is not counted twice', () => {
   it('the same email thread again: nothing added, nothing counted', async () => {
     const r = await rep();
@@ -188,9 +236,10 @@ describe('[P101] the same content added twice is not counted twice', () => {
     const LATER = ['From: Layla Haddad <layla@haddad-interiors.example>', 'Date: Thu, 5 Nov 2026 08:00:00 +0400', 'To: Sam Karimi <sam@northwind.example>', 'Subject: Re: Showroom fit-out', '', 'Perfect, thank you. See you at the site on Monday.', '', ...THREAD.split('\n').slice(6).map((l) => `> ${l}`)].join('\n');
     const c = await send(r, '/sources', LATER, { ...OK, clientKey: L });
     expect(c.status).toBe(201);
-    expect(c.body).toMatchObject({ added: 1, messages: 1 });
+    // [P104 · owner, 23 Dec] Pin moved: "every email thread, call transcript, typed note and voice note uses at least 2 messages. Chats unchanged."
+    expect(c.body).toMatchObject({ added: 1, messages: 2 });
     await deps.runSweep();
-    expect(await used(r)).toBe(before + 1);
+    expect(await used(r)).toBe(before + 2); // what is shown before the read is what is counted
   });
 });
 
@@ -264,7 +313,8 @@ describe('[P101] the screen runs before the AI, and the cap holds', () => {
     const [client] = await deps.clients.listByUser(r.userId);
     const [note] = await deps.notes.listByClient(r.userId, client!.id);
     expect(note!.messages!.map((m) => !!m.excluded)).toEqual([false, true]);
-    expect(c.body.messages).toBe(1); // only the email Tovira reads is counted
+    // [P104 · owner, 23 Dec] Pin moved: "every email thread, call transcript, typed note and voice note uses at least 2 messages. Chats unchanged."
+    expect(c.body.messages).toBe(2); // only the email Tovira reads is counted (one short email: the minimum of 2)
   });
   it('NEGATIVE: an item over 420,000 characters is refused kindly and nothing is stored', async () => {
     const r = await rep();

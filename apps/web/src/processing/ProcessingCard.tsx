@@ -56,7 +56,7 @@ const HOLD_SAVED: Record<Exclude<NonNullable<ProcessingItem['hold']>, 'messages'
 export const WAITING_FOR_MESSAGES = 'Waiting for messages: add messages to read this chat';
 /** [P99 · owner, Prompt 92] a voice note or a typed note waits the same way; [P101] so do an email and a call */
 export const waitingForMessages = (kind: ProcessingItem['kind']): string => (kind === 'chat' ? WAITING_FOR_MESSAGES : `Waiting for messages: add messages to read this ${NOUN[kind]}`);
-/** [P101 · owner, Prompt 96, 22 Dec] A note, a voice note, an email and a call use 1 message per 140 characters, so the
+/** [P101 · owner, Prompt 96, 22 Dec] A note, a voice note, an email and a call use 1 message per 140 characters (at least 2 [P104 · owner, 23 Dec]), so the
  *  card says how many this one uses: "This voice note uses 5 messages." (A chat is unchanged: its messages are counted
  *  one for one, and the card already says how many it is reading.) */
 export const usesMessages = (kind: ProcessingItem['kind'], messages: number): string => `This ${NOUN[kind]} uses ${messages.toLocaleString('en-US')} ${messages === 1 ? 'message' : 'messages'}.`;

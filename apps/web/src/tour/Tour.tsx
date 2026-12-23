@@ -373,7 +373,7 @@ function PlanStep({ ent, usage, now }: { ent: Entitlement | null; usage: Allowan
         <div role="meter" aria-label="Messages read this month" aria-valuenow={usage?.messagesUsed ?? 0} aria-valuemin={0} aria-valuemax={usage?.messagesTotal ?? 10_000} className="tov-tour__usage-bar">
           <div style={{ width: `${usage ? Math.round(fractionRead(usage) * 1000) / 10 : 0}%` }} />
         </div>
-        <p data-testid="tour-usage">{usage ? usedLine(usage) : '0 messages read this month'}. Each message Tovira reads from a chat counts as one. Notes, emails, calls: one per 140 characters.{usage?.trial ? '' : ' It resets each billing month.'}</p>
+        <p data-testid="tour-usage">{usage ? usedLine(usage) : '0 messages read this month'}. Each chat message read counts as one. Notes, emails, calls: one per 140 characters, at least two.{usage?.trial ? '' : ' It resets each billing month.'}</p>
       </div>
       <p>When they run out, new chats and notes wait. Everything else keeps working.</p>
       <p>{subscribed ? 'If you run low, tap Add messages here.' : 'Once you subscribe, you can add messages here if you run low.'}</p>

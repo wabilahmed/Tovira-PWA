@@ -81,12 +81,14 @@ describe('[P98-A] public page headings are weight 500; the hero goes up to 96px'
 });
 
 describe('[P98-B] the cuts', () => {
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (the third card expected "Some assistants want your whole WhatsApp. Tovira only sees the chats you send.")
   it('"Different on purpose": exactly three statements, in order, with no explaining line', () => {
     const sec = d.getElementById('different-h')!.closest('section')!;
     expect([...sec.querySelectorAll('.t2-card')].map((c) => [...c.children].map(text))).toEqual([
       ['A CRM remembers what you type. Tovira remembers what they said.'],
       ['AI chatbots wait to be asked. Tovira speaks first.'],
-      ['Some assistants want your whole WhatsApp. Tovira only sees the chats you send.'],
+      ['Some assistants want your whole WhatsApp or your whole inbox. Tovira only sees what you send it.'],
     ]);
   });
   it('NEGATIVE: the fourth statement and every explaining line are gone', () => {
@@ -102,10 +104,12 @@ describe('[P98-B] the cuts', () => {
   it('no gap where it was: the three steps are followed straight by the privacy section', () => {
     expect(d.getElementById('how')!.nextElementSibling!.id).toBe('privacy');
   });
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (this expected "You send chats in. Nothing goes out." and "It only sees the chats you give it.")
   it('privacy: the heading, the sentence under it, and two short lines; no cards', () => {
     const sec = d.getElementById('privacy')!;
-    expect(text(sec)).toBe('You send chats in. Nothing goes out. Tovira never logs in to your WhatsApp, never messages your clients and never replies for you. It only sees the chats you give it.Your conversations are never used to train AI models.');
-    expect([...sec.querySelectorAll('[data-privacy-lines] > span')].map(text)).toEqual(['It only sees the chats you give it.', 'Your conversations are never used to train AI models.']);
+    expect(text(sec)).toBe('You send things in. Nothing goes out. Tovira never logs in to your WhatsApp, never messages your clients and never replies for you. It only sees what you give it.Your conversations are never used to train AI models.');
+    expect([...sec.querySelectorAll('[data-privacy-lines] > span')].map(text)).toEqual(['It only sees what you give it.', 'Your conversations are never used to train AI models.']);
     expect(sec.querySelector('svg')).toBeNull();
   });
   it('NEGATIVE: the "It only receives" card, the card titles and the second receipt card are gone; the receipt card in "Nothing gets missed" stays', () => {
@@ -121,16 +125,20 @@ describe('[P98-B] the cuts', () => {
 
 describe('[P98-C3] the app question and the footer link', () => {
   const faqs = [...d.querySelectorAll('details')];
-  it('a third question: "Can I use Tovira as an app?", its answer, a place for the steps and a link to the guide', () => {
-    expect(faqs.map((f) => text(f.querySelector('summary')))).toEqual(['Do I have to connect my WhatsApp?', 'Who is it not for?', 'Can I use Tovira as an app?']);
-    const q = faqs[2]!;
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (a new first question, so the app question is the fourth; this expected three questions with it third)
+  it('the app question: "Can I use Tovira as an app?", its answer, a place for the steps and a link to the guide', () => {
+    expect(faqs.map((f) => text(f.querySelector('summary')))).toEqual(['Does it read my email or listen to my calls?', 'Do I have to connect my WhatsApp?', 'Who is it not for?', 'Can I use Tovira as an app?']);
+    const q = faqs[3]!;
     expect(text(q.querySelector('p'))).toBe('Yes. Add it to your home screen and it opens like any other app.');
     expect(q.querySelector('[data-install-strip]')).not.toBeNull();
     const a = q.querySelector<HTMLAnchorElement>('a[href="/install"]')!;
     expect(text(a)).toBe('See the full guide');
   });
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (the app question is the fourth; this read the third)
   it('NEGATIVE: the steps are not served hidden: their place is empty until the question is opened', () => {
-    const strip = faqs[2]!.querySelector('[data-install-strip]')!;
+    const strip = faqs[3]!.querySelector('[data-install-strip]')!;
     expect(strip.children).toHaveLength(0);
     expect(strip.hasAttribute('hidden')).toBe(false);
   });

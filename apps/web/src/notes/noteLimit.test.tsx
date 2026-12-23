@@ -4,7 +4,7 @@ import { CHARS_PER_MESSAGE, NOTE_MAX_CHARS, NOTE_TOO_LONG, NoteTooLong, UsesLine
 
 /**
  * [P101 · owner, Prompt 96, 22 Dec] The counting rule. An email, a call, a typed note and a voice note count 1 message
- * per 140 characters of the text Tovira reads, rounded up, minimum 1. One item can use at most 3,000 messages (420,000
+ * per 140 characters of the text Tovira reads, rounded up, minimum 2 [P104 · owner, 23 Dec; it said 1]. One item can use at most 3,000 messages (420,000
  * characters). Over the cap nothing is lost: the text stays in the box and the rep is told, kindly, to split it.
  */
 describe('[P101] the typed note limit', () => {
@@ -34,18 +34,23 @@ describe('[P101] the typed note limit', () => {
   });
 });
 
-describe('[P101] 1 message per 140 characters, rounded up, minimum 1', () => {
+// [P104 · owner, 23 Dec] Pin moved: "every email thread, call transcript, typed note and voice note uses at least 2 messages. Chats unchanged."
+describe('[P101] 1 message per 140 characters, rounded up, minimum 2', () => {
+  // [P104 · owner, 23 Dec] Pin moved: "every email thread, call transcript, typed note and voice note uses at least 2 messages. Chats unchanged."
   it('counts', () => {
     expect(CHARS_PER_MESSAGE).toBe(140);
-    expect(messagesForChars(1)).toBe(1);
-    expect(messagesForChars(140)).toBe(1);
+    expect(messagesForChars(1)).toBe(2);
+    expect(messagesForChars(140)).toBe(2);
     expect(messagesForChars(141)).toBe(2);
+    expect(messagesForChars(280)).toBe(2);
+    expect(messagesForChars(281)).toBe(3);
     expect(messagesForChars(13_440)).toBe(96);
     expect(messagesForChars(420_000)).toBe(3000);
   });
-  it('NEGATIVE: never 0, even for nothing at all', () => {
-    expect(messagesForChars(0)).toBe(1);
-    expect(messagesForChars(-5)).toBe(1);
+  // [P104 · owner, 23 Dec] Pin moved: "every email thread, call transcript, typed note and voice note uses at least 2 messages. Chats unchanged."
+  it('NEGATIVE: never 0 or 1, even for nothing at all', () => {
+    expect(messagesForChars(0)).toBe(2);
+    expect(messagesForChars(-5)).toBe(2);
   });
   it('the line before reading, in messages only', () => {
     expect(usesLine(96, 4200)).toBe('This will use about 96 messages. You have 4,200 left.');
@@ -65,7 +70,8 @@ describe('[P101] 1 message per 140 characters, rounded up, minimum 1', () => {
     expect(screen.queryByTestId('uses-line')).toBeNull();
     rerender(<UsesLine text={'x'.repeat(300)} messagesLeft={4200} />);
     expect(screen.getByTestId('uses-line')).toHaveTextContent('This will use about 3 messages. You have 4,200 left.');
+    // [P104 · owner, 23 Dec] Pin moved: "every email thread, call transcript, typed note and voice note uses at least 2 messages. Chats unchanged."
     rerender(<UsesLine text="Called Layla." />);
-    expect(screen.getByTestId('uses-line').textContent).toBe('This will use about 1 message.');
+    expect(screen.getByTestId('uses-line').textContent).toBe('This will use about 2 messages.');
   });
 });

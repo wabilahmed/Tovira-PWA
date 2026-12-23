@@ -42,6 +42,23 @@ describe('<BulkImport>', () => {
     expect(screen.getAllByTestId(/^result-row-/)).toHaveLength(2);
   });
 
+  // [P104 · owner, 23 Dec] "A chat pasted into the new Add screen carries its text into the chat import."
+  it('[P104] a chat handed over from "Add a chat, an email or a call" is read straight away, with no file to choose', async () => {
+    const api = fakeApi();
+    render(<BulkImport api={api} pollMs={1} single initialFile={txt('WhatsApp chat.txt', '[01/12/2026, 09:15] Layla Haddad: Hello')} />);
+    await waitFor(() => expect(screen.getByRole('button', { name: /^import/i })).toBeInTheDocument());
+    expect(api.uploadFile).toHaveBeenCalledTimes(1);
+    const [, , name, bytes] = (api.uploadFile as ReturnType<typeof vi.fn>).mock.calls[0] as [string, number, string, Uint8Array];
+    expect(name).toBe('WhatsApp chat.txt');
+    expect(new TextDecoder().decode(bytes)).toBe('[01/12/2026, 09:15] Layla Haddad: Hello');
+  });
+  it('[P104] NEGATIVE: with nothing handed over, nothing is uploaded until the rep chooses a file', async () => {
+    const api = fakeApi();
+    render(<BulkImport api={api} pollMs={1} single />);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(api.uploadFile).not.toHaveBeenCalled();
+  });
+
   it('does NOT silently accept more than 20 files — it asks before keeping the first 20', async () => {
     const api = fakeApi();
     render(<BulkImport api={api} pollMs={1} />);

@@ -39,6 +39,7 @@ import { isAppRecordingContainer, looksLikeAudio, AUDIO_ELSEWHERE_MESSAGE, VOICE
 import { screenPrecise } from '../services/screening/precise-screen.js';
 import { ANSWERS_REQUIRED } from './access-answers-routes.js';
 import { suggestClientFromTranscript } from '../services/clients/suggest-client.js';
+import { recordChatContact } from '../services/import/chat-contact.js';
 
 /** REDACT-2: strip Tier-1 sensitive values before storage; log the COUNT per note
  *  (never the values) so the volume is observable. */
@@ -615,7 +616,8 @@ export async function handleNoteRoute(
         status: 'pending_extraction',
         messages,
       });
-      await deps.clients.touch(userId, clientId);
+      // [P104 · owner, 23 Dec] going quiet: the date of the client's last message in the chat, not the import day
+      await recordChatContact(deps.clients, userId, client, messages, Date.now());
       // IMPORT-ASYNC: the chat + its messages are now durably stored. Extraction is
       // an unbounded LLM call — running it inline blew the ~30s gateway timeout (a
       // 504) for anything past a tiny chat. So we return immediately with the note

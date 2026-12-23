@@ -9,7 +9,14 @@ drifts from its constant.
 
 ## Contents
 
-- `2026-12-09/`: the current **published Terms** (owner, 8 Dec 2026, Prompt 92 follow-up). New acceptances record this
+- `2026-12-23/`: the current **published Terms** (owner, 23 Dec 2026, Prompt 96 follow-up). New acceptances record this
+  `TERMS_VERSION`. Three words of 6.9 changed from `2026-12-22`: "never less than one message" became "never less than
+  two messages" (the owner's minimum per item). Nothing else changed. Privacy unchanged (`2026-11-18`).
+- `2026-12-22/`: the prior published Terms (owner, 22 Dec 2026, Prompt 96). One sentence of 6.9 changed from
+  `2026-12-09`: "Every voice note you record and every note you type counts as one message." became the counting rule
+  (one message for every 140 characters of the text Tovira reads, rounded up, never less than one; one item uses at
+  most 3,000 messages). Privacy unchanged (`2026-11-18`).
+- `2026-12-09/`: the prior published Terms (owner, 8 Dec 2026, Prompt 92 follow-up). New acceptances record this
   `TERMS_VERSION`. One sentence changed from `2026-12-08`: 6.5 ends "Payments are not refunded, except as set out in
   clause 13.3 or where the law requires a refund." It took the next identifier because `2026-12-08` had already been
   published that day with the earlier sentence. Privacy unchanged (`2026-11-18`).

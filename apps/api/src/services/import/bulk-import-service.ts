@@ -10,7 +10,7 @@
  * exhausted) leaves nothing behind — its content is discarded, not stored (RULING 2). A started chat
  * always finishes; the gate absorbs any overshoot.
  */
-import type { ClientRepository } from '../../ports/client-repository.js';
+import type { ClientRecord, ClientRepository } from '../../ports/client-repository.js';
 import type { NoteRepository, ImportedMessage } from '../../ports/note-repository.js';
 import type { RepNameRepository } from '../../ports/contact-alias-repository.js';
 import type { ExtractOutcome } from '../extraction/extraction-service.js';
@@ -32,6 +32,7 @@ import { messagesToRead, piecesFor, minutesFor, readingLine } from './reading-es
 import { isTooLong } from './long-chat.js';
 import { BulkExtractionOrchestrator, type ChatJob } from './bulk-extraction.js';
 import { listForClients } from '../notes/list-for-clients.js';
+import { recordChatContact } from './chat-contact.js';
 export type { ChatJob } from './bulk-extraction.js';
 
 export type BulkDecision =
@@ -232,11 +233,13 @@ export class BulkImportService {
       start: async (it) => {
         let clientId: string;
         let clientName: string;
+        let made: ClientRecord | null = null;
         if (it.decision.action === 'merge') {
           clientId = it.decision.clientId;
           clientName = await this.clientName(userId, clientId, clientNameCache);
         } else {
           const c = await this.deps.clients.create(userId, it.decision.name);
+          made = c;
           clientId = c.id;
           clientName = c.name;
         }
@@ -252,7 +255,11 @@ export class BulkImportService {
           status: 'pending_extraction',
           messages,
         });
-        await this.deps.clients.touch(userId, clientId);
+        // [P104 · owner, 23 Dec] going quiet: the date of the client's last message in the chat, not the import day.
+        // An existing client is read again here: two chats of one batch can join the same client.
+        const filed = made ?? (await this.deps.clients.listByUser(userId)).find((c) => c.id === clientId) ?? null;
+        if (filed) await recordChatContact(this.deps.clients, userId, filed, messages, Date.now());
+        else await this.deps.clients.touch(userId, clientId);
         created += 1;
         // [P20-3] Mark the note as part of this batch so the sweep's per-note import_complete is
         // suppressed (the batch emits one aggregate instead), even if the sweep wins the claim race.

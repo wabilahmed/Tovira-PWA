@@ -128,7 +128,10 @@ describe('[P37] the tour', () => {
     // every typed note now counts as 1 message, and the tour says so plainly.
     // [P101 · owner, Prompt 96, 22 Dec] pin moved: it said 'So does each note and voice note.' A note, a voice note, an
     // email and a call now count one message for every 140 characters, and the tour says so plainly.
-    expect(screen.getByTestId('tour-usage')).toHaveTextContent('Each message Tovira reads from a chat counts as one. Notes, emails, calls: one per 140 characters.');
+    // [P104 · owner, 23 Dec] Pin moved: "every email thread, call transcript, typed note and voice note uses at least 2 messages. Chats unchanged."
+    // The first sentence lost three words (it read 'Each message Tovira reads from a chat counts as one.') so the tour stays inside its 300 words.
+    expect(screen.getByTestId('tour-usage')).toHaveTextContent('Each chat message read counts as one. Notes, emails, calls: one per 140 characters, at least two.');
+    expect(document.body.textContent).not.toMatch(/one per 140 characters\./);
     expect(document.body.textContent).not.toMatch(/So does each note and voice note/);
     expect(document.body.textContent).not.toMatch(/notes and voice notes don.t/);
     expect(document.body).toHaveTextContent('When they run out, new chats and notes wait. Everything else keeps working.');

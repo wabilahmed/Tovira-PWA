@@ -10,6 +10,7 @@ import { COPY } from './copy.js';
 import { contactKey, feedEvents, type FeedEvent, type FeedTarget } from './payload.js';
 import { newestWithin, toImported, withoutAlreadyHeld, type FeedImportedMessage } from './feed-messages.js';
 import type { TokenBox } from './token-box.js';
+import { recordChatContact } from '../import/chat-contact.js';
 
 /**
  * [P100 · owner, Prompt 94, 12 Dec] Connect WhatsApp: the rep connects their WhatsApp Business app number once through
@@ -534,6 +535,9 @@ export class WaConnectService {
     const conn = await this.live(userId);
     const byContact = new Map<string, WaFeedMessage[]>();
     for (const m of claimed) { const l = byContact.get(m.contactKey); if (l) l.push(m); else byContact.set(m.contactKey, [m]); }
+    // [P104] read once, outside the loop: the going-quiet date each client has before these messages are stored
+    const clientsById = new Map((await this.deps.clients.listByUser(userId)).map((c) => [c.id, c]));
+    const timeZone = await this.deps.timezoneFor(userId);
     for (const [key, rows] of byContact) {
       const ids = rows.map((r) => r.messageId);
       try {
@@ -544,7 +548,12 @@ export class WaConnectService {
         if (fresh.length === 0 || !contact.clientId) { await this.deps.store.markRead(userId, ids, null); continue; } // nothing new: an export already brought it
         const note = await this.deps.notes.create(userId, { clientId: contact.clientId, source: 'whatsapp_export', rawText: renderThread(fresh), audioKey: null, status: 'pending_extraction', messages: fresh });
         await this.deps.store.markRead(userId, ids, note.id);
-        await this.deps.clients.touch(userId, contact.clientId);
+        // [P104 · owner, 23 Dec] going quiet: the date of the client's last message, not the moment it was read
+        const client = clientsById.get(contact.clientId);
+        if (client) {
+          const at = await recordChatContact(this.deps.clients, userId, client, fresh, this.now(), timeZone);
+          clientsById.set(client.id, { ...client, lastTouchedAt: at ?? Math.max(this.now(), client.createdAt + 1) }); // two numbers can be one client
+        }
       } catch (err) {
         await this.deps.store.unclaim(userId, ids);
         throw err;

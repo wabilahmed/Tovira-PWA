@@ -187,7 +187,14 @@ export async function handleSourceRoute(req: IncomingMessage, res: ServerRespons
     const people = emailParticipants(got.thread, repEmail);
     questions = emailQuestions(got.thread, repEmail);
     chars = got.thread.emails.reduce((n, e) => n + e.body.trim().length, 0);
+    // [P104 · owner, 23 Dec] "Who is the client?": when exactly one person in the thread (not the rep, not only copied
+    // in) has the address of exactly one existing client, that person is suggested. Only a suggestion: the question is
+    // still asked and nothing is joined until the rep answers.
+    const known = meta.clientId ? [await deps.clients.findByIdForUser(userId, meta.clientId)].filter((c): c is ClientRecord => c !== null) : await deps.clients.listByUser(userId);
+    const hits = people.filter((p) => !p.isYou && !p.copiedOnly && p.email).map((p) => ({ p, clients: known.filter((c) => c.email && c.email.trim().toLowerCase() === p.email) })).filter((h) => h.clients.length > 0);
+    const suggestedClient = hits.length === 1 && hits[0]!.clients.length === 1 ? { key: hits[0]!.p.key, clientName: hits[0]!.clients[0]!.name } : undefined;
     detail = {
+      ...(suggestedClient ? { suggestedClient } : {}),
       participants: people,
       emails: got.thread.emails.map((e, index) => ({ index, from: e.from.name ?? e.from.email, sentAt: e.sentAt, subject: e.subject, forwarded: e.forwarded })),
       attachments: got.thread.attachments,

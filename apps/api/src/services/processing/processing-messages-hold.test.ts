@@ -51,9 +51,17 @@ describe('[P84-9] a chat waiting for messages', () => {
     const { item } = await setup({ left: 0, source: 'paste' });
     expect(item).toMatchObject({ state: 'held', hold: 'messages' });
   });
-  it('NEGATIVE: a typed note needs only 1: with 1 left it is working', async () => {
-    const { item } = await setup({ left: 1, source: 'paste' });
+  // [P104 · owner, 23 Dec] Pin moved: "every email thread, call transcript, typed note and voice note uses at least 2 messages. Chats unchanged."
+  it('NEGATIVE: a short typed note needs only 2: with 2 left it is working', async () => {
+    const { item } = await setup({ left: 2, source: 'paste' });
     expect(item.state).toBe('working');
+    expect(item.messageCount).toBe(2);
+  });
+  // [P104 · owner, 23 Dec] Pin moved: "every email thread, call transcript, typed note and voice note uses at least 2 messages. Chats unchanged."
+  it('NEGATIVE: with 1 left a short typed note waits for messages (it needs 2), and shows the 2 it needs', async () => {
+    const { item, working } = await setup({ left: 1, source: 'paste' });
+    expect(item).toMatchObject({ kind: 'typed', state: 'held', hold: 'messages', messageCount: 2 });
+    expect(working).toBe(0);
   });
   it('NEGATIVE: a billing hold still wins (the trial ended)', async () => {
     const { item } = await setup({ left: 0, billing: 'subscribe' });

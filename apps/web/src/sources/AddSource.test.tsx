@@ -145,6 +145,32 @@ describe('[P101] an email thread', () => {
     expect(text(api.add.mock.calls[0]![0])).toBe('From: Layla Haddad\n\nCould you send the revised quote?');
     expect(document.body.textContent).not.toMatch(/AED|USD|\$|\bcosts?\b|—/i);
   });
+  // [P104 · owner, 23 Dec] "'Who is the client?': when the other person's email address matches exactly one existing
+  // client, pre-select them. The rep still confirms."
+  it('[P104] the person whose address is already a client is preselected, with a line saying why; the rep still continues', async () => {
+    const { api, user } = setup({ preview: { ...EMAIL, suggestedClient: { key: 'layla@haddad.example', clientName: 'L. Haddad' } } });
+    await paste(user);
+    expect(await screen.findByRole('heading', { name: 'Who is the client?' })).toBeInTheDocument();
+    expect(screen.getByRole('radio', { name: /^Layla Haddad/ })).toBeChecked();
+    expect(screen.getByTestId('client-suggested')).toHaveTextContent('This address is already your client L. Haddad. Check it is right, then continue.');
+    expect(api.add).not.toHaveBeenCalled(); // nothing is added until the rep goes on
+    await next(user);
+    expect(step()).toBe('confirm');
+  });
+  it('[P104] NEGATIVE: with no suggestion nobody is preselected and there is no such line', async () => {
+    const { user } = setup();
+    await paste(user);
+    expect(await screen.findByRole('heading', { name: 'Who is the client?' })).toBeInTheDocument();
+    for (const r of screen.getAllByRole('radio')) expect(r).not.toBeChecked();
+    expect(screen.queryByTestId('client-suggested')).toBeNull();
+  });
+  it('[P104] NEGATIVE: a suggestion that names someone who cannot be chosen is ignored', async () => {
+    const { user } = setup({ preview: { ...EMAIL, suggestedClient: { key: 'omar@aziz.example', clientName: 'Omar Aziz' } } });
+    await paste(user);
+    expect(await screen.findByRole('heading', { name: 'Who is the client?' })).toBeInTheDocument();
+    for (const r of screen.getAllByRole('radio')) expect(r).not.toBeChecked();
+    expect(screen.queryByTestId('client-suggested')).toBeNull();
+  });
   it('NEGATIVE: someone only copied in is shown as "Copied in" and cannot be chosen; the rep cannot be the client; nothing is chosen for the rep', async () => {
     const { user } = setup();
     await paste(user);

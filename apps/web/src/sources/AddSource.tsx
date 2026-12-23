@@ -100,6 +100,7 @@ export function AddSource({ api, clientId, clientName, messagesLeft, initialText
   const [names, setNames] = useState<Record<string, string>>({});
   const [client, setClient] = useState<string | null>(null);
   const [rep, setRep] = useState<string | null>(null);
+  const [suggested, setSuggested] = useState<{ key: string; clientName: string } | null>(null);
   const [dates, setDates] = useState<Record<number, string>>({});
   const [askedDates, setAskedDates] = useState<number[]>([]);
   const [callDate, setCallDate] = useState('');
@@ -139,6 +140,12 @@ export function AddSource({ api, clientId, clientName, messagesLeft, initialText
     // a date question that names no email: every email without a date
     if (r.kind === 'email' && qs.has('date') && undated.length === 0) undated.push(...r.emails.filter((e) => !e.sentAt).map((e) => e.index));
     setAskedDates(undated);
+    // [P104 · owner, 23 Dec] the person whose address is already exactly one client is preselected; the rep still
+    // sees the question and confirms. A suggestion naming someone who cannot be chosen is ignored.
+    if (r.kind === 'email' && r.suggestedClient) {
+      const who = r.participants.find((p) => p.key === r.suggestedClient!.key);
+      if (who && !who.copiedOnly && !who.isYou) { setClient(who.key); setSuggested({ key: who.key, clientName: r.suggestedClient.clientName }); } else setSuggested(null);
+    } else setSuggested(null);
     setPreview(r);
     setFlow(ORDER.filter((s) => s === 'confirm' || qs.has(s)));
     setPos(0);
@@ -303,7 +310,10 @@ export function AddSource({ api, clientId, clientName, messagesLeft, initialText
         <div className="ui-stack ui-gap-3">
           <p className="ui-secondary" style={{ margin: 0 }}>{step === 'client' ? 'Tovira never guesses who the client is.' : 'So Tovira knows which words are yours.'}</p>
           {step === 'client'
-            ? <Choices label={TITLE.client} options={people} value={client} onChange={(k) => { setClient(k); setError(null); }} />
+            ? <>
+                <Choices label={TITLE.client} options={people} value={client} onChange={(k) => { setClient(k); setError(null); }} />
+                {suggested && client === suggested.key && <p className="ui-secondary" data-testid="client-suggested" style={{ margin: 0 }}>This address is already your client {suggested.clientName}. Check it is right, then continue.</p>}
+              </>
             : <Choices label={TITLE.rep} options={people.filter((p) => p.key !== client).map((p) => ({ ...p, tag: p.tag === 'You' ? undefined : p.tag, disabled: p.tag === 'Copied in' }))} value={rep} onChange={(k) => { setRep(k); setError(null); }} />}
           {errorLine}
           <ActionRow><Button variant="primary" onClick={forward}>Continue</Button>{goBack}{cancel}</ActionRow>

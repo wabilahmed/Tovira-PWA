@@ -21,7 +21,9 @@ const d = new DOMParser().parseFromString(html, 'text/html');
 const r = new DOMParser().parseFromString(ref, 'text/html');
 const text = (el: Element | null | undefined) => (el?.textContent ?? '').replace(/\s+/g, ' ').trim();
 const style = html.slice(html.indexOf('<style>'), html.indexOf('</style>'));
-const DESC = 'Tovira reads your client chats and catches the details that close deals.';
+// [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+// (this expected "Tovira reads your client chats and catches the details that close deals.")
+const DESC = 'Tovira reads your client chats, emails and calls and catches the details that close deals.';
 const TITLE = 'Tovira: walk into every meeting knowing what matters to them';
 
 describe('[P70→P89] meta and share', () => {
@@ -92,12 +94,14 @@ describe('[P70→P89] the sections, in order', () => {
   });
   // [P98 · owner, Prompt 93, 7 Dec] moved: three statements, no explaining lines, no fourth card (this expected four cards, each with a
   // smaller line under it, in a 2x2 grid with the .t2-grid2 phone rule). Pinned in full in landing-p98.test.ts.
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (the third card expected "Some assistants want your whole WhatsApp. Tovira only sees the chats you send.")
   it('"Different on purpose": three plain statements, side by side where there is room, no icons, no yellow', () => {
     const sec = d.getElementById('different-h')!.closest('section')!;
     expect([...sec.querySelectorAll('.t2-card')].map((c) => [...c.children].map(text))).toEqual([
       ['A CRM remembers what you type. Tovira remembers what they said.'],
       ['AI chatbots wait to be asked. Tovira speaks first.'],
-      ['Some assistants want your whole WhatsApp. Tovira only sees the chats you send.'],
+      ['Some assistants want your whole WhatsApp or your whole inbox. Tovira only sees what you send it.'],
     ]);
     expect(sec.querySelector('.t2-card')!.parentElement!.getAttribute('style')).toContain('grid-template-columns: repeat(auto-fit, minmax(240px, 1fr))');
     expect(style).not.toContain('.t2-grid2');
@@ -107,11 +111,13 @@ describe('[P70→P89] the sections, in order', () => {
   // [P98 · owner, Prompt 93, 7 Dec] moved: "What Tovira does" is deleted and the privacy section holds two short lines (this expected the six
   // things Tovira does and four privacy cards: 'It only receives', 'You choose', 'Not used for training', 'Proof for what
   // it catches')
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (this expected the steps "Export a chat" and "Tovira reads the chat", and the line "It only sees the chats you give it.")
   it('the three steps, then the privacy section\'s two lines', () => {
-    expect([...d.querySelectorAll('#how .t2-in > div > div > div:nth-child(2)')].map(text)).toEqual(['Export a chat', 'Tovira reads the chat', 'Your brief is ready before the meeting']);
+    expect([...d.querySelectorAll('#how .t2-in > div > div > div:nth-child(2)')].map(text)).toEqual(['Send it in', 'Tovira reads it', 'Your brief is ready before the meeting']);
     expect(d.getElementById('does-h')).toBeNull();
     const trust = d.querySelector('section[aria-labelledby="trust-h"]')!;
-    expect([...trust.querySelectorAll('[data-privacy-lines] > span')].map(text)).toEqual(['It only sees the chats you give it.', 'Your conversations are never used to train AI models.']);
+    expect([...trust.querySelectorAll('[data-privacy-lines] > span')].map(text)).toEqual(['It only sees what you give it.', 'Your conversations are never used to train AI models.']);
   });
   // [P92 · owner, Prompt 89, 28 Nov] moved: "$69 a month" and "$690 a year" (was AED 299 a month, no annual line)
   // [P96 · owner, Prompt 91, 30 Nov] moved: the card is the picker (this expected '$69 a month · or $690 a year 10,000 messages a month14 days free
@@ -126,8 +132,10 @@ describe('[P70→P89] the sections, in order', () => {
     expect(r.querySelector('#pricing [data-messages]')!.getAttribute('value')).toBe('10,000');
   });
   // [P98 · owner, Prompt 93, 7 Dec] moved: a third question, "Can I use Tovira as an app?" (this expected the first two)
-  it('the three FAQ questions, as <details>', () => {
-    expect([...d.querySelectorAll('details > summary')].map(text)).toEqual(['Do I have to connect my WhatsApp?', 'Who is it not for?', 'Can I use Tovira as an app?']);
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (a new first question; this expected three questions, starting at "Do I have to connect my WhatsApp?")
+  it('the four FAQ questions, as <details>', () => {
+    expect([...d.querySelectorAll('details > summary')].map(text)).toEqual(['Does it read my email or listen to my calls?', 'Do I have to connect my WhatsApp?', 'Who is it not for?', 'Can I use Tovira as an app?']);
   });
   it('the close and the footer', () => {
     expect(text(d.querySelector('#start h2'))).toBe('Your next client already told you something important.');

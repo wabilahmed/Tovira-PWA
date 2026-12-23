@@ -38,8 +38,10 @@ describe('[P41-2] property is one industry of six', () => {
 
 describe('[P41-3→P89] the FAQ', () => {
   const answer = (q: string) => text([...d.querySelectorAll('details')].find((x) => text(x.querySelector('summary')) === q)?.querySelector('p'));
-  it('"Who is it not for?" says it in the owner\'s words: people who sell through chat, few clients for years or many at once', () => {
-    expect(answer('Who is it not for?')).toBe('Call-centre teams on recorded calls. Tovira is for people who sell through chat: a few clients for years, or hundreds at once.');
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (this expected "Call-centre teams on recorded calls. Tovira is for people who sell through chat: a few clients for years, or hundreds at once.")
+  it('"Who is it not for?": call-centre teams; Tovira is for people who sell through relationships, few clients for years or many at once', () => {
+    expect(answer('Who is it not for?')).toBe('Call-centre teams. Tovira is for people who sell through relationships: a few clients for years, or hundreds at once.');
   });
   it('NEGATIVE: "Is it a CRM?" and "Why not just ask ChatGPT?" are gone, and no competitor is named anywhere', () => {
     expect(answer('Is it a CRM?')).toBe('');
@@ -59,8 +61,10 @@ describe('[P41-4] meta, OG and share descriptions', () => {
     'og:description': d.querySelector('meta[property="og:description"]')?.getAttribute('content') ?? '',
     'twitter:description': d.querySelector('meta[name="twitter:description"]')?.getAttribute('content') ?? '',
   };
+  // [P104 · owner, 23 Dec] Pin moved: "apply your landing-copy-proposal.md so the page no longer says chat only or turns away recorded calls."
+  // (this expected "Tovira reads your client chats and catches the details that close deals.")
   it.each(Object.entries(metas))('%s is the owner\'s hero line', (_name, content) => {
-    expect(content).toBe('Tovira reads your client chats and catches the details that close deals.');
+    expect(content).toBe('Tovira reads your client chats, emails and calls and catches the details that close deals.');
   });
   it('NEGATIVE: no share text says field sales, property or real estate, and none has an em-dash', () => {
     for (const content of Object.values(metas)) {

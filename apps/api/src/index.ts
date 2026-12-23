@@ -368,7 +368,7 @@ async function main(): Promise<void> {
   const allowanceStatus = new AllowanceStatusService({ allowance: aiAllowance, allowanceAed: config.monthlyAiAllowanceAed, messagesAllowance: config.monthlyMessages, trialAllowanceAed: config.trialAiAllowanceAed, trialMessagesAllowance: config.trialMessages, planFor, billingWindowFor: aiBillingWindowFor }); // [P84-5] a trial: 5,000 messages, AED 30
   // [P83 · owner] A chat's messages (stripped) are counted once, against the month and then the packs, before it is read.
   // Not enough left → it waits, unread. [P101 · owner, Prompt 96, 22 Dec] An email, a call transcript, a typed note
-  // and a voice note count 1 message per 140 characters of the text read, rounded up, minimum 1 (this replaces
+  // and a voice note count 1 message per 140 characters of the text read, rounded up, minimum 2 [P104 · owner, 23 Dec; it said 1] (this replaces
   // "every note counts as 1" [P99]). A note that is gone counts nothing.
   const chargeChatMessages = async (u: string, id: string): Promise<boolean> => {
     const n = await notes.findByIdForUser(u, id);

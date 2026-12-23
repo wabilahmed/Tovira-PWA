@@ -17,6 +17,7 @@ function fakeClients(seed: ClientRecord[] = []): ClientRepository {
     listByUser: async (uid: string) => all.filter((c) => c.userId === uid),
     create: async (uid: string, name: string) => { const c = clientRecord(`c${all.length + 1}`, uid, name); all.push(c); return c; },
     touch: async () => {},
+    setLastTouched: async () => {}, // [P104] a chat sets the going-quiet date from the client's last message
   } as unknown as ClientRepository;
 }
 function fakeNotes(): NoteRepository & { all: NoteRecord[] } {

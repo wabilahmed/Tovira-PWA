@@ -11,6 +11,10 @@
  */
 
 /** Terms of Service version. [P99 follow-up · owner, 8 Dec] 2026-12-09: 6.5 ends "Payments are not refunded, except as
+ *  [P104 · owner, Prompt 96 follow-up, 23 Dec] 2026-12-23: 6.9, three words. "never less than one message" became
+ *  "never less than two messages" (the owner's minimum per item: every email thread, call transcript, typed note and
+ *  voice note uses at least 2 messages; chats unchanged). Nothing else changed. Prior published version:
+ *  legal-archive/2026-12-22/. No one is asked to re-accept.
  *  [P101 · owner, Prompt 96, 22 Dec] 2026-12-22: one sentence of 6.9 corrected. "Every voice note you record and
  *  every note you type counts as one message." became the counting rule in plain words (one message for every 140
  *  characters of the text Tovira reads, rounded up, never less than one; a voice note counts its transcript; one item
@@ -35,7 +39,7 @@
  *  removed the unnumbered top-up paragraph under 6.9 that contradicted 6.10 on refunds; 2026-10-20 added 6.10).
  *  The reconcile guard proves the page and this constant agree. Prior published versions are archived under
  *  legal-archive/ (2026-10-20, 2026-10-05, 2026-10-03, 2026-10-02, 2026-09-22). PRIVACY_VERSION is unchanged. */
-export const TERMS_VERSION = '2026-12-22';
+export const TERMS_VERSION = '2026-12-23';
 
 /** Privacy Policy version. [P75 · owner] 2026-11-18 added the lawyer-approved WhatsApp line, word for word, straight
  *  after the anonymous statistics lines ("…We count anonymous game interactions to improve the page."): "When you
