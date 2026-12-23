@@ -22,7 +22,9 @@ import { GATE_FAB } from './gate.js';
  *  - This run invented none, but the pooled window holds fewer than 960 extractions → PROVISIONAL, never a pass.
  *  - This run invented none and the window is full → PASS, unless the window is over the 1.2% pooled ceiling (which
  *    only failed runs can now put it over) or holds a run that started and never reported.
- * A failed run stays in the ledger and in the window; it does not by itself fail a later clean run.
+ * A failed run stays in the ledger and in the window.
+ * [P103 · owner, 23 Dec] After a failed gate, two clean runs in a row are needed before it counts as a pass; a single
+ * clean re-run is not enough. That rule is applied where a pass is used, in deploy-decision.ts (twoCleanRunsBlock).
  */
 export const FAB_ZERO_TOLERANCE = true;
 

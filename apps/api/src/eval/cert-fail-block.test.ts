@@ -22,12 +22,17 @@ describe('[P55-1] a failed certification blocks the surface until a later one pa
   it('NEGATIVE (manual): the same refusal for a manual deploy of such a commit', () => {
     expect(decideDeploy({ ...base, trigger: 'manual', sha: 'b2', ledger: [failedCert, v('b2', '2026-10-29T03:00:00Z'), green('b2')] }).allow).toBe(false);
   });
-  it('a later certification that passes lifts it (PASS, or PROVISIONAL while the policy allows it)', () => {
+  // [P103 · owner, 23 Dec] Pin moved: one later certification that passes no longer lifts it on its own. "After a
+  // failed gate, two clean runs in a row are needed before it counts as a pass. A single clean re-run is not enough."
+  it('a later certification that passes lifts it only with a second clean run after it [P103]', () => {
     const pass = v('c3', '2026-10-29T05:00:00Z', { mode: 'full-cert', certification: 'PASS' });
-    expect(decideDeploy({ ...base, trigger: 'auto', sha: 'c3', ciConclusion: 'success', ledger: [failedCert, pass] }).allow).toBe(true);
+    const again = v('c3', '2026-10-29T06:00:00Z', { attempt: 2 });
+    expect(decideDeploy({ ...base, trigger: 'auto', sha: 'c3', ciConclusion: 'success', ledger: [failedCert, pass] }).allow).toBe(false);
+    expect(decideDeploy({ ...base, trigger: 'auto', sha: 'c3', ciConclusion: 'success', ledger: [failedCert, pass, again] }).allow).toBe(true);
+    expect(decideDeploy({ ...base, policy: 'pass-required', trigger: 'auto', sha: 'c3', ciConclusion: 'success', ledger: [failedCert, pass, again] }).allow).toBe(true);
     const prov = v('c3', '2026-10-29T05:00:00Z', { mode: 'full-cert', certification: 'PROVISIONAL' });
-    expect(decideDeploy({ ...base, trigger: 'auto', sha: 'c3', ciConclusion: 'success', ledger: [failedCert, prov] }).allow).toBe(true);
-    expect(decideDeploy({ ...base, policy: 'pass-required', trigger: 'auto', sha: 'c3', ciConclusion: 'success', ledger: [failedCert, prov] }).allow).toBe(false);
+    expect(decideDeploy({ ...base, trigger: 'auto', sha: 'c3', ciConclusion: 'success', ledger: [failedCert, prov, again] }).allow).toBe(true);
+    expect(decideDeploy({ ...base, policy: 'pass-required', trigger: 'auto', sha: 'c3', ciConclusion: 'success', ledger: [failedCert, prov, again] }).allow).toBe(false);
   });
   it('a different CERT_SURFACE is not affected by another surface\'s failure', () => {
     expect(decideDeploy({ ...base, certFingerprint: OTHER, trigger: 'auto', sha: 'e5', ciConclusion: 'success', ledger: [failedCert, v('e5', '2026-10-29T06:00:00Z', { certFingerprint: OTHER })] }).allow).toBe(true);

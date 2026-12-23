@@ -14,6 +14,8 @@ export type { DeployLedgerEntry } from './deploy-ledger.js';
  *  policy            'provisional-ok' lets PROVISIONAL through. 'pass-required' [P56-1 · owner] lets a PROVISIONAL commit
  *                    through only when the latest full certification of its CERT_SURFACE is a PASS (an ordinary 3-run
  *                    gate can never certify on its own); a FAIL is always refused.
+ *  after a failure   [P103 · owner, 23 Dec] After a failed gate, two clean runs in a row are needed before it counts as
+ *                    a pass. A single clean re-run is not enough. See twoCleanRunsBlock below.
  */
 export interface DecideInput {
   trigger: 'auto' | 'manual';
@@ -86,6 +88,38 @@ function certificationBlocks(i: DecideInput): Decision | null {
   return null;
 }
 
+/**
+ * [P103 · owner, Prompt 97 follow-up, 23 Dec] THE RULE: after a failed gate, two clean runs in a row are needed before
+ * it counts as a pass. A single clean re-run is not enough.
+ *  - A failed gate is any scored gate run whose deploy gate or certification is FAIL (an invented promise, any hard
+ *    rule, a soft bar, a tip case), on any commit of the same CERT_SURFACE. Another surface's failure does not count
+ *    [P55-1 stands]; when this commit's surface cannot be computed, every failure counts (closed).
+ *  - A clean run is a scored gate run with neither. A full certification is one run. A verdict carried forward from an
+ *    ancestor (inheritedFrom) is not a run: nothing was scored.
+ *  - The rule holds back every commit whose own verdict is at or after the failure, so a fix pushed as a new commit
+ *    needs two clean runs as well. A commit whose verdict is older than the failure is untouched (a rollback).
+ *  - A forced deploy is unchanged: it is recorded and emailed as before.
+ * The second run is a re-run of the gate job in CI on the same commit (one ordinary gate).
+ */
+export const CLEAN_RUNS_AFTER_FAIL = 2;
+const isFailedGate = (v: VerdictRecord): boolean => v.deployGate !== 'PASS' || v.certification === 'FAIL';
+const isScoredRun = (v: VerdictRecord): boolean => !(v as VerdictRecord & { inheritedFrom?: string }).inheritedFrom;
+
+function twoCleanRunsBlock(i: DecideInput): Decision | null {
+  const own = latestVerdict(i.ledger, i.sha);
+  if (!own) return null;
+  const sameSurface = (e: VerdictRecord): boolean => !i.certFingerprint || fpOf(e, i.certOf) === i.certFingerprint;
+  const scored = i.ledger.filter((e): e is VerdictRecord => e.type === 'verdict' && isScoredRun(e) && sameSurface(e)).sort(byTime);
+  const lastFail = scored.map(isFailedGate).lastIndexOf(true);
+  if (lastFail < 0) return null;
+  const failed = scored[lastFail]!;
+  if (byTime(own, failed) < 0) return null; // this commit's verdict is older than the failure
+  const clean = scored.length - 1 - lastFail; // every scored run after the latest failure is clean, so they are in a row
+  if (clean >= CLEAN_RUNS_AFTER_FAIL) return null;
+  const more = CLEAN_RUNS_AFTER_FAIL - clean;
+  return { allow: false, reason: `the gate failed on ${failed.sha.slice(0, 7)} (run ${failed.runId}/${failed.attempt}), and ${clean} of ${CLEAN_RUNS_AFTER_FAIL} clean runs in a row have followed it: ${more === 1 ? 'one more clean run is' : `${more} more clean runs are`} needed before this counts as a pass (re-run the gate job)` };
+}
+
 export function decideDeploy(i: DecideInput): Decision {
   if (i.force) {
     if (i.trigger !== 'manual') return { allow: false, reason: 'force is only for a manual deploy' };
@@ -98,7 +132,7 @@ export function decideDeploy(i: DecideInput): Decision {
   // the commit's own verdict speaks first; then [P55-1] its CERT_SURFACE's latest certification
   const own = decideOwn(i);
   if (!own.allow) return own;
-  return certificationBlocks(i) ?? own;
+  return certificationBlocks(i) ?? twoCleanRunsBlock(i) ?? own;
 }
 
 function decideOwn(i: DecideInput): Decision {

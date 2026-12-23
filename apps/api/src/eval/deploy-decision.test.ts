@@ -35,10 +35,14 @@ describe('[P52] automatic deploys (after CI)', () => {
   it('NEGATIVE: a deploy-gate FAIL → refused even if CI was somehow green', () => {
     expect(decideDeploy({ ...base, trigger: 'auto', sha: SHA, ciConclusion: 'success', ledger: [verdict(SHA, { deployGate: 'FAIL' })] }).allow).toBe(false);
   });
-  it('the latest attempt decides (a re-run that passed after a failure deploys; a later failure refuses)', () => {
+  // [P103 · owner, 23 Dec] Pin moved: a single re-run that passed after a failure no longer deploys. "After a failed
+  // gate, two clean runs in a row are needed before it counts as a pass. A single clean re-run is not enough."
+  it('after a failure, one clean re-run is refused and the second clean one deploys; a later failure refuses [P103]', () => {
     const fail = verdict(SHA, { attempt: 1, at: '2026-10-28T09:00:00Z', certification: 'FAIL', deployGate: 'FAIL' });
     const pass = verdict(SHA, { attempt: 2, at: '2026-10-28T11:00:00Z' });
-    expect(decideDeploy({ ...base, trigger: 'auto', sha: SHA, ciConclusion: 'success', ledger: [fail, pass] }).allow).toBe(true);
+    const pass2 = verdict(SHA, { attempt: 3, at: '2026-10-28T11:30:00Z' });
+    expect(decideDeploy({ ...base, trigger: 'auto', sha: SHA, ciConclusion: 'success', ledger: [fail, pass] }).allow).toBe(false);
+    expect(decideDeploy({ ...base, trigger: 'auto', sha: SHA, ciConclusion: 'success', ledger: [fail, pass, pass2] }).allow).toBe(true);
     expect(decideDeploy({ ...base, trigger: 'auto', sha: SHA, ciConclusion: 'success', ledger: [pass, { ...fail, attempt: 3, at: '2026-10-28T12:00:00Z' }] }).allow).toBe(false);
   });
   it('PROVISIONAL is allowed under the current policy, and refused when the policy requires PASS', () => {

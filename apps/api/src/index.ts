@@ -145,6 +145,7 @@ import { surfacingRepos, restrictingRequirements, restrictingFacts } from './ser
 import { ImportCostMetrics } from './services/metrics/import-cost-metrics.js';
 import { ExtractionHealthRegistry } from './services/metrics/extraction-health.js';
 import { ExtractionCanaryService } from './services/extraction/extraction-canary.js';
+import { modelCapabilities } from './adapters/model/capabilities.js';
 import { COST_ALERT_AED_PER_1000_MESSAGES, SpendService } from './services/spend/spend-service.js';
 import { periodKeyFrom } from './services/spend/period.js';
 import { setSpendSink, setModelCallEventSink } from './adapters/model/metered.js';
@@ -941,7 +942,7 @@ async function main(): Promise<void> {
     // CACHE-1: name, per task class, the model + prefix size + whether a cache
     // breakpoint is set — so a broken/absent cache is visible at boot, not inferred.
     const prefixTok = estimateTokens(EXTRACTION_SYSTEM_PROMPT);
-    console.log(`[cache] extraction: model=${config.models.extraction} prefix≈${prefixTok}tok breakpoint=on ttl=${config.extractionCacheTtl} (Sonnet min ~1024)`);
+    console.log(`[cache] extraction: model=${config.models.extraction} effort=${modelCapabilities(config.models.extraction).explicitEffort ? config.effortExtract : 'model default (none sent)'} prefix≈${prefixTok}tok breakpoint=on ttl=${config.extractionCacheTtl} (Sonnet min ~1024)`);
     console.log(`[cache] recall/priorities/brief/followup: model=${config.models.recall} breakpoint=off (system prompts below the cacheable minimum — uncacheable by design)`);
     // Start the scheduled brain once the server is up (migrations have already run,
     // so scheduled_job_runs exists). start() runs one pass immediately.

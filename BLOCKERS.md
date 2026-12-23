@@ -471,8 +471,14 @@ Built and tested on invented cases only. Open items, none of them fixed by guess
 ## [P102] Extraction on Sonnet 5.6 at medium; zero invented promises; "back" (owner, Prompt 97, 23 Dec)
 - **The gate rule today:** an invented promise in any pass fails the gate. Zero, not a rate. A clean run with fewer
   than 960 pooled extractions is provisional. The pooled 1.2% ceiling stays as a second net.
-- **Owner decision open:** a failed run stays in the ledger but does not by itself fail a later clean run of the same
-  code, so a re-run can pass. Say if a failure should stick until the code changes.
+- **[P103] After a failed gate, two clean runs in a row (owner, 23 Dec).** A single clean re-run is not enough. A
+  failed gate is any scored run whose deploy gate or certification is FAIL; a clean run is a scored run with neither;
+  a full certification is one run; a verdict carried forward from an ancestor is not a run. It holds back every commit
+  of the same CERT_SURFACE whose verdict is at or after the failure, so a fix pushed as a new commit needs two runs
+  too; a commit whose verdict is older (a rollback) and a forced deploy are unchanged. Applied in
+  `apps/api/src/eval/deploy-decision.ts` (`twoCleanRunsBlock`), where a pass is used. The second run is a re-run of the
+  gate job in CI (one ordinary gate, about AED 7 to 9 on Sonnet 5.6). Not changed: a change to the prompt, gate code,
+  scorer or eval set is a new CERT_SURFACE, certified in full, and starts without the old surface's failure [P55-1].
 - **Expect false fails.** Sonnet 5 invented a promise about once in 500 extractions; Sonnet 5.6 invented none in 1,350
   (six local gates, 22 Dec). A normal gate is 225 extractions and a certification 975.
 - **The tip screen and everyday words.** The broad list runs only on the tips the AI writes (a flagged tip is dropped,
