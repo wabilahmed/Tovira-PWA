@@ -94,6 +94,8 @@ import { InMemoryNotificationRepository } from '../adapters/notifications/in-mem
 import { ScanService } from '../services/scan/scan-service.js';
 import { HeroService } from '../services/hero/hero-service.js';
 import { PrioritiesService } from '../services/hero/priorities-service.js';
+import { QuietView } from '../services/clients/quiet-view.js';
+import { InMemoryNoteStoredTimes } from '../adapters/notes/in-memory-note-stored-times.js';
 import { InMemoryPrioritiesRepository } from '../adapters/priorities/in-memory-priorities-repository.js';
 import { BookScanService } from '../services/book-scan/book-scan-service.js';
 import { FindService } from '../services/find/find-service.js';
@@ -143,6 +145,11 @@ import { InMemoryGoingQuietAlertRepository } from '../adapters/ledger/in-memory-
 import { longChatLimit } from '../services/import/long-chat.js';
 
 export interface TestDeps extends ApiDeps {
+  /** [P105] move an account's first day (ms) for the first-7-days rule. */
+  accountAge: Map<string, number>;
+  /** [P105] say when a client's notes were stored (ms), for a fixture that stands for silence Tovira watched. */
+  noteAge: Map<string, number>;
+  quiet: QuietView;
   /** [P83] the stub Stripe gateway (a test reads the checkouts it opened, with the amount charged). */
   stripeStub: StubStripeGateway;
   /** [P47] the kept-suggestion store (the erasure guard seeds one). */
@@ -320,7 +327,20 @@ export function buildInMemoryDeps(
   const noteMove = new NoteMoveService(notes, facts, meetings, new InMemoryNoteMoveTx(notes, facts, meetings, clients, new InMemoryNoteMoveAuditRepository(), requirements, inventoryMatches));
   const meetingParser = new MeetingParser(new StubModelClient(), clients);
   const notifications = new InMemoryNotificationRepository();
-  const scan = new ScanService(clients, surfacing.meetings, surfacing.facts, notifications, surfacing.notes); // [P40-2]
+  // [P105] first import is calm. A test moves an account's first day with accountAge.set(userId, ms).
+  const accountAge = new Map<string, number>();
+  const noteAge = new Map<string, number>();
+  const quiet = new QuietView({
+    clients,
+    // A test that back-dates a client's last contact to stand for real silence says when its notes were stored too
+    // (noteAge.set(clientId, ms)); otherwise the back-dated date reads as an old chat added today, which is calm.
+    stored: { latestByClient: async (userId) => { const m = await new InMemoryNoteStoredTimes(clients, notes).latestByClient(userId); for (const [id, ms] of noteAge) if (m.has(id)) m.set(id, ms); return m; } },
+    accountCreatedAt: async (userId) => accountAge.get(userId) ?? (await authUsers.findById(userId))?.createdAt ?? null,
+    coldThresholdDays: 30,
+    withheld: async (userId) => { const r = await restriction.forUser(userId); return (name) => r.active && r.restrictsWho(name); },
+  });
+  const calmIds = (userId: string): Promise<Set<string>> => quiet.calmIds(userId);
+  const scan = new ScanService(clients, surfacing.meetings, surfacing.facts, notifications, surfacing.notes, undefined, calmIds); // [P40-2]
   const pushSubscriptions = new InMemoryPushSubscriptionRepository();
   const pushSender = new StubPushSender();
   const pushDispatch = new PushDispatchService(pushSender, pushSubscriptions, notifications);
@@ -477,6 +497,7 @@ export function buildInMemoryDeps(
   const processingClock = { offsetMs: 0 }; // [P65-1]
   const presence = new AppPresence(); // [P65-5]
   return {
+    quiet, accountAge, noteAge, // [P105]
     hotLeads,
     visitStore,
     visits: visitService, // [P63-7]
@@ -488,7 +509,7 @@ export function buildInMemoryDeps(
     adminAuth,
     adminRoute: { auth: adminAuth, store: adminStore, limiter: newAdminLimiter() },
     adminFreeAccessUsers: authUsers, // [P72-2]
-    clientOverview: new ClientOverviewService({ clients, ...surfacing, aliases: contactAliases, coldThresholdDays: 30, promiseStaleThresholdDays: 90 , messagesUsed: (u: string, ids: string[]) => allowanceStatus.chargedMessages(u, ids) }),
+    clientOverview: new ClientOverviewService({ clients, ...surfacing, aliases: contactAliases, coldThresholdDays: 30, promiseStaleThresholdDays: 90, lostThresholdDays: 90, calmIds, messagesUsed: (u: string, ids: string[]) => allowanceStatus.chargedMessages(u, ids) }),
     pool: stubPool,
     auth,
     clients,
@@ -581,7 +602,7 @@ export function buildInMemoryDeps(
     find: new FindService({ clients, facts, notes, requirements: surfacing.requirements /* [P47] a restricted person's wants never reach Find */, hero, restriction, coldThresholdDays: 30, promiseStaleThresholdDays: 90 }),
     askCapture,
     corpus: new CorpusStatsService(clients, notes),
-    monday: new MondayDigestService(clients, surfacing.notes, surfacing.facts, notifications, 30, pushDispatch),
+    monday: new MondayDigestService(clients, surfacing.notes, surfacing.facts, notifications, 30, pushDispatch, undefined, undefined, calmIds),
     ledger,
     stripeStub,
     keptSuggestionRepo, // [P47] the erasure guard's fixture seeds one

@@ -27,6 +27,7 @@ describe('[P47] Today honours a restriction opened after its list was computed',
     const c = await deps.clients.create(u, 'Marina Estates');
     await deps.notes.create(u, { clientId: c.id, source: 'whatsapp_export', rawText: 'chat', audioKey: null, status: 'extracted', messages: [{ sentAt: '2026-01-01T10:00', sender: 'Khalid', body: `${MARK} back from travel`, media: false, role: 'client' }] } as never);
     await deps.clients.setLastTouched(u, c.id, Date.now() - 45 * DAY);
+    deps.noteAge.set(c.id, Date.now() - 45 * DAY); // [P105] real silence: the notes were stored back then too (an old chat added today would be calm)
     const first = await (await fetch(`${base}/today`, { headers: H })).text();
     expect(first).toContain(MARK); // the list is computed, and cached, with his words
     await deps.erasureRequests.create(u, { requesterNames: ['Khalid'], requestedAt: Date.now(), windowEndsAt: Date.now() + 10 * DAY });

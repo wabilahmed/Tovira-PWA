@@ -32,6 +32,10 @@ import { BulkBatchRetentionService, BULK_BATCH_TTL_MS } from './services/import/
 import { BulkUpsellService } from './services/import/bulk-upsell.js';
 import { bulkConcurrency } from './services/import/bulk-extraction.js';
 import { PgUserRepository } from './adapters/auth/pg-user-repository.js';
+import { PgNoteStoredTimes } from './adapters/notes/pg-note-stored-times.js';
+import { InMemoryNoteStoredTimes } from './adapters/notes/in-memory-note-stored-times.js';
+import { QuietView } from './services/clients/quiet-view.js';
+import { ScanService } from './services/scan/scan-service.js';
 import { LeadInviteService } from './services/leads/lead-invite-service.js';
 import { AdminEvents, notesWithFirstCapture } from './services/access/admin-events.js';
 import { ScryptHasher } from './services/auth/password.js';
@@ -107,7 +111,6 @@ import {
   createRepNameRepository,
   createMeetingParser,
   createNotificationRepository,
-  createScanService,
   scanConfigFrom,
   meetingNudgeWindowMs,
   createPushSubscriptionRepository,
@@ -447,7 +450,19 @@ async function main(): Promise<void> {
   const meetingParser = createMeetingParser(config, clients);
   const notifications = createNotificationRepository(config, appPool);
   // [P40-2] alerts, nudges and their push/email are built from the restricted views
-  const scan = createScanService(clients, surfacing.meetings, surfacing.facts, notifications, surfacing.notes, (userId) => auth.timezoneFor(userId));
+  // [P105 · owner, Prompt 98] "First import is calm": no going-cold alert for a client whose quiet comes from an old
+  // chat, email or call that was added (or from the rep's first 7 days); one summary on Today instead. Read from
+  // stored dates, nothing new is stored. The nightly "looks lost" rule counts from when Tovira has watched the silence.
+  const accountUsers = new PgUserRepository(appPool);
+  const quiet = new QuietView({
+    clients,
+    stored: config.authStore === 'postgres' ? new PgNoteStoredTimes(appPool) : new InMemoryNoteStoredTimes(clients, notes),
+    accountCreatedAt: (userId) => accountUsers.findById(userId).then((u) => u?.createdAt ?? null).catch(() => null),
+    coldThresholdDays: config.coldThresholdDays,
+    withheld: async (userId) => { const r = await restriction.forUser(userId); return (name) => r.active && r.restrictsWho(name); },
+  });
+  const calmIds = (userId: string): Promise<Set<string>> => quiet.calmIds(userId);
+  const scan = new ScanService(clients, surfacing.meetings, surfacing.facts, notifications, surfacing.notes, (userId) => auth.timezoneFor(userId), calmIds);
   const pushSubscriptions = createPushSubscriptionRepository(config, appPool);
   const pushSender = createPushSender(config);
   const pushDispatch = createPushDispatchService(pushSender, pushSubscriptions, notifications);
@@ -472,7 +487,11 @@ async function main(): Promise<void> {
     canUseAi: (userId) => billing.entitlement(userId, Date.now()).then(canRunAi),
   });
   // NOTIF-REWORK: the daily digest reads the SAME precomputed priorities cache (never recomputes).
-  const dailyDigest = new DailyDigestService({ priorities: prioritiesRepo, notifications, dispatch: (userId, alerts) => pushDispatch.dispatch(userId, alerts), timezoneFor: (userId) => auth.timezoneFor(userId), withhold: restrictedTodayView(restriction, notes, clients) }); // [P87-3]
+  const dailyDigest = new DailyDigestService({ priorities: prioritiesRepo, notifications, dispatch: (userId, alerts) => pushDispatch.dispatch(userId, alerts), timezoneFor: (userId) => auth.timezoneFor(userId), withhold: async (userId, actions) => {
+    // [P105] the digest counts what Today shows: no going-cold card for a calm client
+    const calm = await calmIds(userId);
+    return (await restrictedTodayView(restriction, notes, clients)(userId, actions)).filter((a) => !(a.kind === 'cold' && a.clientId && calm.has(a.clientId)));
+  } }); // [P87-3]
   // Note sweep (FLOWS-7): advance any rep's stuck pending notes so a voice note or a
   // deferred import (IMPORT-ASYNC) never stalls; bounded retries → terminal
   // needs_review, never lost.
@@ -597,6 +616,7 @@ async function main(): Promise<void> {
     clients,
     allUserIds: () => auth.allUserIds(),
     thresholdDays: config.lostInferredThresholdDays,
+    observedSince: (userId) => quiet.observedSince(userId), // [P105] never because of an import
   });
   // [AUDIO-RETENTION] Delete voice recordings AUDIO_RETENTION_DAYS after transcription succeeds. Uses
   // the main blob store + the per-rep expirable-audio query; runs on the brain below, not a 2nd scheduler.
@@ -710,7 +730,7 @@ async function main(): Promise<void> {
   // [P39-7] Find replaces the free-text Ask (POST /recall is gone): fixed questions over stored data, no model.
   const find = new FindService({ clients, facts, notes, requirements: surfacing.requirements /* [P47] a restricted person's wants never reach Find */, hero, restriction, coldThresholdDays: config.coldThresholdDays, promiseStaleThresholdDays: config.promiseStaleThresholdDays });
   const corpus = new CorpusStatsService(clients, notes);
-  const monday = new MondayDigestService(clients, surfacing.notes, surfacing.facts, notifications, config.coldThresholdDays, pushDispatch, (userId) => auth.timezoneFor(userId), matching);
+  const monday = new MondayDigestService(clients, surfacing.notes, surfacing.facts, notifications, config.coldThresholdDays, pushDispatch, (userId) => auth.timezoneFor(userId), matching, calmIds);
   const ledger = createLedgerService(config, appPool);
   const inventory = createInventoryService(inventoryRepo, ledger, config, matching);
   const referral = new ReferralService(
@@ -818,8 +838,9 @@ async function main(): Promise<void> {
 
   const server = createApiServer({
     tour,
+    quiet, // [P105]
     // [P36-5] the client page's summaries — deterministic, no model call.
-    clientOverview: new ClientOverviewService({ clients, ...surfacing, aliases: contactAliases, coldThresholdDays: config.coldThresholdDays, promiseStaleThresholdDays: config.promiseStaleThresholdDays , messagesUsed: (u: string, ids: string[]) => allowanceStatus.chargedMessages(u, ids) }),
+    clientOverview: new ClientOverviewService({ clients, ...surfacing, aliases: contactAliases, coldThresholdDays: config.coldThresholdDays, promiseStaleThresholdDays: config.promiseStaleThresholdDays, lostThresholdDays: config.lostInferredThresholdDays, calmIds, messagesUsed: (u: string, ids: string[]) => allowanceStatus.chargedMessages(u, ids) }),
     pool: appPool,
     auth,
     clients,

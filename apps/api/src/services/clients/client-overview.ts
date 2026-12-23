@@ -30,6 +30,11 @@ export interface ClientOverviewDeps {
   promiseStaleThresholdDays?: number;
   /** [P101] What each note used, in messages. Optional (old wiring: not shown). */
   messagesUsed?: (userId: string, noteIds: string[]) => Promise<Map<string, number>>;
+  /** [P105 · owner, Prompt 98] Days of silence after which an old last message can SUGGEST a lost deal (the nightly
+   *  rule's threshold). Absent → only the nightly mark suggests it, as before. */
+  lostThresholdDays?: number;
+  /** [P105] "First import is calm": clients whose suggestion is shown on their own page only, not as a card. */
+  calmIds?: (userId: string) => Promise<Set<string>>;
 }
 
 export type ConversationKind = 'whatsapp' | 'voice' | 'paste' | 'note' | 'email' | 'call';
@@ -51,6 +56,8 @@ export interface StatusSuggestion {
   outcome?: 'lost';
   /** One plain sentence, e.g. "No reply in 34 days." */
   reason: string;
+  /** [P105] True for a client in the calm summary: shown on the client's own page, never as a card to answer. */
+  calm?: boolean;
 }
 export interface ClientRowSummary { listLine: string | null; lastMessageAt: string | null; overduePromises: number; aliases: string[] }
 
@@ -190,9 +197,10 @@ export class ClientOverviewService {
   /** [P36-7] Every client whose status the existing inference would change — To Confirm cards. Reads only. */
   async suggestions(userId: string, nowMs: number): Promise<Array<StatusSuggestion & { clientId: string; clientName: string }>> {
     const out: Array<StatusSuggestion & { clientId: string; clientName: string }> = [];
+    const calm = this.deps.calmIds ? await this.deps.calmIds(userId) : new Set<string>();
     for (const c of await this.deps.clients.listByUser(userId)) {
       const s = this.suggest(c, nowMs);
-      if (s) out.push({ clientId: c.id, clientName: c.name, ...s });
+      if (s) out.push({ clientId: c.id, clientName: c.name, ...s, ...(calm.has(c.id) ? { calm: true } : {}) });
     }
     return out;
   }
@@ -202,7 +210,10 @@ export class ClientOverviewService {
     if (client.leadStatus === 'done') return null;
     const silentDays = Math.floor((nowMs - client.lastTouchedAt) / DAY_MS);
     if (client.outcome === 'lost_inferred') return { status: 'done', outcome: 'lost', reason: `No reply in ${silentDays} days. This deal looks lost.` };
-    if (client.outcome !== 'open' || client.leadStatus === 'cold') return null;
+    if (client.outcome !== 'open') return null;
+    // [P105 · owner] An old last message can suggest a lost deal; nothing is marked, only the rep can set it.
+    if (this.deps.lostThresholdDays !== undefined && silentDays >= this.deps.lostThresholdDays) return { status: 'done', outcome: 'lost', reason: `No reply in ${silentDays} days. This deal looks lost.` };
+    if (client.leadStatus === 'cold') return null;
     if (silentDays > this.deps.coldThresholdDays) return { status: 'cold', reason: `No reply in ${silentDays} days.` };
     return null;
   }

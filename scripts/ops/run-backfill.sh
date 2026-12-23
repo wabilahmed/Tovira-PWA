@@ -52,6 +52,10 @@
 #                    via import undo, its now-empty client, its staged batch) and print the check:
 #   AWS_PROFILE=prospera scripts/ops/run-backfill.sh --script discard-import --only-user <userId> --ids <noteId>,<batchId>
 #   AWS_PROFILE=prospera scripts/ops/run-backfill.sh --script discard-import --only-user <userId> --ids <noteId>,<batchId> --apply
+#   last-contact  apps/api/src/scripts/backfill-last-contact.ts  (--only-user <userId>) [P105] going quiet: clients whose date is still an
+#                  import stamp, corrected to their real last-message date. Dry run prints counts only and sends nothing; --apply writes in one transaction.
+#   AWS_PROFILE=prospera scripts/ops/run-backfill.sh --script last-contact
+#   AWS_PROFILE=prospera scripts/ops/run-backfill.sh --script last-contact --apply
 #   qa-data-audit       apps/api/src/scripts/qa-data-audit.ts       [P39-10] QA/test clients, access requests and
 #                  sold-out items (id, name, created, why) + contradictory requirement summaries, and the DELETE it
 #                  would run. [P40-5] --ids <id,…> dry-runs deleting exactly those; --ids … --apply deletes them
@@ -124,7 +128,7 @@ while [ "$#" -gt 0 ]; do
     --script)
       # consumed here (never sent to the container) but part of the guard key, so a dry run of one
       # backfill never authorises --apply of another
-      [ "$#" -ge 2 ] || die "--script needs a name (trials | promise-dates | meeting-dates | undated-to-confirm | subscription-periods | create-admin | kept-promise-check | stripe-mode-audit | qa-data-audit | push-audit | terms-acceptance-audit | tier1-india-audit | ledger-backfill | trial-end-audit | funnel-diagnose)"
+      [ "$#" -ge 2 ] || die "--script needs a name (trials | promise-dates | meeting-dates | undated-to-confirm | subscription-periods | create-admin | kept-promise-check | stripe-mode-audit | qa-data-audit | push-audit | terms-acceptance-audit | tier1-india-audit | ledger-backfill | trial-end-audit | funnel-diagnose | last-contact)"
       SCRIPT_NAME="$2"; KEYARGS+=("$1" "$2"); shift 2 ;;
     *) die "unknown argument: $1 (expected --script <name>, --only <userId>, --only-user <userId>, --ids <id,…>, --email <address>, --keep <email,…>, --expect <n>, --apply, --i-checked-the-dry-run)" ;;
   esac
@@ -150,8 +154,9 @@ case "$SCRIPT_NAME" in
   funnel-diagnose) SCRIPT_IN_IMAGE="apps/api/src/scripts/funnel-diagnose.ts" ;;
   pregnancy-purge) SCRIPT_IN_IMAGE="apps/api/src/scripts/pregnancy-purge.ts" ;;
   delete-accounts) SCRIPT_IN_IMAGE="apps/api/src/scripts/delete-accounts.ts" ;;
+  last-contact) SCRIPT_IN_IMAGE="apps/api/src/scripts/backfill-last-contact.ts" ;;
   discard-import) SCRIPT_IN_IMAGE="apps/api/src/scripts/discard-import.ts" ;;
-  *) die "unknown --script: $SCRIPT_NAME (expected trials | promise-dates | meeting-dates | undated-to-confirm | subscription-periods | create-admin | kept-promise-check | stripe-mode-audit | qa-data-audit | push-audit | terms-acceptance-audit | tier1-india-audit | ledger-backfill | trial-end-audit | funnel-diagnose | pregnancy-purge | delete-accounts | discard-import | erasure-exposure-check | concerns-format-check)" ;;
+  *) die "unknown --script: $SCRIPT_NAME (expected trials | promise-dates | meeting-dates | undated-to-confirm | subscription-periods | create-admin | kept-promise-check | stripe-mode-audit | qa-data-audit | push-audit | terms-acceptance-audit | tier1-india-audit | ledger-backfill | trial-end-audit | funnel-diagnose | pregnancy-purge | delete-accounts | discard-import | erasure-exposure-check | concerns-format-check | last-contact)" ;;
 esac
 
 # [P26-2/P30-3] Read-only checks: nothing to apply, no args — refused here, before any AWS call.

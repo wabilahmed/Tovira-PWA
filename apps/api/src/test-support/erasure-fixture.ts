@@ -84,5 +84,6 @@ export async function seedPerson(deps: TestDeps, u: string, p: { person: string;
   await deps.winBack!.recordShown(u, [c.id], Date.now() - 2 * DAY);
   const reply = await deps.notes.create(u, { clientId: c.id, source: 'whatsapp_export', rawText: 'chat', audioKey: null, status: 'extracted', messages: [{ sentAt: new Date(Date.now() - DAY).toISOString().slice(0, 16), sender: person, body: `${M} back from travel`, media: false, role: 'client' }] } as never);
   await deps.clients.setLastTouched(u, c.id, Date.now() - 45 * DAY); // still quiet for Today, Find and risk
+  deps.noteAge?.set(c.id, Date.now() - 45 * DAY); // [P105] real silence: the notes were stored back then too (an old chat added today would be calm)
   return { clientId: c.id, noteId: note.id, replyNoteId: reply.id, promiseId: promise.id, captureId: held!.noteId, itemId: item2.id, matchId: match2.id, shareId: share.id, meetingId: meeting.id };
 }

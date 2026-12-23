@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
-import type { GateState, Pattern, RiskItem, TodayAction } from './heroClient.js';
+import type { GateState, Pattern, QuietSummary, RiskItem, TodayAction } from './heroClient.js';
 import { ReceiptThread } from '../receipts/ReceiptThread.js';
 import { formatBody } from '../format/dates.js';
-import { Badge, Card, IconButton, Page, PageHeader, Section } from '../ui/index.js';
+import { Badge, Button, Card, IconButton, ListRow, Page, PageHeader, Section } from '../ui/index.js';
 import { aiText } from '../format/aiText.js';
 import { LOAD_FAILED, type LoadFailed } from '../ui/load.js';
 import { LoadError } from '../ui/feedback.js';
@@ -11,10 +11,10 @@ export interface HeroApi {
   status(): Promise<GateState | null>;
   patterns(): Promise<Pattern[]>;
   risk(): Promise<RiskItem[]>;
-  today(): Promise<{ actions: TodayAction[]; refreshesRemaining: number | null }>;
-  refreshToday(): Promise<{ actions: TodayAction[]; refreshesRemaining: number } | 'rate_limited' | null>;
+  today(): Promise<{ actions: TodayAction[]; refreshesRemaining: number | null; quietSummary?: QuietSummary }>;
+  refreshToday(): Promise<{ actions: TodayAction[]; refreshesRemaining: number; quietSummary?: QuietSummary } | 'rate_limited' | null>;
   /** [P90-1] Today's list, or LOAD_FAILED when it did not come back (preferred over today() when present). */
-  todayResult?(): Promise<{ actions: TodayAction[]; refreshesRemaining: number | null } | LoadFailed>;
+  todayResult?(): Promise<{ actions: TodayAction[]; refreshesRemaining: number | null; quietSummary?: QuietSummary } | LoadFailed>;
   /** [P47-2] Report the going-quiet cards shown (the alert reached the rep). Optional for older mocks. */
   coldShown?(clientIds: string[]): Promise<void>;
 }
@@ -48,17 +48,20 @@ export function dueBadge(dueDate: string | undefined, today: string): { label: s
  *      shown); volume-gated, below the gate the honest "what unlocks it" state (P34-6);
  *   3. Needs your answer — the To Confirm preview, passed in by the app.
  */
-export function HeroInsights({ api, now = () => new Date(), top, needsAnswer }: {
+export function HeroInsights({ api, now = () => new Date(), top, needsAnswer, onOpenClient }: {
   api: HeroApi;
   now?: () => Date;
   /** Banners above the sections (allowance, misfiled-note suggestions). */
   top?: ReactNode;
   /** [P39-5] Section 3: the To Confirm preview. */
   needsAnswer?: ReactNode;
+  /** [P105] Open a client from the quiet summary. Absent → the names are listed, not tappable. */
+  onOpenClient?: (clientId: string) => void;
 }): JSX.Element {
   const [status, setStatus] = useState<GateState | null>(null);
   const [actions, setActions] = useState<TodayAction[]>([]);
   const [risk, setRisk] = useState<RiskItem[]>([]);
+  const [quiet, setQuiet] = useState<QuietSummary | null>(null); // [P105] first import is calm: one summary, no card per client
   const [loading, setLoading] = useState(true);
   const [failed, setFailed] = useState(false); // [P90-1] the day's list did not come back: an error, never "nothing today"
   const [attempt, setAttempt] = useState(0);
@@ -76,6 +79,7 @@ export function HeroInsights({ api, now = () => new Date(), top, needsAnswer }: 
       setStatus(s);
       setActions(Array.isArray(t?.actions) ? t.actions : []); // a malformed body never crashes the screen
       setOutOfRefreshes(t?.refreshesRemaining === 0);
+      setQuiet(t?.quietSummary ?? null);
       setRisk(Array.isArray(r) ? r : []);
       setLoading(false);
     });
@@ -102,6 +106,7 @@ export function HeroInsights({ api, now = () => new Date(), top, needsAnswer }: 
       setOutOfRefreshes(true);
     } else if (r) {
       setActions(r.actions);
+      setQuiet(r.quietSummary ?? null);
       setOutOfRefreshes(r.refreshesRemaining === 0);
     }
   }
@@ -131,8 +136,9 @@ export function HeroInsights({ api, now = () => new Date(), top, needsAnswer }: 
       {top}
 
       <Section title="To do today" explanation="What's due and who's waiting on you.">
+        {quiet && <QuietSummaryCard summary={quiet} onOpenClient={onOpenClient} />}
         {actions.length === 0 ? (
-          <p className="ui-secondary">Nothing for today yet. Capture a note after your next conversation and tomorrow&rsquo;s list will write itself.</p>
+          quiet ? null : <p className="ui-secondary">Nothing for today yet. Capture a note after your next conversation and tomorrow&rsquo;s list will write itself.</p>
         ) : (
           <ul data-testid="today-list" className="ui-stack ui-gap-3 ui-plainlist">
             {actions.map((a, i) => {
@@ -197,6 +203,34 @@ export function HeroInsights({ api, now = () => new Date(), top, needsAnswer }: 
 
       {needsAnswer}
     </Page>
+  );
+}
+
+/** [P105 · owner, Prompt 98] "First import is calm": clients who were already quiet when their chat, email or call was
+ *  added get no going-cold card each. One summary, in the coach voice, with the first five and the rest one tap away. */
+const QUIET_FIRST = 5;
+function QuietSummaryCard({ summary, onOpenClient }: { summary: QuietSummary; onOpenClient?: (clientId: string) => void }): JSX.Element {
+  const [all, setAll] = useState(false);
+  const n = summary.count;
+  const shown = all ? summary.clients : summary.clients.slice(0, QUIET_FIRST);
+  return (
+    <Card data-testid="quiet-summary">
+      <p className="ui-body ui-strong">
+        {n === 1 ? '1 client hasn’t heard from you in over a month.' : `${n} clients haven’t heard from you in over a month. Here they are.`}
+      </p>
+      <ul className="ui-plainlist">
+        {shown.map((c) => (
+          <ListRow
+            key={c.id}
+            testId="quiet-summary-row"
+            title={c.name}
+            meta={`${c.silentDays} days`}
+            {...(onOpenClient ? { onOpen: () => onOpenClient(c.id), openLabel: `Open ${c.name}` } : {})}
+          />
+        ))}
+      </ul>
+      {!all && summary.clients.length > QUIET_FIRST && <Button variant="text" size="sm" onClick={() => setAll(true)}>Show all {n}</Button>}
+    </Card>
   );
 }
 

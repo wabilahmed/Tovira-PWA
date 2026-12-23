@@ -57,6 +57,7 @@ beforeAll(async () => {
   await deps.notes.update(u, misfiled.id, { moveSuggestion: { toClientId: k.clientId, toClientName: OLD, mentioned: ['Khalid'], reason: `This note mentions Khalid, who are on ${OLD}'s record. Move it?`, createdAt: Date.now() } });
   // an alert and Today's precomputed list, both written while he had the old name
   await deps.clients.setLastTouched(u, k.clientId, Date.now() - 40 * DAY);
+  deps.noteAge.set(k.clientId, Date.now() - 40 * DAY); // [P105] real silence: the notes were stored back then too (an old chat added today would be calm)
   await fetch(`${base}/scan`, { method: 'POST', headers: H() });
   before = await sweep();
   const res = await fetch(`${base}/clients/${k.clientId}/name`, { method: 'POST', headers: H(), body: JSON.stringify({ name: NEW }) });

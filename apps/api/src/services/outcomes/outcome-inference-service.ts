@@ -9,6 +9,10 @@ export interface OutcomeInferenceDeps {
   /** Days of silence after which an open client is inferred lost (config.lostInferredThresholdDays). */
   thresholdDays: number;
   now?: () => number;
+  /** [P105 · owner, Prompt 98] "Never mark a deal 'looks lost' because of an import." Since when Tovira itself has
+   *  watched each client's silence: for a client whose last-contact date was read from an old chat, email or call,
+   *  the moment that item was stored. Absent → the last-contact date, as before. */
+  observedSince?: (userId: string) => Promise<Map<string, number>>;
 }
 
 export interface RecomputeResult {
@@ -54,11 +58,15 @@ export class OutcomeInferenceService {
   /** Recompute a single rep's book. */
   async recomputeUser(userId: string, nowMs: number): Promise<RecomputeResult> {
     const result: RecomputeResult = { inferred: 0, reverted: 0 };
+    const observed = this.deps.observedSince ? await this.deps.observedSince(userId) : new Map<string, number>();
     for (const c of await this.deps.clients.listByUser(userId)) {
       // A rep-set outcome always wins — inference must never overwrite it.
       if (c.outcomeSource === 'rep') continue;
 
-      const silentDays = Math.floor((nowMs - c.lastTouchedAt) / DAY_MS);
+      // [P105] Silence counts from when Tovira has watched it. An old chat added today is not 90 days of silence:
+      // its old last message can suggest a lost deal on the client's page, and only the rep can set it.
+      const since = Math.max(c.lastTouchedAt, observed.get(c.id) ?? c.lastTouchedAt);
+      const silentDays = Math.floor((nowMs - since) / DAY_MS);
       const silentEnough = silentDays >= this.deps.thresholdDays;
 
       if (silentEnough && c.outcome === 'open') {

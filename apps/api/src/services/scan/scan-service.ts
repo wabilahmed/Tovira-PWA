@@ -73,6 +73,9 @@ export class ScanService {
     private readonly notes: NoteRepository,
     /** [TZ-BOUNDARY] resolve date-reminder "today" on the rep's calendar. */
     private readonly timezoneFor?: (userId: string) => Promise<string>,
+    /** [P105 · owner, Prompt 98] "First import is calm": the clients no going-cold alert is sent for (an old chat,
+     *  email or call was added and nothing has happened since). They are in the one summary on Today instead. */
+    private readonly calmIds?: (userId: string) => Promise<Set<string>>,
   ) {}
 
   private async localToday(userId: string, nowMs: number): Promise<string> {
@@ -168,8 +171,10 @@ export class ScanService {
 
   async goingCold(userId: string, nowMs: number, thresholdDays: number, sink?: PushableAlert[]): Promise<number> {
     const cold = await this.clients.listGoingCold(userId, nowMs - thresholdDays * DAY_MS);
+    const calm = this.calmIds && cold.length > 0 ? await this.calmIds(userId) : new Set<string>();
     let created = 0;
     for (const c of cold) {
+      if (calm.has(c.id)) continue; // [P105] no alert for it: one summary instead
       const entry = {
         type: 'going_cold' as const,
         dedupeKey: `cold:${c.id}`,

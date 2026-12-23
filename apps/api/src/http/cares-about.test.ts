@@ -102,6 +102,7 @@ describe('[P69] Today: under each client, what they care about', () => {
   it('a going-quiet client on Today carries "cares" from the current record; a restricted detail is not used', async () => {
     const { token, userId, clientId } = await seed();
     await deps.clients.setLastTouched(userId, clientId, Date.now() - 45 * DAY);
+    deps.noteAge.set(clientId, Date.now() - 45 * DAY); // [P105] real silence: the notes were stored back then too (an old chat added today would be calm)
     const today = async () => ((await (await fetch(`${base}/today`, { headers: auth(token) })).json()) as { actions: Array<{ clientId: string | null; cares?: string }> }).actions;
     const card = (await today()).find((a) => a.clientId === clientId);
     expect(card?.cares).toBe('Loves the beach, goes every morning before work');

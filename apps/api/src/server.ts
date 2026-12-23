@@ -73,6 +73,7 @@ import { handleInsightsRoute } from './http/insights-routes.js';
 import { restrictingFacts, restrictingMeetings, restrictingNotes, withheldFactIds } from './services/erasure/surface-filter.js';
 import { handleImageRoute } from './http/images-routes.js';
 import { handleHeroRoute } from './http/hero-routes.js';
+import type { QuietView } from './services/clients/quiet-view.js';
 import { restrictedTodayView } from './services/hero/today-restriction.js';
 import { handleBookScanRoute } from './http/book-scan-routes.js';
 import type { BookScanService } from './services/book-scan/book-scan-service.js';
@@ -188,6 +189,8 @@ export interface ApiDeps {
   pushDispatch: PushDispatchService;
   images: ImageRepository;
   hero: HeroService;
+  /** [P105 · owner, Prompt 98] first import is calm: the clients with no going-cold card, and the one summary. */
+  quiet?: QuietView;
   priorities: PrioritiesService;
   billing: BillingService;
   account: AccountService;
@@ -606,6 +609,7 @@ export function createApiServer(deps: ApiDeps): Server {
         // [P47] a restriction opened after Today's list was computed applies when it is served
         withholdRestricted: restrictedTodayView(deps.restriction, deps.notes, deps.clients), // [P87-3] the digest counts with the same view
         ...(deps.clientOverview ? { careLines: (uid: string, ids: ReadonlyMap<string, string>) => deps.clientOverview!.careLines(uid, ids) } : {}), // [P69]
+        ...(deps.quiet ? { quiet: deps.quiet } : {}), // [P105]
       })) return;
       if (await handleBookScanRoute(request, response, { auth: deps.auth, bookScan: deps.bookScan, billing: deps.billing })) return;
       if (deps.accessAnswers && (await handleAccessAnswersRoute(request, response, { auth: deps.auth, answers: deps.accessAnswers }))) return; // [P46-6c.2]

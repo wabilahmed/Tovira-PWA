@@ -6,6 +6,7 @@ import type { NoteMoveAuditRepository, NoteMoveCounts } from '../../ports/note-m
 import type { NoteMoveTx, MoveOutcome, UndoOutcome } from '../../ports/note-move-tx.js';
 import type { RequirementRepository } from '../../ports/requirement-repository.js';
 import type { InventoryMatchRepository } from '../../ports/inventory-match-repository.js';
+import { clientContactMs } from '../../services/clients/contact-clock.js';
 
 /** Steps a fault can be injected after — the seam that proves the move is atomic (test-only). */
 export type MoveStep = 'facts' | 'requirements' | 'meetings' | 'note' | 'lastcontact';
@@ -33,10 +34,12 @@ export class InMemoryNoteMoveTx implements NoteMoveTx {
   ) {}
 
   private async recompute(userId: string, clientId: string): Promise<void> {
+    // [P105 · owner, Prompt 98] the real date: a chat's last client message, an email's or call's own date, else the
+    // moment the note was added (contact-clock.ts). It was the note's stored moment for every kind before.
     const notes = await this.notes.listByClient(userId, clientId);
-    const latest = notes.reduce((m, n) => Math.max(m, n.createdAt), 0);
+    const latest = clientContactMs(notes, Date.now());
     const client = await this.clients.findByIdForUser(userId, clientId);
-    await this.clients.setLastTouched(userId, clientId, latest > 0 ? latest : client?.createdAt ?? Date.now());
+    await this.clients.setLastTouched(userId, clientId, latest ?? client?.createdAt ?? Date.now());
   }
 
   async move(userId: string, noteId: string, toClientId: string): Promise<MoveOutcome> {

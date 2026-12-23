@@ -251,6 +251,7 @@ export async function handleSourceRoute(req: IncomingMessage, res: ServerRespons
 
   // ── which client: never joined by name alone ──
   let client: ClientRecord | null = null;
+  let madeNow = false; // [P105] a client made for this very thread or call
   if (meta.clientId) {
     client = await deps.clients.findByIdForUser(userId, meta.clientId);
     if (!client) { sendJson(res, 404, { error: 'not_found' }); return true; }
@@ -270,6 +271,7 @@ export async function handleSourceRoute(req: IncomingMessage, res: ServerRespons
         return true;
       }
       client = await deps.clients.create(userId, name, null, null, clientPerson.email);
+      madeNow = true;
     }
   }
 
@@ -284,7 +286,8 @@ export async function handleSourceRoute(req: IncomingMessage, res: ServerRespons
   const note = await deps.notes.create(userId, { clientId: client.id, source, rawText: renderThread(fresh), audioKey: null, status: 'pending_extraction', messages: fresh, capturedAt: Date.now() });
   // [D4] "going quiet" uses the real date of the email or call, never the day it was added
   const real = lastDateMs(fresh);
-  if (real !== null && real > client.lastTouchedAt) await deps.clients.setLastTouched(userId, client.id, Math.min(real, Date.now()));
+  // [P105 · owner, Prompt 98] and a client made for this very thread takes the thread's date, not the day it was added
+  if (real !== null && (madeNow || real > client.lastTouchedAt)) await deps.clients.setLastTouched(userId, client.id, Math.min(real, Date.now()));
   if (deps.storage && meta.stagedId && STAGED_ID.test(meta.stagedId)) await clearBatch(deps.storage, userId, meta.stagedId).catch(() => undefined);
   const waits = left !== null && toCharge > left;
   sendJson(res, 201, { note: { id: note.id, source, clientId: client.id }, clientId: client.id, clientName: client.name, messages: toCharge, added: fresh.length, skipped: clean.length - fresh.length, ...(waits ? { waiting: true } : {}) });

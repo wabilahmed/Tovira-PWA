@@ -52,6 +52,15 @@ export interface TodayAction {
   receipt?: TodayReceipt;
 }
 
+/** [P105 · owner, Prompt 98] The one summary for clients who were already quiet when their chat, email or call was added. */
+export interface QuietSummary { count: number; clients: Array<{ id: string; name: string; silentDays: number }> }
+type TodayBody = { actions: TodayAction[]; refreshesRemaining?: number; quietSummary?: unknown };
+/** The summary as the server sent it, or nothing when it is absent or not in the expected shape. */
+function quietOf(body: TodayBody): { quietSummary?: QuietSummary } {
+  const q = body.quietSummary as QuietSummary | undefined;
+  return q && typeof q.count === 'number' && q.count > 0 && Array.isArray(q.clients) ? { quietSummary: q } : {};
+}
+
 export class HeroClient {
   constructor(private readonly baseUrl: string = '') {}
 
@@ -75,22 +84,22 @@ export class HeroClient {
     return this.get('/hero/risk', (b) => (b as { atRisk: RiskItem[] }).atRisk, []);
   }
   /** [P34-5] The day's list plus how many manual refreshes are left (null if the server didn't say). */
-  today(): Promise<{ actions: TodayAction[]; refreshesRemaining: number | null }> {
+  today(): Promise<{ actions: TodayAction[]; refreshesRemaining: number | null; quietSummary?: QuietSummary }> {
     return this.get(
       '/today',
       (b) => {
-        const body = b as { actions: TodayAction[]; refreshesRemaining?: number };
-        return { actions: body.actions, refreshesRemaining: typeof body.refreshesRemaining === 'number' ? body.refreshesRemaining : null };
+        const body = b as TodayBody;
+        return { actions: body.actions, refreshesRemaining: typeof body.refreshesRemaining === 'number' ? body.refreshesRemaining : null, ...quietOf(body) };
       },
       { actions: [], refreshesRemaining: null },
     );
   }
 
   /** [P90-1] Today's list, or LOAD_FAILED when it did not come back. A 402 (the list is paused) is the empty list. */
-  todayResult(): Promise<{ actions: TodayAction[]; refreshesRemaining: number | null } | LoadFailed> {
+  todayResult(): Promise<{ actions: TodayAction[]; refreshesRemaining: number | null; quietSummary?: QuietSummary } | LoadFailed> {
     return loadJson(`${this.baseUrl}/today`, (b) => {
-      const body = b as { actions: TodayAction[]; refreshesRemaining?: number };
-      return { actions: body.actions, refreshesRemaining: typeof body.refreshesRemaining === 'number' ? body.refreshesRemaining : null };
+      const body = b as TodayBody;
+      return { actions: body.actions, refreshesRemaining: typeof body.refreshesRemaining === 'number' ? body.refreshesRemaining : null, ...quietOf(body) };
     }, { actions: [], refreshesRemaining: null });
   }
 
@@ -102,12 +111,13 @@ export class HeroClient {
   }
 
   /** Manual refresh of today's priorities (rate-limited server-side). */
-  async refreshToday(): Promise<{ actions: TodayAction[]; refreshesRemaining: number } | 'rate_limited' | null> {
+  async refreshToday(): Promise<{ actions: TodayAction[]; refreshesRemaining: number; quietSummary?: QuietSummary } | 'rate_limited' | null> {
     try {
       const res = await fetch(`${this.baseUrl}/today/refresh`, { method: 'POST', credentials: 'include' });
       if (res.status === 429) return 'rate_limited';
       if (res.status !== 200) return null;
-      return (await res.json()) as { actions: TodayAction[]; refreshesRemaining: number };
+      const body = (await res.json()) as TodayBody & { refreshesRemaining: number };
+      return { actions: body.actions, refreshesRemaining: body.refreshesRemaining, ...quietOf(body) };
     } catch {
       return null;
     }

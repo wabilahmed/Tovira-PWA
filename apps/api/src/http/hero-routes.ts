@@ -18,6 +18,8 @@ export interface HeroRouteDeps {
   withholdRestricted?: (userId: string, actions: TodayAction[]) => Promise<TodayAction[]>;
   /** [P69 · owner] One "Cares about" line per client (clientId → line). Optional: absent → no line. */
   careLines?: (userId: string, clients: ReadonlyMap<string, string>) => Promise<Map<string, string>>;
+  /** [P105 · owner, Prompt 98] "First import is calm": no going-cold card for these clients, one summary instead. */
+  quiet?: { calmIds(userId: string): Promise<Set<string>>; summary(userId: string, nowMs: number): Promise<{ count: number; clients: Array<{ id: string; name: string; silentDays: number }> }> };
 }
 
 const GET_PATHS = ['/hero/status', '/hero/patterns', '/hero/risk', '/today'];
@@ -46,8 +48,12 @@ export async function handleHeroRoute(
 
   if (isRefresh) {
     try {
-      const actions = await deps.priorities.refresh(userId, now);
-      sendJson(res, 200, { actions, refreshesRemaining: await deps.priorities.refreshesRemaining(userId, now) });
+      const fresh = await deps.priorities.refresh(userId, now);
+      // [P105] first import is calm: the same rule as GET /today
+      const calmNow = deps.quiet ? await deps.quiet.calmIds(userId) : new Set<string>();
+      const actions = fresh.filter((a) => !(a.kind === 'cold' && a.clientId && calmNow.has(a.clientId)));
+      const quietSummary = deps.quiet ? await deps.quiet.summary(userId, now) : null;
+      sendJson(res, 200, { actions, refreshesRemaining: await deps.priorities.refreshesRemaining(userId, now), ...(quietSummary && quietSummary.count > 0 ? { quietSummary } : {}) });
     } catch (err) {
       if (err instanceof RefreshLimitError) {
         sendJson(res, 429, { error: 'rate_limited', message: 'You’ve hit today’s refresh limit. Your list updates again tomorrow.' });
@@ -58,7 +64,19 @@ export async function handleHeroRoute(
 
   if (path === '/hero/status') sendJson(res, 200, await deps.hero.status(userId));
   else if (path === '/hero/patterns') sendJson(res, 200, { patterns: await deps.hero.patterns(userId, now) });
-  else if (path === '/hero/risk') sendJson(res, 200, { atRisk: await deps.hero.risk(userId, now) });
+  else if (path === '/hero/risk') {
+    // [P105] first import is calm: the silence of an old chat that was added is not a risk reason (a deal is still
+    // listed when two other reasons stand)
+    const calm = deps.quiet ? await deps.quiet.calmIds(userId) : new Set<string>();
+    const atRisk = (await deps.hero.risk(userId, now))
+      .map((r) => {
+        if (!calm.has(r.clientId)) return r;
+        const details = r.details.filter((d) => !d.reason.startsWith('No contact in '));
+        return { ...r, details, reasons: details.map((d) => d.reason) };
+      })
+      .filter((r) => r.reasons.length >= 2);
+    sendJson(res, 200, { atRisk });
+  }
   // /today serves the PRECOMPUTED cache (cost-guard #3); zero model calls here. [NOTIF-REWORK Task 5]
   // [AUDIT item 3] The `groups` grouping was computed on every Today load via hero.patterns()+risk(),
   // each a full per-client signals scan — a 400-client rep paid for it on every app open — and the web
@@ -80,7 +98,10 @@ export async function handleHeroRoute(
       } : a));
     }
     // [P47] the list may predate an erasure restriction: apply it now
-    const kept = deps.withholdRestricted ? await deps.withholdRestricted(userId, named) : named;
+    const shown = deps.withholdRestricted ? await deps.withholdRestricted(userId, named) : named;
+    // [P105] first import is calm: the list may have been computed with a card per old chat. One summary instead.
+    const calm = deps.quiet ? await deps.quiet.calmIds(userId) : new Set<string>();
+    const kept = calm.size > 0 ? shown.filter((a) => !(a.kind === 'cold' && a.clientId && calm.has(a.clientId))) : shown;
     // [P69 · owner] under each client, what they said they care about (computed now, from the current record)
     let actions = kept;
     if (deps.careLines) {
@@ -92,7 +113,8 @@ export async function handleHeroRoute(
         return line ? { ...a, cares: line } : a;
       });
     }
-    sendJson(res, 200, { actions, refreshesRemaining: await deps.priorities.refreshesRemaining(userId, now) });
+    const quietSummary = deps.quiet ? await deps.quiet.summary(userId, now) : null;
+    sendJson(res, 200, { actions, refreshesRemaining: await deps.priorities.refreshesRemaining(userId, now), ...(quietSummary && quietSummary.count > 0 ? { quietSummary } : {}) });
   }
   return true;
 }

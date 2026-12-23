@@ -42,5 +42,10 @@ export default defineConfig({
     // scrypt password hashing across many parallel signup tests is CPU-heavy;
     // give a generous ceiling so a cold, contended run doesn't flake.
     testTimeout: 20_000,
+    // [P105 · owner, Prompt 98] At most 5 test files at once. The suite (800 files, most booting a server and hashing
+    // passwords) overloads a 10-core laptop at the default of one worker per core: tests that pass alone then hit their
+    // time limits. Five keeps the full run reliable; no test and no time limit is changed. VITEST_MAX_WORKERS overrides.
+    maxWorkers: Number(process.env.VITEST_MAX_WORKERS) || 5,
+    minWorkers: 1,
   },
 });

@@ -173,7 +173,8 @@ const accessAnswersApi = new AccessAnswersClient(API_BASE);
  *  Mark cold → Cold. Keep warm → Warm + "still open" (resets the going-quiet clock, so it stops suggesting).
  *  Mark lost → Done + lost. Keep open → "still open" (clears the inferred loss, resets the clock). */
 const statusSuggestionsApi: StatusSuggestionsApi = {
-  list: () => clientsApi.statusSuggestions(),
+  // [P105] a client in the calm summary is not asked about card by card: the suggestion stays on its own page
+  list: () => clientsApi.statusSuggestions().then((l) => l.filter((x) => !x.calm)),
   apply: async (s) => {
     const ok = (await clientsApi.setLeadStatus(s.clientId, s.status)) !== null;
     if (ok && s.status === 'done') await clientsApi.setOutcome(s.clientId, s.outcome ?? 'lost');
@@ -933,6 +934,7 @@ function ClientsScreen({ session, onLogout, referralsEnabled = false }: { sessio
           {/* [P37] 80 / 95 / 100% of the allowance → a banner that opens Settings → Subscription. */}
           <HeroInsights
             api={heroApi}
+            onOpenClient={(id) => { const c = clients.find((x) => x.id === id); if (c) setOpen(c); }}
             top={<>
               {/* [P75 · owner] until the rep's WhatsApp is verified: one compact line, never dismissed */}
               <WhatsAppBanner />

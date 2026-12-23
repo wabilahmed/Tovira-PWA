@@ -64,6 +64,8 @@ export class MondayDigestService {
     private readonly timezoneFor?: (userId: string) => Promise<string>,
     /** [INV-MATCH] optional — supplies the week's still-unacted strong suggestions for the digest. */
     private readonly matching?: MondayMatchSource,
+    /** [P105 · owner, Prompt 98] "First import is calm": these clients are not listed as cooling (see QuietView). */
+    private readonly calmIds?: (userId: string) => Promise<Set<string>>,
   ) {}
 
   async build(userId: string, nowMs: number): Promise<MondayDigest> {
@@ -81,7 +83,8 @@ export class MondayDigestService {
       .filter((p) => !p.done && p.dueDate && p.dueDate >= today && p.dueDate <= weekEnd)
       .map((p) => ({ id: p.id, text: p.text, dueDate: p.dueDate, clientId: p.clientId }));
 
-    const coolingClients = (await this.clients.listGoingCold(userId, nowMs - this.coldThresholdDays * DAY_MS)).map((c) => ({ id: c.id, name: c.name, lastTouchedAt: c.lastTouchedAt }));
+    const calm = this.calmIds ? await this.calmIds(userId) : new Set<string>();
+    const coolingClients = (await this.clients.listGoingCold(userId, nowMs - this.coldThresholdDays * DAY_MS)).filter((c) => !calm.has(c.id)).map((c) => ({ id: c.id, name: c.name, lastTouchedAt: c.lastTouchedAt }));
 
     const upcomingDates = (await this.facts.listKeyDatesByUser(userId))
       .filter((d) => d.date && d.date >= today && d.date <= weekEnd)

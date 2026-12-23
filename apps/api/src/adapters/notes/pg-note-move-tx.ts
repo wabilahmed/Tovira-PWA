@@ -2,6 +2,8 @@ import type { Pool } from 'pg';
 import { withTenant } from '../../db/tenant.js';
 import type { NoteMoveTx, MoveOutcome, UndoOutcome } from '../../ports/note-move-tx.js';
 import type { NoteMoveCounts } from '../../ports/note-move-audit-repository.js';
+import type { ImportedMessage } from '../../ports/note-repository.js';
+import { clientContactMs } from '../../services/clients/contact-clock.js';
 
 /**
  * Postgres NoteMoveTx (MOVE-ATOMIC, B1). The whole move / undo — every derived row, the note, both
@@ -70,13 +72,13 @@ export class PgNoteMoveTx implements NoteMoveTx {
   }
 
   private async recompute(c: { query: (q: string, p?: unknown[]) => Promise<{ rows: unknown[] }> }, clientId: string): Promise<void> {
-    // last_touched_at = the most recent note's created_at (fallback: the client's own created_at).
-    await c.query(
-      `UPDATE clients SET last_touched_at = COALESCE(
-         (SELECT max(created_at) FROM notes WHERE client_id = $1),
-         created_at
-       ) WHERE id = $1`,
-      [clientId],
-    );
+    // [P105 · owner, Prompt 98] last_touched_at = the client's real last contact over the notes it now owns: a chat's
+    // last client message, an email's or call's own date, else the moment the note was added (contact-clock.ts).
+    // Fallback with no note: the client's own created_at. It was max(created_at) for every kind before.
+    const { rows } = await c.query('SELECT source, created_at, messages FROM notes WHERE client_id = $1', [clientId]);
+    const notes = (rows as Array<{ source: string; created_at: Date; messages: ImportedMessage[] | null }>).map((r) => ({ source: r.source, createdAt: r.created_at.getTime(), messages: r.messages }));
+    const at = clientContactMs(notes, Date.now());
+    if (at === null) await c.query('UPDATE clients SET last_touched_at = created_at WHERE id = $1', [clientId]);
+    else await c.query('UPDATE clients SET last_touched_at = to_timestamp($2 / 1000.0) WHERE id = $1', [clientId, at]);
   }
 }

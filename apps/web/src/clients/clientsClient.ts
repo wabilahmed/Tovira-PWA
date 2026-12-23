@@ -257,7 +257,7 @@ export class ClientsClient {
   }
 
   /** [P36-7] What the existing inference would change, as suggestions only (To Confirm + the status sheet). */
-  async statusSuggestions(): Promise<Array<{ clientId: string; clientName: string; status: 'cold' | 'done'; outcome?: 'lost'; reason: string }>> {
+  async statusSuggestions(): Promise<Array<{ clientId: string; clientName: string; status: 'cold' | 'done'; outcome?: 'lost'; reason: string; calm?: boolean }>> {
     try {
       const res = await fetch(this.url('/clients/status-suggestions'), { credentials: 'include' });
       if (res.status !== 200) return [];

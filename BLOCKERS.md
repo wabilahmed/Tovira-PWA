@@ -519,3 +519,36 @@ Built and tested on invented cases only. Open items, none of them fixed by guess
   The certification covers Sonnet 5.6 at medium.
 - **Roll back:** remove the MODEL_EXTRACT and EFFORT_EXTRACT lines from `infra/terraform/ecs.tf`, provision, redeploy.
 
+
+## [P105] First import is calm; real dates everywhere (owner, Prompt 98, 23 Dec)
+
+- **The rule (owner):** for a chat, email or call added in a rep's first 7 days, or any item whose last message was
+  more than 30 days old when it was added, no going-cold alert is sent for that client. One summary on Today instead.
+  Normal alerts start from new activity. Nothing is stored for this: it is read from the client's last-contact date and
+  the moment its newest item was stored (`services/clients/contact-clock.ts`, `quiet-view.ts`). A date more than a
+  minute older than that moment was read from messages.
+- **Where it applies (my reading of "alert"):** the nightly going-cold notification and push, the going-cold card on
+  Today (and so the daily digest count), the Monday statement's cooling list, the silence reason under Deals at risk,
+  and the "Mark as Cold?" card in Needs your answer. **Unchanged, because the rep asks for them:** Find's Cold list,
+  Book Scan, the client's own page and status sheet. Say if any of these should move.
+- **"Looks lost" (owner):** the nightly rule counts silence from when Tovira has watched it, so adding an old chat never
+  marks a deal lost; 90 days after the item was stored with nothing since, it does, as it did before 23 Dec. A last
+  message 90 or more days old suggests "This deal looks lost" on the client's status sheet; only the rep's tap sets it.
+  A deal the nightly rule marked because of an import is opened again on its next run.
+- **Open: the summary has no "Got it".** It stays on Today while those clients stay quiet. Say if it should be
+  dismissable.
+- **Open: emails and calls use the last dated message from anyone; chats use the client's own last message** (the
+  owner's two earlier decisions, P101 D4 and P104). Say if emails should follow the chat rule.
+- **Open: win-back credit.** A client shown only in the summary is not recorded as "alert reached the rep", so
+  re-contacting them earns no "won back" line in the Ledger.
+- **Backfill (owner runs it):** `scripts/ops/run-backfill.sh --script last-contact` (dry run, counts only), then
+  `--apply`. It corrects a client only while its date is still the import stamp. It was not run. It reads every
+  account with the script's database role, like `ledger-backfill`; "Accounts checked: 0" would mean that role cannot.
+- **Feed messages (Connect WhatsApp) in a moved note** are read as UTC when the date is worked out again, so the date
+  can be off by the rep's UTC offset (hours).
+- **Test runs:** at most 5 test files at once (`vitest.config.ts`); `VITEST_MAX_WORKERS` overrides.
+- **Claim check:** no claim-check script was ever committed (run from a scratch folder in November). No test or CI job
+  runs the model on the landing page's chats. The 30 game chats are unchanged since the last check (17 Nov, on
+  Sonnet 5; seven late fixes were not re-checked). The hero lines "Decides before September" and "Worried about the
+  service charge" (27 Nov) were never run through the model. Nothing has been checked on Sonnet 5.6 except the email
+  and call cases.
