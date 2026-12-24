@@ -75,6 +75,10 @@ describe('[P75] the gate decision', () => {
     expect(modelSettingChanged('+      { name = "MODEL_EXTRACT", value = "claude-sonnet-5-5" },')).toBe(true);
     expect(modelSettingChanged('+      { name = "EXTRACT_WINDOWED", value = "0" },')).toBe(true);
     expect(modelSettingChanged('+      { name = "WHATSAPP_INGEST_ENABLED", value = "true" },')).toBe(false);
+    // [P107 · owner, Prompt 100] the effort alone runs the gate too (and the gate then certifies it in full)
+    expect(modelSettingChanged('-      { name = "EFFORT_EXTRACT", value = "medium" },\n+      { name = "EFFORT_EXTRACT", value = "high" },')).toBe(true);
+    expect(modelSettingChanged('+      { name = "EFFORT_AUX", value = "low" },')).toBe(true);
+    expect(decide(['infra/terraform/ecs.tf'], { diffOf: () => '-      { name = "EFFORT_EXTRACT", value = "medium" },\n+      { name = "EFFORT_EXTRACT", value = "high" },' }).inherit).toBe(false);
     const tf = 'infra/terraform/ecs.tf';
     expect(decide([tf], { diffOf: () => '+      { name = "ANTHROPIC_MODEL", value = "x" },' }).inherit).toBe(false);
     expect(decide([tf], { diffOf: () => '+      { name = "WHATSAPP_MODE", value = "real" },' }).inherit).toBe(true);

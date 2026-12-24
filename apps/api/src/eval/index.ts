@@ -16,7 +16,7 @@ import { ModelBudget } from '../services/metrics/model-budget.js';
 import { SpendCap } from './spend-cap.js';
 import { existsSync, readFileSync, writeFileSync } from 'node:fs';
 import { parseFabLedger, poolFabWindow, fabWindowVerdict, freshWindowPlan, formatThisRun, formatPooled, fabRecordLine, type FabLedgerEntry } from './fab-window.js';
-import { gateModelId, gateWindowKey, gateRunRef } from './fab-started.js';
+import { gateModelId, gateEffort, gateWindowKey, gateRunRef } from './fab-started.js';
 import { verdictLine, parseDeployLedger } from './deploy-ledger.js';
 import { mustRecertify } from './deploy-decision.js';
 import { unmatchedPromises, formatFabCase } from './fab-cases.js';
@@ -97,7 +97,7 @@ async function main(): Promise<void> {
 
   // [P25-2] The rolling fabrication window. CI passes GATE_LEDGER_FILE (the append-only ledger) and
   // GATE_LEDGER_REQUIRED=1: an unreadable, empty or missing ledger FAILS CLOSED here — before any model call.
-  const windowKey = gateWindowKey(modelId);
+  const windowKey = gateWindowKey(modelId, gateEffort(config)); // [P107] the effort is part of what is certified
   const runRef = gateRunRef();
   let ledger: FabLedgerEntry[] | null = null;
   if (process.env.GATE_LEDGER_FILE || process.env.GATE_LEDGER_REQUIRED === '1') {

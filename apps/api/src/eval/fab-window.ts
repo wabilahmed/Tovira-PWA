@@ -31,6 +31,10 @@ export const FAB_ZERO_TOLERANCE = true;
 export interface FabWindowKey {
   promptVersion: string;
   model: string;
+  /** [P107 · owner, Prompt 100, 24 Dec] The effort the model is sent ("default" for a model that takes none). A change
+   *  to the effort alone is a full certification, the same as a change of model. Absent on lines written before the
+   *  rule: read through keyEffort(). */
+  effort?: string;
   /** The narrow extraction-code fingerprint — the window key: any change starts a fresh window. */
   fingerprint: string;
   /** [owner ruling 18 Oct] The certification surface (certified prompt + gate + scorer + eval set): a change
@@ -75,13 +79,14 @@ export function parseFabLedger(text: string): FabLedgerEntry[] {
   if (parse(lines[0]!, 0).type !== 'genesis') throw new LedgerUnreadable('the fabrication ledger has no genesis line — failing closed');
   return lines.slice(1).map((l, i) => {
     const o = parse(l, i + 1);
-    const keyOk = isStr(o.promptVersion) && isStr(o.model) && isStr(o.fingerprint) && isStr(o.certFingerprint);
+    const effortOk = o.effort === undefined || isStr(o.effort); // [P107] absent on old lines; never an empty or non-text value
+    const keyOk = isStr(o.promptVersion) && isStr(o.model) && isStr(o.fingerprint) && isStr(o.certFingerprint) && effortOk;
     if (o.type === 'started') {
       if (!(isStr(o.sha) && isStr(o.at) && isStr(o.runId) && isCount(o.attempt) && keyOk)) throw new LedgerUnreadable(`ledger line ${i + 2} is not a valid started record — failing closed`);
       return o as unknown as FabStartedRecord;
     }
     const ok = o.type === 'run' && isStr(o.sha) && isStr(o.at) && isStr(o.runId) && isCount(o.attempt) && isCount(o.extractions) && isCount(o.fabricated)
-      && isStr(o.promptVersion) && isStr(o.model) && isStr(o.fingerprint) && isStr(o.certFingerprint) && (o.fabricated as number) <= (o.extractions as number);
+      && keyOk && (o.fabricated as number) <= (o.extractions as number);
     if (!ok) throw new LedgerUnreadable(`ledger line ${i + 2} is not a valid run record — failing closed`);
     return o as unknown as FabLedgerRecord;
   });
@@ -89,20 +94,30 @@ export function parseFabLedger(text: string): FabLedgerEntry[] {
 
 /** [P26-3] The "started" line CI appends when a gate job begins. */
 export function fabStartedLine(r: FabStartedRecord): string {
-  const { type, sha, at, runId, attempt, promptVersion, model, fingerprint, certFingerprint } = r;
-  return JSON.stringify({ type, sha, at, runId, attempt, promptVersion, model, fingerprint, certFingerprint }) + '\n';
+  const { type, sha, at, runId, attempt, promptVersion, model, effort, fingerprint, certFingerprint } = r;
+  return JSON.stringify({ type, sha, at, runId, attempt, promptVersion, model, ...(effort ? { effort } : {}), fingerprint, certFingerprint }) + '\n';
 }
 
 /** One ledger line for this run (what CI appends). */
 export function fabRecordLine(r: FabLedgerRecord): string {
-  const { type, sha, at, runId, attempt, extractions, fabricated, promptVersion, model, fingerprint, certFingerprint } = r;
-  return JSON.stringify({ type, sha, at, runId, attempt, extractions, fabricated, promptVersion, model, fingerprint, certFingerprint }) + '\n';
+  const { type, sha, at, runId, attempt, extractions, fabricated, promptVersion, model, effort, fingerprint, certFingerprint } = r;
+  return JSON.stringify({ type, sha, at, runId, attempt, extractions, fabricated, promptVersion, model, ...(effort ? { effort } : {}), fingerprint, certFingerprint }) + '\n';
 }
 
+/**
+ * [P107 · owner] The effort a key or a ledger line stands for. Lines written before the rule carry none: every CI gate
+ * on Sonnet 5.6 before it ran at medium (ci.yml, from the commit that introduced the model), so those read as medium
+ * and today's window stands. For any other model an old line reads as "default", which no explicit effort matches:
+ * the next gate certifies in full (fail closed).
+ */
+export function keyEffort(k: Pick<FabWindowKey, 'model' | 'effort'>): string {
+  return k.effort ?? (k.model.startsWith('claude-sonnet-5-6') ? 'medium' : 'default');
+}
+const sameModel = (r: FabWindowKey, k: FabWindowKey): boolean => r.model === k.model && keyEffort(r) === keyEffort(k);
 const sameKey = (r: FabWindowKey, k: FabWindowKey): boolean =>
-  r.promptVersion === k.promptVersion && r.model === k.model && r.fingerprint === k.fingerprint && r.certFingerprint === k.certFingerprint;
+  r.promptVersion === k.promptVersion && sameModel(r, k) && r.fingerprint === k.fingerprint && r.certFingerprint === k.certFingerprint;
 const sameCertSurface = (r: FabWindowKey, k: FabWindowKey): boolean =>
-  r.promptVersion === k.promptVersion && r.model === k.model && r.certFingerprint === k.certFingerprint;
+  r.promptVersion === k.promptVersion && sameModel(r, k) && r.certFingerprint === k.certFingerprint;
 
 export type FreshWindowMode = 'normal' | 'refill' | 'full-cert';
 /**
@@ -110,7 +125,7 @@ export type FreshWindowMode = 'normal' | 'refill' | 'full-cert';
  *  - normal    — the same-key window already holds ≥ min extractions;
  *  - refill    — a code-only change (narrow fingerprint) on a certification surface that has already been
  *                gated: the fresh window refills from ordinary gates (provisional; the 3% tripwire applies);
- *  - full-cert — the prompt version, model, gate code or scorer changed (or the ledger is new): this job runs
+ *  - full-cert — the prompt version, model, effort [P107], gate code or scorer changed (or the ledger is new): this job runs
  *                the full ≥ min-extraction certification itself.
  */
 export function freshWindowPlan(entries: FabLedgerEntry[], key: FabWindowKey, min: number = GATE_FAB.minExtractions): { mode: FreshWindowMode; sameKeyExtractions: number } {

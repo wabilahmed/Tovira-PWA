@@ -24,7 +24,7 @@ export const REMINDER = [
 /** The reminder when a model setting was added or removed in the production settings or in the gate's CI step. */
 export function claimCheckReminder(ecsDiff: string, ciDiff: string): string | null {
   const names = (diff: string): boolean => diff.split('\n').some((l) => /^[+-](?![+-])/.test(l) && /\b(MODEL_EXTRACT|EFFORT_EXTRACT)\b/.test(l));
-  // modelSettingChanged (the gate's own rule) does not look at the effort; the claims depend on it too
+  // the gate's own rule (modelSettingChanged) counts the effort since P107; the gate's CI step is checked here as well
   return modelSettingChanged(ecsDiff) || names(ecsDiff) || names(ciDiff) ? REMINDER : null;
 }
 

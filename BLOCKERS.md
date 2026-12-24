@@ -612,6 +612,10 @@ Built and tested on invented cases only. Open items, none of them fixed by guess
   that is close enough to "tells you nothing".
 - **The check is a word match:** "caught as shown" means something stored is tied to the message and holds at least
   half of the claim's meaning words. That is why every game line now uses the client's own words.
+- **Gate (item 8):** the effort is part of the certification key (eval/fab-window.ts keyEffort, fab-started.ts
+  gateEffort); a change to the effort alone is a full certification, and an EFFORT setting in ecs.tf runs the gate.
+  Ledger lines from before the rule on Sonnet 5.6 read as medium, so nothing is re-certified today. A guard test keeps
+  the model and effort in the CI gate steps equal to the production settings.
 - **Outside the site:** the exact lines were not in the emails, the tour or the brand tokens. plan/brand.md had two
   sea-view examples, changed. tovira-landing-reference.dc.html (untracked, the owner's) still says "Loves the beach.
   Every weekend, with the kids." The tour's "Loves the beach" example has its own message ("Honestly I love the

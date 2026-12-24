@@ -11,7 +11,7 @@
  *  - on the fixed list: adapters/model/, container.ts, config.ts, all of eval/ (code, fixtures, data), package.json,
  *    package-lock.json, apps/api/package.json, docker/api.prod.Dockerfile;
  *  - a prompt-version change (the version lives in services/extraction/prompt.ts, in the graph) or a model change
- *    (config.ts, fixed; or a MODEL/ANTHROPIC/BEDROCK/EXTRACT_ setting in infra/terraform/ecs.tf).
+ *    (config.ts, fixed; or a MODEL/ANTHROPIC/BEDROCK/EXTRACT_/EFFORT setting in infra/terraform/ecs.tf).
  * Fail closed: an import that resolves to nothing, a file that can't be read, or no eval/ folder throws, and the
  * caller runs the gate.
  */
@@ -100,7 +100,8 @@ export function forcesGate(path: string, graph: Set<string>): boolean {
   return graph.has(path) || GATE_FIXED_FILES.includes(path) || GATE_FIXED_PREFIXES.some((p) => path.startsWith(p));
 }
 
-/** A model setting changed in ecs.tf (the added or removed lines of its diff). */
+/** A model setting changed in ecs.tf (the added or removed lines of its diff). [P107 · owner, Prompt 100] The effort
+ *  is a model setting: a change to it alone runs the gate, which then certifies it in full (eval/fab-window.ts). */
 export function modelSettingChanged(diff: string): boolean {
-  return diff.split('\n').some((l) => /^[+-](?![+-])/.test(l) && /\b(MODEL\w*|ANTHROPIC\w*|BEDROCK\w*|EXTRACT_\w*)\b/.test(l));
+  return diff.split('\n').some((l) => /^[+-](?![+-])/.test(l) && /\b(MODEL\w*|ANTHROPIC\w*|BEDROCK\w*|EXTRACT_\w*|EFFORT\w*)\b/.test(l));
 }
