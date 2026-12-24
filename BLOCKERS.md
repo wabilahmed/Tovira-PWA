@@ -620,3 +620,13 @@ Built and tested on invented cases only. Open items, none of them fixed by guess
   sea-view examples, changed. tovira-landing-reference.dc.html (untracked, the owner's) still says "Loves the beach.
   Every weekend, with the kids." The tour's "Loves the beach" example has its own message ("Honestly I love the
   beach, I go every morning before work"), labelled Example; it was not run through the claim check.
+- **Follow-up (owner, 24 Dec), the tour:** the tour's example is now a claim the check reads (`--only tour`). Its
+  message read three times on Sonnet 5.6 at medium returned "Loves the beach and goes every morning before work"
+  (twice) and the same with a semicolon (once). The tour now says "Loves the beach and goes every morning before
+  work" (it said "Loves the beach"); caught as shown 3 of 3. The check of record is now 73 claims.
+- **Follow-up (owner, 24 Dec), trap explanations:** no explanation said Tovira ignores a line. One implied it: "Every
+  maybe sounds like this. There is nothing specific to act on.", on five lines Tovira keeps as something the client
+  said they would do. It now reads "Every maybe sounds like this. Follow up, but it tells you nothing about what they
+  want." Lines stored as a meeting keep "Logistics. Handle it, but it will not change what you offer." (true). Thank-you
+  lines store only the client as a person. The round line "This chat had N useful details. Tovira caught all N" is
+  unchanged: a meeting or a client's own to-do is not counted as a detail in the game.

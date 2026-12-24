@@ -23,7 +23,7 @@
  *
  *   ANTHROPIC_API_KEY=<the eval key> MODEL_PROVIDER=anthropic MODEL_EXTRACT=claude-sonnet-5-6 EFFORT_EXTRACT=medium \
  *     DATABASE_URL=postgres://x:x@localhost/x npx tsx scripts/eval/claim-check.ts [--out file.json] [--md file.md]
- *     [--only property|insurance|wealth|b2b|luxury|recruitment|landing]
+ *     [--only property|insurance|wealth|b2b|luxury|recruitment|landing|tour]
  *
  * Exit code: 0 when every claim is caught as shown and no trap is stored as a want; 1 otherwise (so the manual CI
  * job goes red).
@@ -63,6 +63,13 @@ const ON_PAGE = [HERO, `<strong>${CAUGHT}.</strong>`, `<span>${CAUGHT}</span>`, 
   "You said you'd send the floor plan by Thursday.", `Their last message: "${HANDOVER}"`, 'No reply in 30 days', `"${SEPTEMBER}"`, 'Client chat · 12 Mar, 14:02'];
 for (const s of ON_PAGE) if (!PAGE.includes(s)) { console.error(`The landing page no longer says: ${s}\nUpdate scripts/eval/claim-check.ts so it checks what the page says today.`); process.exit(2); }
 if (!LINES.includes(CHARGE) || !LINES.includes(SEPTEMBER.slice(0, -1))) { console.error('The landing chat lines changed (scene.ts LINES). Update scripts/eval/claim-check.ts.'); process.exit(2); }
+
+// ---------- the tour's example (step 6, "What they care about"), pinned to the words in the app ----------
+// [P107 · owner, Prompt 100 follow-up, 24 Dec] the tour shows one detail with the message it came from; it is a claim too.
+const TOUR = readFileSync(new URL('../../apps/web/src/tour/Tour.tsx', import.meta.url), 'utf8');
+const TOUR_MESSAGE = 'Honestly I love the beach, I go every morning before work';
+const TOUR_CAUGHT = 'Loves the beach and goes every morning before work';
+for (const s of [`quote: '${TOUR_MESSAGE}'`, `</span> ${TOUR_CAUGHT}</p>`]) if (!TOUR.includes(s)) { console.error(`The tour no longer says: ${s}\nUpdate scripts/eval/claim-check.ts so it checks what the tour says today.`); process.exit(2); }
 
 // ---------- words ----------
 const STOP = new Set('a an and are as at be been but by can do for from has have he her him his i if in is it its me my not of on or our she so that the their them then there they this to us was we were what when will with you your would could should just really very also too honestly about into than some any all more most every wants want needs need client they tovira no nothing home homes'.split(' '));
@@ -230,6 +237,18 @@ if (CHATS.length ? CHATS.includes('landing') : !ONLY || ONLY === 'landing') {
     rows.push(row);
     console.log(`  ${row.verdict === 'caught as shown' ? 'ok ' : row.verdict === 'not caught' ? 'NO ' : '?? '} going quiet after ${days} days  <=  ${row.returned.join(' | ') || '(nothing)'}`);
   }
+}
+
+// ---------- the tour ----------
+if (CHATS.length ? CHATS.includes('tour') : !ONLY || ONLY === 'tour') {
+  console.log(`=== the tour's example · model ${model} ===`);
+  try {
+    const r = await readChat([{ at: Date.UTC(2026, 2, 10, 18, 3, 0), who: 'client', text: TOUR_MESSAGE }]); await r.close();
+    stored['tour'] = r.items.map(show);
+    const row = judge('tour', 'step 6', TOUR_MESSAGE, TOUR_CAUGHT, r.items);
+    console.log(`  ${row.verdict === 'caught as shown' ? 'ok ' : row.verdict === 'not caught' ? 'NO ' : '?? '} ${row.claim}  <=  ${row.returned.join(' | ') || '(nothing)'}`);
+    console.log(`  everything stored from the tour's message:\n${r.items.filter((i) => i.kind !== 'tip').map((i) => `     ${show(i)}`).join('\n')}`);
+  } catch (e) { console.log(`  tour message: ${(e as Error).message}`); rows.push({ page: 'tour', chat: 'step 6', message: TOUR_MESSAGE, claim: TOUR_CAUGHT, verdict: 'not caught', returned: [], note: 'the message could not be read' }); }
 }
 
 // ---------- the result ----------

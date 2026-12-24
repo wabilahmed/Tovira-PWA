@@ -14,7 +14,9 @@ export interface Game { label: string; chats: Msg[][] }
 // [P73 · owner] "A real challenge": every chat has 5 messages, 1 to 3 details (10 to 11 per industry); every wrong
 // answer is a believable trap with its "Why not" reason, one of the five below. A trap may be stored by Tovira, but
 // never as something a rep would read as a buying signal (claim check).
-export const TRAP_REASONS = ["Polite, but it tells you nothing about what they want.", "Logistics. Handle it, but it will not change what you offer.", "Every client says this. It tells you nothing about this one.", "Every maybe sounds like this. There is nothing specific to act on.", "Small talk. Nothing to act on."];
+// [P107 · owner, Prompt 100 follow-up, 24 Dec] No reason may say or imply Tovira ignores a line it stores: a "maybe" is kept as
+// something the client said they would do, so its reason says "Follow up" (it said "There is nothing specific to act on").
+export const TRAP_REASONS = ["Polite, but it tells you nothing about what they want.", "Logistics. Handle it, but it will not change what you offer.", "Every client says this. It tells you nothing about this one.", "Every maybe sounds like this. Follow up, but it tells you nothing about what they want.", "Small talk. Nothing to act on."];
 export const GAMES: Game[] = [
   { label: "Property", chats: [
     [
@@ -43,7 +45,7 @@ export const GAMES: Game[] = [
       { t: "We'd like a good deal, like everyone", why: "Every client says this. It tells you nothing about this one." },
       { t: "We're paying cash, so we need a seller who can move quickly", sig: "Paying cash, needs a quick sale", why: "A cash buyer can move fast. That changes which sellers you call first and how hard you can negotiate." },
       { t: "Could you resend the brochure? I lost it", why: "Logistics. Handle it, but it will not change what you offer." },
-      { t: "Let me think it over and get back to you", why: "Every maybe sounds like this. There is nothing specific to act on." },
+      { t: "Let me think it over and get back to you", why: "Every maybe sounds like this. Follow up, but it tells you nothing about what they want." },
     ],
     [
       { t: "The kids keep asking for a pool", sig: "Kids want a pool", why: "The kids get a vote. A pool could be what tips the family from maybe to yes." },
@@ -59,7 +61,7 @@ export const GAMES: Game[] = [
       { t: "My current policy renews on 1 March", sig: "Renewal on 1 March", why: "A hard deadline. Miss it and he rolls over with his current insurer by default." },
       { t: "Can you call me after 5? I'm in meetings all day", why: "Logistics. Handle it, but it will not change what you offer." },
       { t: "We're keen to get this sorted", why: "Every client says this. It tells you nothing about this one." },
-      { t: "I'll read it properly tonight", why: "Every maybe sounds like this. There is nothing specific to act on." },
+      { t: "I'll read it properly tonight", why: "Every maybe sounds like this. Follow up, but it tells you nothing about what they want." },
     ],
     [
       { t: "Can we sign after I'm back? I'm in Europe most months for work, so the cover has to work there too", sig: "Travels to Europe most months", why: "A policy that only covers home won't fit his life. Cover for Europe is what makes your offer the right one." },
@@ -73,7 +75,7 @@ export const GAMES: Game[] = [
       { t: "Thanks for the call earlier", why: "Polite, but it tells you nothing about what they want." },
       { t: "I'm looking for a policy around 800 a month", sig: "Budget about 800 a month", why: "Now you know what to quote. Going far above it wastes both your time." },
       { t: "Sorry, I missed your call this morning", why: "Small talk. Nothing to act on." },
-      { t: "Let me compare and come back to you", why: "Every maybe sounds like this. There is nothing specific to act on." },
+      { t: "Let me compare and come back to you", why: "Every maybe sounds like this. Follow up, but it tells you nothing about what they want." },
     ],
     [
       { t: "My daughter just got her licence and will drive my car", sig: "Daughter now drives his car", why: "A new young driver changes the cover he needs. Raise it before a claim does." },
@@ -102,7 +104,7 @@ export const GAMES: Game[] = [
       { t: "Hope all is well with you", why: "Polite, but it tells you nothing about what they want." },
       { t: "I want to retire at 55", sig: "Wants to retire at 55", why: "His real goal, in one line. Every plan you show should answer: does this get him there?" },
       { t: "Can you send the statement as a PDF?", why: "Logistics. Handle it, but it will not change what you offer." },
-      { t: "Let me get back to you on that", why: "Every maybe sounds like this. There is nothing specific to act on." },
+      { t: "Let me get back to you on that", why: "Every maybe sounds like this. Follow up, but it tells you nothing about what they want." },
       { t: "Sorry for the late reply", why: "Small talk. Nothing to act on." },
     ],
     [
@@ -133,7 +135,7 @@ export const GAMES: Game[] = [
       { t: "We need it live before our busy season in October", sig: "Must go live before October", why: "Their deadline, not yours. A plan that lands after October is a no." },
       { t: "Can you send the slides from today?", why: "Logistics. Handle it, but it will not change what you offer." },
       { t: "Sounds promising overall", why: "Every client says this. It tells you nothing about this one." },
-      { t: "Let's catch up again soon", why: "Every maybe sounds like this. There is nothing specific to act on." },
+      { t: "Let's catch up again soon", why: "Every maybe sounds like this. Follow up, but it tells you nothing about what they want." },
     ],
     [
       { t: "Procurement needs three quotes before anything is signed", sig: "Needs three quotes", why: "You are being compared, whatever they say. Make sure your quote is the easiest one to say yes to." },
@@ -154,7 +156,7 @@ export const GAMES: Game[] = [
       { t: "Great meeting you in person", why: "Polite, but it tells you nothing about what they want." },
       { t: "We use Microsoft for everything, it has to plug into that", sig: "Has to plug into Microsoft", why: "If it does not connect, nothing else matters. Lead with the integration." },
       { t: "We want good value, obviously", why: "Every client says this. It tells you nothing about this one." },
-      { t: "I'll go through the proposal over the weekend", why: "Every maybe sounds like this. There is nothing specific to act on." },
+      { t: "I'll go through the proposal over the weekend", why: "Every maybe sounds like this. Follow up, but it tells you nothing about what they want." },
     ],
     [
       { t: "Honestly the price worries us, it has to save us at least one hire", sig: "Price worry: must save one hire", why: "They told you how to justify the price. Show the hire it saves." },

@@ -276,12 +276,13 @@ function buildSteps(c: {
     },
     {
       // [P69 · owner] a client detail with the message it came from
+      // [P107 · owner, Prompt 100 follow-up, 24 Dec] the detail is worded as Tovira returns it for this message (claim check, 3 of 3)
       title: 'What they care about',
       body: (
         <>
           <p>What each client told you about themselves, on their page, in the brief and on Today.</p>
           <Example>
-            <p className="tov-tour__fact" data-testid="tour-cares"><span className="tov-stamp">What they care about</span> Loves the beach</p>
+            <p className="tov-tour__fact" data-testid="tour-cares"><span className="tov-stamp">What they care about</span> Loves the beach and goes every morning before work</p>
             <ReceiptsProvider api={caresReceipts}><ReceiptThread compact={false} refInfo={{ quote: 'Honestly I love the beach, I go every morning before work' }} /></ReceiptsProvider>
           </Example>
         </>

@@ -286,11 +286,12 @@ describe('[P69] the tour leads with what each client cares about', () => {
     render(<Tour {...props()} />);
     expect(screen.getByRole('dialog').textContent).toContain('Tovira analyses your WhatsApp chats and voice notes and picks out what each client cares about. It never forgets a promise, either.');
   });
-  it('step 6: "Loves the beach", labelled Example, with its source message', async () => {
+  // [P107 · owner, Prompt 100 follow-up, 24 Dec] moved: the example says what Tovira returns for its message (it said only "Loves the beach")
+  it('step 6: the detail as Tovira returns it, labelled Example, with its source message', async () => {
     render(<Tour {...props()} />);
     await goTo(6);
     expect(screen.getByRole('heading', { name: 'What they care about' })).toBeInTheDocument();
-    expect(screen.getByTestId('tour-cares')).toHaveTextContent('Loves the beach');
+    expect(screen.getByTestId('tour-cares')).toHaveTextContent('What they care about Loves the beach and goes every morning before work');
     const dialog = screen.getByRole('dialog');
     expect(within(dialog).getByText('Example')).toBeInTheDocument();
     await waitFor(() => expect(dialog.textContent).toContain('Honestly I love the beach, I go every morning before work'));

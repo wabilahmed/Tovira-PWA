@@ -54,7 +54,9 @@ describe('[P70-3→P89] the game is frozen; the Marker reference and the page na
   it('the game (all 30 chats, every detail and reason, the five trap reasons) is exactly as it was before P89', () => {
     // [P107 · owner, Prompt 100, 24 Dec] moved: every "Tovira caught" line now holds in the claim check 3 runs of 3 on Sonnet 5.6 at medium, in the client's
     // own words; five trap lines replaced; one detail removed (BLOCKERS [P107] lists each). This pinned 7063de10…, the game before.
-    expect(createHash('sha256').update(JSON.stringify({ GAMES, TRAP_REASONS })).digest('hex')).toBe('f66bd7139acf66beba5fd3e3943b5ca65c7991981f1f8302dc3d5757af514048');
+    // [P107 · owner, Prompt 100 follow-up, 24 Dec] moved again: the "maybe" trap reason says "Follow up, but it tells you nothing about what they want."
+    // (it said "There is nothing specific to act on.", and Tovira keeps those lines as something the client said they would do). This pinned f66bd713….
+    expect(createHash('sha256').update(JSON.stringify({ GAMES, TRAP_REASONS })).digest('hex')).toBe('f53d15c1e827c18b16ed6ec36ea9ab80cf0e2203c98268fd6a8cc41f70d68f42');
     expect(GAMES.map((g) => g.chats.length)).toEqual([5, 5, 5, 5, 5, 5]);
   });
   it('NEGATIVE: neither file names a Gulf place or a country', () => {

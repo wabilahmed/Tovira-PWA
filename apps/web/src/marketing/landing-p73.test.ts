@@ -36,7 +36,7 @@ describe('[P73] the game data', () => {
       'Polite, but it tells you nothing about what they want.',
       'Logistics. Handle it, but it will not change what you offer.',
       'Every client says this. It tells you nothing about this one.',
-      'Every maybe sounds like this. There is nothing specific to act on.',
+      'Every maybe sounds like this. Follow up, but it tells you nothing about what they want.', // [P107 · owner, Prompt 100 follow-up, 24 Dec] moved: it said 'There is nothing specific to act on.', but Tovira keeps these lines as something the client said they would do
       'Small talk. Nothing to act on.',
     ]);
     for (const m of all) {
@@ -74,7 +74,7 @@ describe('[P73] claim-check changes (owner standing approval)', () => {
       // Wealth chat 4: the first swap, "We're keen to get this right", was stored as a worry 1 run in 5, so swapped again.
       [2, 3, 'We want low risk and good returns', 'Sounds good so far', 'Every client says this. It tells you nothing about this one.'],
       [2, 3, "We're keen to get this right", 'Sounds good so far', 'Every client says this. It tells you nothing about this one.'],
-      [2, 1, 'Sounds sensible, let me think about it', 'Let me get back to you on that', 'Every maybe sounds like this. There is nothing specific to act on.'],
+      [2, 1, 'Sounds sensible, let me think about it', 'Let me get back to you on that', 'Every maybe sounds like this. Follow up, but it tells you nothing about what they want.'],
       [3, 0, 'We want a solution that just works', 'Sounds promising overall', 'Every client says this. It tells you nothing about this one.'],
       [4, 0, 'We want something special, of course', 'That all sounds lovely', 'Every client says this. It tells you nothing about this one.'],
       [4, 1, 'Something elegant would be nice', 'Everything looked nice, honestly', 'Every client says this. It tells you nothing about this one.'],
