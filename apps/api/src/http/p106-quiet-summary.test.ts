@@ -102,4 +102,20 @@ describe('[P106-4] a client shown in the first-import summary can be a win-back,
     await deps.notes.create(r.userId, { clientId: id, source: 'whatsapp_export', rawText: 'chat', audioKey: null, status: 'extracted', messages: [{ sentAt: at, sender: 'Jonas', body: 'Hello again.', media: false, role: 'client' }] });
     expect(await winBacks(r)).toEqual([]);
   });
+
+  // [P107 · owner, Prompt 100, 24 Dec] "Win-back: keep the existing rule (the client writes back within 7 days). No
+  // change needed; confirm the summary clients follow it." Both edges of the week, and the rep's own message.
+  it('the client writes back on the seventh day: listed; NEGATIVE: on the eighth day, or only the rep writes: not listed', async () => {
+    const r = await rep();
+    const ids = [await oldChat(r, 'Petra Lind', 90), await oldChat(r, 'Oskar Brandt', 90), await oldChat(r, 'Ilse Varga', 90)];
+    const shown = (await today(r)).quietSummary!.clients.map((c) => c.id);
+    expect([...shown].sort()).toEqual([...ids].sort());
+    expect((await fetch(`${base}/today/cold-shown`, { method: 'POST', headers: r.H, body: JSON.stringify({ clientIds: shown }) })).status).toBe(200);
+    const on = (days: number): string => new Date(Date.now() + days * DAY - 3_600_000).toISOString().slice(0, 16);
+    const add = (clientId: string, sentAt: string, role: 'client' | 'rep') => deps.notes.create(r.userId, { clientId, source: 'whatsapp_export', rawText: 'chat', audioKey: null, status: 'extracted', messages: [{ sentAt, sender: role === 'client' ? 'Them' : 'Me', body: 'Hello again, are you still looking?', media: false, role }] });
+    await add(ids[0]!, on(7), 'client');
+    await add(ids[1]!, on(8.5), 'client');
+    await add(ids[2]!, on(2), 'rep');
+    expect((await winBacks(r)).map((w) => w.clientName)).toEqual(['Petra Lind']);
+  });
 });

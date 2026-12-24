@@ -158,8 +158,9 @@ describe('[P71] game rules', () => {
     expect(v.score).toBe(7);
     expect(v.maxScore).toBe(11); // B2B: 1 + 2 + 3 + 2 + 3
     expect(v.scoreDots).toHaveLength(11);
-    expect(view(playAll(1, () => 3)).maxScore).toBe(10); // Insurance: 1 + 3 + 2 + 2 + 2
-    expect(view(playAll(1, () => 3)).score).toBe(10);
+    // [P107 · owner, Prompt 100, 24 Dec] moved: Insurance chat 5 lost "one person to call" (missed in 1 claim-check run of 3), so its total is 9 (this pinned 10)
+    expect(view(playAll(1, () => 3)).maxScore).toBe(9); // Insurance: 1 + 3 + 2 + 2 + 1
+    expect(view(playAll(1, () => 3)).score).toBe(9);
     expect(v.scoreDots.filter((d) => d.includes('#0A0A0A'))).toHaveLength(7); // [P89] ink in Marker (was #E8643A)
     expect(v.industryUpper).toBe('B2B ACCOUNTS');
   });

@@ -16,7 +16,7 @@
  * the page scrolls on normally; coming back up into the scene from below settles on the last stop. No settle with
  * reduced motion (the scene does not run at all).
  */
-export const LINES = ["Ok thanks", "Can we do Sunday?", "Send me the brochure please", "Kids have football on Saturday", "Will check with my wife", "What's the service charge?", "Running late, 10 mins", "Looks good", "Is parking included?", "Let me think about it", "We'd need it before September", "Call you tomorrow", "Thanks for today", "Any update on the offer?", "Sounds fair", "Morning! Are you free at 3?", "I'll confirm by Friday"];
+export const LINES = ["Ok thanks", "Can we do Sunday?", "Send me the brochure please", "Kids have football on Saturday", "Will check with my wife", "The service charge worries me", "Running late, 10 mins", "Looks good", "Is parking included?", "Let me think about it", "We'd need it before September", "Call you tomorrow", "Thanks for today", "Any update on the offer?", "Sounds fair", "Morning! Are you free at 3?", "I'll confirm by Friday"];
 
 /** The five stops: the scroll progress at which each beat (1 to 5) is fully on screen. */
 export const BEATS = [0, 0.25, 0.5, 0.75, 1] as const;

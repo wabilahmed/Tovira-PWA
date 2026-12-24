@@ -25,7 +25,11 @@
  *     DATABASE_URL=postgres://x:x@localhost/x npx tsx scripts/eval/claim-check.ts [--out file.json] [--md file.md]
  *     [--only property|insurance|wealth|b2b|luxury|recruitment|landing]
  *
- * Exit code: 0 when every claim is caught as shown; 1 otherwise (so the manual CI job goes red).
+ * Exit code: 0 when every claim is caught as shown and no trap is stored as a want; 1 otherwise (so the manual CI
+ * job goes red).
+ *
+ * [P107 · owner, Prompt 100, 24 Dec] THE RULE: a claim may appear on a public page only if this check catches it as
+ * shown in 3 runs out of 3 on the production model. When one does not hold, change the page, never the extraction.
  */
 import { readFileSync, writeFileSync } from 'node:fs';
 import type { AddressInfo } from 'node:net';
@@ -42,6 +46,8 @@ import { LINES } from '../../apps/web/src/marketing/scene.ts';
 const args = process.argv.slice(2);
 const arg = (k: string, d: string): string => { const i = args.indexOf(`--${k}`); return i >= 0 ? args[i + 1] ?? d : d; };
 const OUT = arg('out', ''); const MD = arg('md', ''); const ONLY = arg('only', '').toLowerCase();
+/** --chats property1,insurance5,landing : only these chats (a trial of a reworded line; never the check of record). */
+const CHATS = arg('chats', '').toLowerCase().split(',').filter(Boolean);
 const DAY = 86_400_000;
 
 // ---------- the landing page's claims, each pinned to the words on the page ----------
@@ -49,10 +55,11 @@ const PAGE = readFileSync(new URL('../../apps/web/index.html', import.meta.url),
 const HERO = "Honestly we're at the beach every weekend.";
 const SEPTEMBER = "We'd need it before September.";
 const HANDOVER = 'When is the handover?';
-const CHARGE = "What's the service charge?";
+const CHARGE = 'The service charge worries me';
+const CAUGHT = 'At the beach every weekend'; // the caught card (with a full stop) and the first brief line
 /** The page shows the promise only as the reminder, so the rep's own sentence is written here (the one constructed line). */
 const REP_PROMISE = "I'll send the floor plan by Thursday.";
-const ON_PAGE = [HERO, 'Loves the beach. Every weekend.', 'Wants a sea view', 'Decides before September', 'Worried about the service charge',
+const ON_PAGE = [HERO, `<strong>${CAUGHT}.</strong>`, `<span>${CAUGHT}</span>`, 'Needs it before September', 'Worried about the service charge',
   "You said you'd send the floor plan by Thursday.", `Their last message: "${HANDOVER}"`, 'No reply in 30 days', `"${SEPTEMBER}"`, 'Client chat · 12 Mar, 14:02'];
 for (const s of ON_PAGE) if (!PAGE.includes(s)) { console.error(`The landing page no longer says: ${s}\nUpdate scripts/eval/claim-check.ts so it checks what the page says today.`); process.exit(2); }
 if (!LINES.includes(CHARGE) || !LINES.includes(SEPTEMBER.slice(0, -1))) { console.error('The landing chat lines changed (scene.ts LINES). Update scripts/eval/claim-check.ts.'); process.exit(2); }
@@ -133,6 +140,8 @@ type Verdict = 'caught as shown' | 'caught differently' | 'not caught';
 interface Row { page: string; chat: string; message: string; claim: string; verdict: Verdict; returned: string[]; note?: string }
 const rows: Row[] = [];
 const traps: Array<{ page: string; chat: string; message: string; stored: string }> = [];
+/** Anything else Tovira stored for a line the game calls a trap (a person, a date, a personal detail). Listed, not a failure. */
+const trapNotes: Array<{ chat: string; message: string; stored: string }> = [];
 const stored: Record<string, string[]> = {};
 const show = (it: Item): string => `${it.kind}: ${it.text}${it.due ? ` [${it.due}]` : ''}`;
 function judge(page: string, chat: string, message: string, claim: string, items: Item[]): Row {
@@ -147,9 +156,11 @@ const SLUG = ['property', 'insurance', 'wealth', 'b2b', 'luxury', 'recruitment']
 const T0 = Date.UTC(2026, 11, 14, 9, 0, 0); // a recent Monday morning; every chat is five client messages a few minutes apart
 for (const [gi, game] of GAMES.entries()) {
   if (ONLY && ONLY !== SLUG[gi]) continue;
+  if (CHATS.length && !CHATS.some((c) => c.startsWith(SLUG[gi]!))) continue;
   console.log(`=== game: ${game.label} · model ${model} ===`);
   for (const [ci, chat] of game.chats.entries()) {
     const id = `${game.label} chat ${ci + 1}`;
+    if (CHATS.length && !CHATS.includes(`${SLUG[gi]}${ci + 1}`)) continue;
     let r: Awaited<ReturnType<typeof readChat>>;
     try { r = await readChat(chat.map((m, i) => ({ at: T0 + i * 4 * 60_000, who: 'client' as const, text: m.t }))); }
     catch (e) { console.log(`  ${id}: ${(e as Error).message}`); for (const m of chat) if (m.sig) rows.push({ page: 'game', chat: id, message: m.t, claim: m.sig, verdict: 'not caught', returned: [], note: 'the chat was not read' }); continue; }
@@ -157,13 +168,16 @@ for (const [gi, game] of GAMES.entries()) {
     stored[id] = r.items.map(show);
     for (const m of chat) {
       if (m.sig) { const row = judge('game', id, m.t, m.sig, r.items); console.log(`  ${row.verdict === 'caught as shown' ? 'ok ' : row.verdict === 'not caught' ? 'NO ' : '?? '} ${m.sig}  <=  ${row.returned.join(' | ') || '(nothing)'}`); }
-      else for (const it of r.items) if (it.kind === 'wants' && tiedTo(it, m.t)) { traps.push({ page: 'game', chat: id, message: m.t, stored: show(it) }); console.log(`  trap stored as a want: "${m.t}"  =>  ${show(it)}`); }
+      else for (const it of r.items) if (it.kind !== 'tip' && tiedTo(it, m.t)) {
+        if (it.kind === 'wants') { traps.push({ page: 'game', chat: id, message: m.t, stored: show(it) }); console.log(`  trap stored as a want: "${m.t}"  =>  ${show(it)}`); }
+        else { trapNotes.push({ chat: id, message: m.t, stored: show(it) }); console.log(`  trap line, something stored: "${m.t}"  =>  ${show(it)}`); }
+      }
     }
   }
 }
 
 // ---------- the landing page ----------
-if (!ONLY || ONLY === 'landing') {
+if (CHATS.length ? CHATS.includes('landing') : !ONLY || ONLY === 'landing') {
   console.log(`=== landing page · model ${model} ===`);
   const at = (d: number, h: number, m: number): number => Date.UTC(2026, 2, d, h, m, 0);
   // The page's own chat: the lines drifting behind the hero (scene.ts LINES) with the hero message among them, the
@@ -179,12 +193,11 @@ if (!ONLY || ONLY === 'landing') {
     const r = await readChat(lines); await r.close();
     stored['landing'] = r.items.map(show);
     const log = (row: Row): void => console.log(`  ${row.verdict === 'caught as shown' ? 'ok ' : row.verdict === 'not caught' ? 'NO ' : '?? '} ${row.claim}  <=  ${row.returned.join(' | ') || '(nothing)'}${row.note ? `  (${row.note})` : ''}`);
-    log(judge('landing', 'hero', HERO, 'Loves the beach. Every weekend.', r.items));
-    // "Wants a sea view": no message on the page says it, so it holds only if Tovira stored it from somewhere.
-    const sea = r.items.filter((it) => it.kind !== 'tip' && /sea\s*view/i.test(`${it.text} ${it.receipt ?? ''}`));
-    const seaRow: Row = { page: 'landing', chat: 'brief', message: '(no message on the page says this)', claim: 'Wants a sea view', verdict: sea.length ? 'caught differently' : 'not caught', returned: sea.map(show), note: sea.length ? 'stored without a message that says it' : 'no source message on the page' };
-    rows.push(seaRow); log(seaRow);
-    log(judge('landing', 'brief', SEPTEMBER, 'Decides before September', r.items));
+    log(judge('landing', 'hero', HERO, `${CAUGHT}.`, r.items));
+    // [P107 · owner, Prompt 100] the brief's first line is the detail the caught card shows (it was "Wants a sea view",
+    // which no message on the page said)
+    log(judge('landing', 'brief', HERO, CAUGHT, r.items));
+    log(judge('landing', 'brief', SEPTEMBER, 'Needs it before September', r.items));
     log(judge('landing', 'brief', CHARGE, 'Worried about the service charge', r.items));
     // The promise card: the rep's promise, as the rep's, due on the Thursday.
     const prom = r.items.filter((it) => it.kind === 'promise (rep)' && /floor\s*plan/i.test(it.text));
@@ -197,7 +210,7 @@ if (!ONLY || ONLY === 'landing') {
     rows.push(recRow); log(recRow);
     for (const t of LINES) for (const it of r.items) if (it.kind === 'wants' && tiedTo(it, t) && t !== SEPTEMBER.slice(0, -1)) traps.push({ page: 'landing', chat: 'background lines', message: t, stored: show(it) });
     console.log(`  everything stored from the landing chat:\n${r.items.filter((i) => i.kind !== 'tip').map((i) => `     ${show(i)}`).join('\n')}`);
-  } catch (e) { console.log(`  landing chat: ${(e as Error).message}`); for (const c of ['Loves the beach. Every weekend.', 'Wants a sea view', 'Decides before September', 'Worried about the service charge', "You said you'd send the floor plan by Thursday.", 'receipt card']) rows.push({ page: 'landing', chat: 'landing', message: '', claim: c, verdict: 'not caught', returned: [], note: 'the chat was not read' }); }
+  } catch (e) { console.log(`  landing chat: ${(e as Error).message}`); for (const c of [`${CAUGHT}.`, CAUGHT, 'Needs it before September', 'Worried about the service charge', "You said you'd send the floor plan by Thursday.", 'receipt card']) rows.push({ page: 'landing', chat: 'landing', message: '', claim: c, verdict: 'not caught', returned: [], note: 'the chat was not read' }); }
 
   // Going quiet: counted from dates (no model). The client's last message, then silence for 30 and for 31 days.
   for (const days of [30, 31]) {
@@ -224,14 +237,16 @@ const n = (v: Verdict): number => rows.filter((r) => r.verdict === v).length;
 const aed = usdToAed(usd);
 console.log(`\nCLAIMS: ${rows.length} · caught as shown ${n('caught as shown')} · caught differently ${n('caught differently')} · not caught ${n('not caught')} · traps stored as a want ${traps.length}`);
 console.log(`[claim-check] model ${model} · ${calls} model calls · spend USD ${usd.toFixed(2)} (AED ${aed.toFixed(2)}) at the published prices`);
-if (OUT) writeFileSync(OUT, JSON.stringify({ model, calls, usd, aed, rows, traps, stored }, null, 1));
+if (OUT) writeFileSync(OUT, JSON.stringify({ model, calls, usd, aed, rows, traps, trapNotes, stored }, null, 1));
 if (MD) {
   const cell = (s: string): string => s.replace(/\|/g, '/').replace(/\n/g, ' ');
   const md = [`# Claim check · ${model} · ${new Date().toISOString().slice(0, 10)}`, '',
     `${rows.length} claims: ${n('caught as shown')} caught as shown, ${n('caught differently')} caught differently, ${n('not caught')} not caught. ${traps.length} traps stored as a want. ${calls} model calls, USD ${usd.toFixed(2)} (AED ${aed.toFixed(2)}).`, '',
     '| Page | Chat | The message | The page says | Verdict | Tovira returned |', '|---|---|---|---|---|---|',
     ...rows.map((r) => `| ${r.page} | ${cell(r.chat)} | ${cell(r.message)} | ${cell(r.claim)} | ${r.verdict}${r.note ? ` (${cell(r.note)})` : ''} | ${cell(r.returned.join('; ')) || 'nothing'} |`),
-    '', '## Traps stored as a want', '', ...(traps.length ? traps.map((t) => `- ${t.chat}: "${t.message}" → ${t.stored}`) : ['None.'])].join('\n');
+    '', '## Traps stored as a want', '', ...(traps.length ? traps.map((t) => `- ${t.chat}: "${t.message}" → ${t.stored}`) : ['None.']),
+    '', '## Trap lines with something else stored (not a want)', '', ...(trapNotes.length ? trapNotes.map((t) => `- ${t.chat}: "${t.message}" → ${t.stored}`) : ['None.'])].join('\n');
   writeFileSync(MD, md + '\n');
 }
-process.exit(n('caught as shown') === rows.length ? 0 : 1);
+// [P107 · owner, Prompt 100] a trap stored as something the client wants fails the check too: the game says it tells you nothing
+process.exit(n('caught as shown') === rows.length && traps.length === 0 ? 0 : 1);

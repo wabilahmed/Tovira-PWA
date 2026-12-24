@@ -22,7 +22,7 @@ export const GAMES: Game[] = [
       { t: "We need at least 3 bedrooms, the kids share a room right now", sig: "Needs 3+ bedrooms", why: "Anything smaller is a wasted viewing. Now you know what to filter out before you send a single listing." },
       { t: "Can you send the floor plans as a PDF?", why: "Logistics. Handle it, but it will not change what you offer." },
       { t: "Sorry for the slow reply, it's been a crazy week", why: "Small talk. Nothing to act on." },
-      { t: "We just want somewhere nice, you know?", why: "Every client says this. It tells you nothing about this one." },
+      { t: "The area seems nice, from what I hear", why: "Every client says this. It tells you nothing about this one." },
     ],
     [
       { t: "We love the beach, we go every single weekend", sig: "Loves the beach", why: "It's how she wants to live, not just where. Homes near the water will feel right before she even visits." },
@@ -32,9 +32,9 @@ export const GAMES: Game[] = [
       { t: "Perfect, see you then", why: "Polite, but it tells you nothing about what they want." },
     ],
     [
-      { t: "Honestly the commute is what kills me, I want to be near the office", sig: "Wants a short commute", why: "Lead with location, not finishes. The right address matters more to him than the kitchen." },
+      { t: "Honestly the commute is what kills me, I want to be near the office", sig: "Wants to be near the office", why: "Lead with location, not finishes. The right address matters more to him than the kitchen." },
       { t: "Thanks for showing us around today", why: "Polite, but it tells you nothing about what they want." },
-      { t: "We're selling our current place first", sig: "Selling current home first", why: "His timing depends on a sale. Ask how it is going, and you will know when he can actually buy." },
+      { t: "We have to sell our current place before we can buy", sig: "Has to sell current place first", why: "His timing depends on a sale. Ask how it is going, and you will know when he can actually buy." },
       { t: "Is the show flat open on Saturdays?", why: "Logistics. Handle it, but it will not change what you offer." },
       { t: "Ideally we move before the school year starts in September", sig: "Wants to move before September", why: "A deadline he set himself. Show what can be ready by then and you remove the biggest risk." },
     ],
@@ -65,7 +65,7 @@ export const GAMES: Game[] = [
       { t: "Can we sign after I'm back? I'm in Europe most months for work, so the cover has to work there too", sig: "Travels to Europe most months", why: "A policy that only covers home won't fit his life. Cover for Europe is what makes your offer the right one." },
       { t: "My wife and two kids need to be on it too", sig: "Wife and two kids to be covered", why: "This is a family policy, not a single one. Quote for four and you are in the right conversation." },
       { t: "Is there a PDF version I can forward?", why: "Logistics. Handle it, but it will not change what you offer." },
-      { t: "My last insurer took four months to pay a claim", sig: "Worried about slow claims", why: "His real objection. Show how fast your claims are paid and the biggest doubt is gone." },
+      { t: "My last insurer took four months to pay a claim", sig: "Last insurer took four months to pay a claim", why: "His real objection. Show how fast your claims are paid and the biggest doubt is gone." },
       { t: "Sounds good overall", why: "Every client says this. It tells you nothing about this one." },
     ],
     [
@@ -79,13 +79,13 @@ export const GAMES: Game[] = [
       { t: "My daughter just got her licence and will drive my car", sig: "Daughter now drives his car", why: "A new young driver changes the cover he needs. Raise it before a claim does." },
       { t: "Can you send the documents by email instead?", why: "Logistics. Handle it, but it will not change what you offer." },
       { t: "I'm self-employed, so I need income cover", sig: "Self-employed, wants income cover", why: "No employer is protecting his income. That is the product he actually needs." },
-      { t: "We want to be properly covered, obviously", why: "Every client says this. It tells you nothing about this one." },
+      { t: "Insurance is never fun to think about, is it", why: "Every client says this. It tells you nothing about this one." },
       { t: "Thanks for being patient with all my questions", why: "Polite, but it tells you nothing about what they want." },
     ],
     [
       { t: "My parents are moving in with us next year", sig: "Parents moving in next year", why: "Two more people in the home next year. Home and family cover both need to change." },
       { t: "The traffic was crazy today", why: "Small talk. Nothing to act on." },
-      { t: "Honestly I just want one person to call when something goes wrong", sig: "Wants one point of contact", why: "He is not buying a policy, he is buying you. Make it clear you are that one person." },
+      { t: "Thanks for explaining it all so clearly", why: "Polite, but it tells you nothing about what they want." },
       { t: "That all sounds sensible", why: "Every client says this. It tells you nothing about this one." },
       { t: "Talk soon, have a good weekend", why: "Polite, but it tells you nothing about what they want." },
     ],
@@ -96,7 +96,7 @@ export const GAMES: Game[] = [
       { t: "Our daughter starts at LSE in September", sig: "Daughter at LSE from September", why: "University fees in pounds start in September. Education planning just became urgent, and you know the date." },
       { t: "Can we move our review to Thursday?", why: "Logistics. Handle it, but it will not change what you offer." },
       { t: "So we'd rather keep things liquid this year", sig: "Wants liquidity", why: "Anything that locks money away is a no this year. Flexible options are the only ones he'll say yes to." },
-      { t: "We want our money to grow, like everyone", why: "Every client says this. It tells you nothing about this one." },
+      { t: "Markets go up and down, I know that", why: "Every client says this. It tells you nothing about this one." },
     ],
     [
       { t: "Hope all is well with you", why: "Polite, but it tells you nothing about what they want." },
@@ -106,7 +106,7 @@ export const GAMES: Game[] = [
       { t: "Sorry for the late reply", why: "Small talk. Nothing to act on." },
     ],
     [
-      { t: "I don't want anything I can't explain to my wife", sig: "Wants products he can explain simply", why: "Complex products lose him, however good they are. Keep it simple enough to explain at dinner." },
+      { t: "I don't want anything I can't explain to my wife", sig: "Nothing he can't explain to his wife", why: "Complex products lose him, however good they are. Keep it simple enough to explain at dinner." },
       { t: "Thanks for the call earlier", why: "Polite, but it tells you nothing about what they want." },
       { t: "My bonus lands in March", sig: "Bonus in March", why: "Money arrives in March. Call before then, not after it is already spent." },
       { t: "Is the review still on for Tuesday?", why: "Logistics. Handle it, but it will not change what you offer." },
@@ -120,7 +120,7 @@ export const GAMES: Game[] = [
       { t: "Talk soon", why: "Polite, but it tells you nothing about what they want." },
     ],
     [
-      { t: "The last advisor kept pushing products on me, I hated that", sig: "Dislikes being sold to", why: "Pitch hard and you become the last advisor. Ask questions, and let him choose." },
+      { t: "The last advisor kept pushing products on me, I hated that", sig: "Hated the last advisor pushing products", why: "Pitch hard and you become the last advisor. Ask questions, and let him choose." },
       { t: "Thanks for being so patient", why: "Polite, but it tells you nothing about what they want." },
       { t: "My son wants to study medicine", sig: "Son wants to study medicine", why: "Medicine is a long, expensive degree. Education planning starts now." },
       { t: "I'd like to give more to charity every year", sig: "Wants to give to charity yearly", why: "A value he cares about. Building giving into his plan shows you listened." },
@@ -152,7 +152,7 @@ export const GAMES: Game[] = [
     [
       { t: "Budget is fixed this year, but it resets in January", sig: "Budget resets in January", why: "Not a no, a not yet. Call in January." },
       { t: "Great meeting you in person", why: "Polite, but it tells you nothing about what they want." },
-      { t: "We use Microsoft for everything, it has to plug into that", sig: "Must work with Microsoft", why: "If it does not connect, nothing else matters. Lead with the integration." },
+      { t: "We use Microsoft for everything, it has to plug into that", sig: "Has to plug into Microsoft", why: "If it does not connect, nothing else matters. Lead with the integration." },
       { t: "We want good value, obviously", why: "Every client says this. It tells you nothing about this one." },
       { t: "I'll go through the proposal over the weekend", why: "Every maybe sounds like this. There is nothing specific to act on." },
     ],
@@ -169,7 +169,7 @@ export const GAMES: Game[] = [
       { t: "Thank you for last time!", why: "Polite, but it tells you nothing about what they want." },
       { t: "My wife still talks about that emerald set", sig: "Wife loved the emerald set", why: "She's already picked what she wants. Show the emerald set and you're not selling, you're reminding." },
       { t: "Is the boutique open late on Thursdays?", why: "Logistics. Handle it, but it will not change what you offer." },
-      { t: "Can't believe it's ten years in May", sig: "Tenth anniversary in May", why: "A milestone anniversary with a month attached. Call in April, not after it has passed." },
+      { t: "Can't believe it's ten years in May", sig: "Ten years in May", why: "A ten-year milestone with a month attached. Call in April, not after it has passed." },
       { t: "That all sounds lovely", why: "Every client says this. It tells you nothing about this one." },
     ],
     [
@@ -182,7 +182,7 @@ export const GAMES: Game[] = [
     [
       { t: "My daughter graduates in June", sig: "Daughter graduates in June", why: "A gift moment with a date. Reach out in May with ideas." },
       { t: "Lovely to see you yesterday", why: "Polite, but it tells you nothing about what they want." },
-      { t: "She wants something she can wear every day, nothing flashy", sig: "Wants an everyday piece, nothing flashy", why: "Bring statement pieces and you miss. Understated and wearable is the brief." },
+      { t: "She wants something she can wear every day, nothing flashy", sig: "Something to wear every day, nothing flashy", why: "Bring statement pieces and you miss. Understated and wearable is the brief." },
       { t: "Is there parking near the store?", why: "Logistics. Handle it, but it will not change what you offer." },
       { t: "I'm looking for something around 20k", sig: "Budget about 20k", why: "Now you know what to show. Stay near it and the choice feels easy." },
     ],
@@ -194,7 +194,7 @@ export const GAMES: Game[] = [
       { t: "Thanks for the coffee", why: "Polite, but it tells you nothing about what they want." },
     ],
     [
-      { t: "I collect vintage watches, mostly from the 60s", sig: "Collects 1960s vintage watches", why: "A passion, not a purchase. Call when a 60s piece comes in." },
+      { t: "I collect vintage watches, mostly from the 60s", sig: "Collects vintage watches, mostly from the 60s", why: "A passion, not a purchase. Call when a 60s piece comes in." },
       { t: "Sorry for the late reply", why: "Small talk. Nothing to act on." },
       { t: "My son turns 18 in August", sig: "Son turns 18 in August", why: "A big birthday with a month. A watch for his 18th is an easy yes." },
       { t: "I prefer to see pieces privately, not in the store", sig: "Prefers private viewings", why: "Invite him to a private viewing. Asking him into the store works against you." },
@@ -212,8 +212,8 @@ export const GAMES: Game[] = [
     [
       { t: "My notice period is three months", sig: "Three-month notice period", why: "Clients need to know before they make an offer. Say it upfront and avoid a late surprise." },
       { t: "Can you send the job description as a PDF?", why: "Logistics. Handle it, but it will not change what you offer." },
-      { t: "I won't go below my current package", sig: "Won't take a pay cut", why: "Roles that pay less waste everyone’s time. Filter them out now." },
-      { t: "I'm open to hearing what's out there", why: "Every client says this. It tells you nothing about this one." },
+      { t: "I won't go below my current package", sig: "Won't go below current package", why: "Roles that pay less waste everyone’s time. Filter them out now." },
+      { t: "The market seems busy at the moment", why: "Every client says this. It tells you nothing about this one." },
       { t: "Sorry, I missed your call", why: "Small talk. Nothing to act on." },
     ],
     [
@@ -225,7 +225,7 @@ export const GAMES: Game[] = [
     ],
     [
       { t: "I'm finishing my MBA in December", sig: "Finishing an MBA in December", why: "New skills from December. Roles that use them will interest him most." },
-      { t: "I'm keen to see what you have", why: "Every client says this. It tells you nothing about this one." },
+      { t: "It's been a busy few months", why: "Small talk. Nothing to act on." },
       { t: "I'd relocate for the right role", sig: "Open to relocating", why: "Your pool of roles just got much bigger." },
       { t: "Can we do the call on Teams?", why: "Logistics. Handle it, but it will not change what you offer." },
       { t: "Thanks for being so quick", why: "Polite, but it tells you nothing about what they want." },

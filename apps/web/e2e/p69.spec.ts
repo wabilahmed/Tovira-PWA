@@ -60,7 +60,7 @@ for (const scheme of ['light', 'dark'] as const) {
     await shot(page, `p89-1-landing-hero-${scheme}`);
     const card = page.locator('#b4');
     await card.scrollIntoViewIfNeeded();
-    await expect(card).toContainText('Loves the beach. Every weekend.');
+    await expect(card).toContainText('At the beach every weekend.'); // [P107 · owner, Prompt 100, 24 Dec] moved: it said 'Loves the beach. Every weekend.'
     await shot(page, `p89-3-landing-card-${scheme}`, card);
   });
 

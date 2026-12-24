@@ -81,8 +81,8 @@ describe('[P70→P89] the sections, in order', () => {
   it('the scene\'s five beats, in order', () => {
     expect([...d.querySelectorAll('#scene .beat')].map((b) => b.id)).toEqual(['b1', 'b2', 'b4', 'b5']);
     expect(text(d.querySelector('#b2'))).toBe("Clients tell you what matters. Once. In passing. Honestly we're at the beach every weekend. Tovira marks it.");
-    expect(text(d.querySelector('#b4'))).toBe('And keeps it, with the message it came from. Tovira caughtLoves the beach. Every weekend.');
-    expect(text(d.querySelector('#b5'))).toBe('Then has it ready before the meeting. Before your Sunday meetingWants a sea viewDecides before SeptemberWorried about the service charge Start free');
+    expect(text(d.querySelector('#b4'))).toBe('And keeps it, with the message it came from. Tovira caughtAt the beach every weekend.'); // [P107 · owner, Prompt 100, 24 Dec] moved: it said 'Loves the beach. Every weekend.'
+    expect(text(d.querySelector('#b5'))).toBe('Then has it ready before the meeting. Before your Sunday meetingAt the beach every weekendNeeds it before SeptemberWorried about the service charge Start free'); // [P107 · owner, Prompt 100, 24 Dec] moved: it said 'Wants a sea view', 'Decides before September'
   });
   it('the header: the logo, three links (hidden on phones), Log in and Start free', () => {
     const nav = d.querySelector('body > header nav')!;

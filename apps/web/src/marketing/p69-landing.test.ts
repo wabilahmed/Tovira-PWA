@@ -26,7 +26,7 @@ describe('[P69→P89] the hero', () => {
   });
   it('the example shows what the client said and what Tovira caught, kept with the message it came from', () => {
     expect(text(d.getElementById('big'))).toBe("Honestly we're at the beach every weekend.");
-    expect(text(d.querySelector('#b4 .card strong'))).toBe('Loves the beach. Every weekend.');
+    expect(text(d.querySelector('#b4 .card strong'))).toBe('At the beach every weekend.'); // [P107 · owner, Prompt 100, 24 Dec] moved: it said 'Loves the beach. Every weekend.'
     expect(text(d.querySelector('#b4 .cap'))).toBe('And keeps it, with the message it came from.');
   });
 });

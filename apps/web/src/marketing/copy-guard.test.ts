@@ -176,8 +176,9 @@ describe('[P89] the owner\'s claim corrections (27 Nov), each pinned both ways',
   it('6. timing: the brief is ready; nothing promises an alert or a push', () => {
     both(['Your brief is ready before the meeting', 'Open it and walk in prepared.', 'Then has it ready before the meeting.'], /speaks up in time|Before the meeting, not after|hands it to you|brings it up|\bpush(es|ed)?\b|\bnotif|\balerts?\b|remind(s|er)|\bpings?\b/i);
   });
-  it('7. the caught card: "Loves the beach. Every weekend." (nothing the message did not say)', () => {
-    both(['Loves the beach. Every weekend.'], /with the kids/i);
+  // [P107 · owner, Prompt 100, 24 Dec] moved: the card says what the claim check returns, "At the beach every weekend." (this pinned 'Loves the beach. Every weekend.')
+  it('7. the caught card: "At the beach every weekend." (nothing the message did not say)', () => {
+    both(['At the beach every weekend.'], /with the kids|Loves the beach\. Every weekend/i);
   });
   it('8. the trial: 14 days free with 5,000 messages, no card (not the plan\'s 10,000)', () => {
     both(['14 days free with 5,000 messages. No card.'], /14 days free,? no card(?! needed)|10,000 messages free/i);
@@ -199,11 +200,12 @@ describe('[P89] the owner\'s claim corrections (27 Nov), each pinned both ways',
 
 describe('[P89] nothing shown as caught contains a word that isn\'t in the message shown', () => {
   const words = (s: string) => s.toLowerCase().replace(/[^a-z0-9' ]/g, ' ').split(/\s+/).filter(Boolean);
-  it('the scene: the caught card\'s words are the marked message\'s words, and "loves" (the owner\'s wording, 27 Nov)', () => {
+  // [P107 · owner, Prompt 100, 24 Dec] moved: the card no longer says "loves", so no word is outside the message (this expected ['loves'], the wording of 27 Nov)
+  it('the scene: every word of the caught card is a word of the marked message', () => {
     const said = new Set(words(norm(landing.getElementById('big')!.textContent)));
     const caught = words(norm(landing.querySelector('#b4 .card strong')!.textContent));
     const extra = caught.filter((w) => !said.has(w));
-    expect(extra).toEqual(['loves']);
+    expect(extra).toEqual([]);
   });
   it('the receipt card shows a quote and no caught line beside it; the briefs show no quote beside them', () => {
     const receipt = [...landing.querySelectorAll('.t2-card')].find((c) => norm(c.textContent).startsWith('RECEIPT'))!;
@@ -219,7 +221,10 @@ describe('[P89] no bare budget and no decision-maker named only by role (until t
     expect(GAME_PAGE_TEXT.match(RULE)?.[0] ?? null).toBeNull();
   });
   it('the brief examples are the owner\'s three, everywhere', () => {
-    const three = ['Wants a sea view', 'Decides before September', 'Worried about the service charge'];
+    // [P107 · owner, Prompt 100, 24 Dec] moved: a brief line must be something the page's own chat says and the claim check catches 3 runs of 3 (this
+    // pinned 'Wants a sea view', which no message said, and 'Decides before September')
+    const three = ['At the beach every weekend', 'Needs it before September', 'Worried about the service charge'];
+    expect(LANDING_TEXT).not.toMatch(/sea view|Decides before September/i);
     expect([...landing.querySelectorAll('.brief li')].map((l) => norm(l.textContent))).toEqual(three);
     const card = [...landing.querySelectorAll('.t2-card')].find((c) => norm(c.textContent).startsWith('BEFORE YOUR 3PM'))!;
     expect([...card.querySelectorAll('span')].map((l) => norm(l.textContent))).toEqual(three);

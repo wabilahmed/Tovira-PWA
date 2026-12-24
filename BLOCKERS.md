@@ -584,3 +584,35 @@ Built and tested on invented cases only. Open items, none of them fixed by guess
 - **"Got it" (owner):** kept with the account (`users.ui_prefs.quietSummaryDismissedAt`, no migration), so it is gone
   on every device. My addition: an old chat added after "Got it" is summarised on its own, because it gets no alert
   and would otherwise be dropped silently. The clients stay under Find.
+
+## [P107] Every claim on the public pages is true (owner, Prompt 100, 24 Dec)
+
+- **THE RULE (owner):** a claim may appear on a public page only if the claim check catches it as shown in 3 runs out
+  of 3 on the production model. When one does not hold, change the page, never the extraction prompt or a gated file.
+  The check (scripts/eval/claim-check.ts) now also fails when a trap line is stored as something the client wants.
+- **Result:** 72 claims, all caught as shown in three full runs on Sonnet 5.6 at medium; no trap stored as a want.
+  Spend AED 14.35 on the eval key. Evidence: ~/Tovira-p100-2026-12-24/.
+- **Landing:** caught card "At the beach every weekend." (was "Loves the beach. Every weekend."); brief lines "At the
+  beach every weekend" (was "Wants a sea view", which no message said), "Needs it before September" (was "Decides
+  before September"); the background chat line "The service charge worries me" (was "What's the service charge?"), so
+  "Worried about the service charge" is true.
+- **Game, details reworded to the client's own words:** "Has to sell current place first" (message reworded too),
+  "Wants to be near the office", "Last insurer took four months to pay a claim", "Nothing he can't explain to his
+  wife", "Hated the last advisor pushing products", "Has to plug into Microsoft", "Ten years in May", "Something to
+  wear every day, nothing flashy", "Collects vintage watches, mostly from the 60s", "Won't go below current package".
+- **Game, removed:** Insurance chat 5 "one person to call": reworded, then still missed in 1 full run of 3, so the
+  detail is gone and the line is a trap. Insurance now has 9 details (the others 11); the "caught all N" totals are
+  computed from the data.
+- **Game, traps replaced (5):** "The area seems nice, from what I hear", "Insurance is never fun to think about, is
+  it", "Markets go up and down, I know that", "The market seems busy at the moment", and "It's been a busy few months"
+  (the older trap "I'm keen to see what you have" was stored as a want in 1 run of 3).
+- **Still stored for trap lines, not as a want:** a meeting ("Can we move the viewing to 6pm instead?"), a client
+  promise ("I'll read it properly tonight", "Let me get back to you on that"), the client as a person on a thank-you
+  line. The game calls these logistics, a maybe, or polite; none is shown as a buying signal. Owner's call whether
+  that is close enough to "tells you nothing".
+- **The check is a word match:** "caught as shown" means something stored is tied to the message and holds at least
+  half of the claim's meaning words. That is why every game line now uses the client's own words.
+- **Outside the site:** the exact lines were not in the emails, the tour or the brand tokens. plan/brand.md had two
+  sea-view examples, changed. tovira-landing-reference.dc.html (untracked, the owner's) still says "Loves the beach.
+  Every weekend, with the kids." The tour's "Loves the beach" example has its own message ("Honestly I love the
+  beach, I go every morning before work"), labelled Example; it was not run through the claim check.

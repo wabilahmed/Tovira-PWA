@@ -15,7 +15,7 @@ Both sell through conversation, and both lose deals to forgotten details. Write 
 
 **You walk into every meeting knowing what matters to this client.**
 
-The feeling we sell is pride. A rep using Tovira looks sharp: they remember the sea view, the September deadline and who really makes the decision. Memory is how it works. Looking sharp is why they pay.
+The feeling we sell is pride. A rep using Tovira looks sharp: they remember the weekends at the beach, the September deadline and who really makes the decision. Memory is how it works. Looking sharp is why they pay.
 
 ## What Tovira is not
 
@@ -29,7 +29,7 @@ Tovira talks like a good coach who is on the rep's side. Warm, encouraging, brie
 
 | Do | Don't |
 |---|---|
-| "Nice catch. She wants a sea view." | "DETAIL EXTRACTED: view preference." |
+| "Nice catch. They're at the beach every weekend." | "DETAIL EXTRACTED: view preference." |
 | "You promised the floor plan by Thursday. Want to send it now?" | "You have 1 overdue promise." |
 | "She's been quiet for 16 days. Worth a hello?" | "Client at risk of churn." |
 | "You've used this month's messages. You can add more in Settings." | "Limit exceeded." |

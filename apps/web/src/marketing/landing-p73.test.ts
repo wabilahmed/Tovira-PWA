@@ -24,7 +24,9 @@ describe('[P73] the game data', () => {
       const counts = g.chats.map((c) => c.filter((m) => m.sig).length);
       for (const n of counts) { expect(n, g.label).toBeGreaterThanOrEqual(1); expect(n, g.label).toBeLessThanOrEqual(3); }
       const total = counts.reduce((a, b) => a + b, 0);
-      expect(total, g.label).toBeGreaterThanOrEqual(10);
+      // [P107 · owner, Prompt 100, 24 Dec] moved: "If it still is not [caught every time], remove the item and correct the totals": Insurance chat 5's
+      // "one person to call" was missed in 1 run of 3 and is gone, so Insurance has 9 (this pinned at least 10)
+      expect(total, g.label).toBeGreaterThanOrEqual(g.label === 'Insurance' ? 9 : 10);
       expect(total, g.label).toBeLessThanOrEqual(11);
       expect(new Set(counts).size, g.label).toBeGreaterThan(1);
     }
@@ -78,7 +80,9 @@ describe('[P73] claim-check changes (owner standing approval)', () => {
       [4, 1, 'Something elegant would be nice', 'Everything looked nice, honestly', 'Every client says this. It tells you nothing about this one.'],
       [4, 3, "We want quality, that's the main thing", 'Everything you showed looked great', 'Every client says this. It tells you nothing about this one.'],
       [5, 0, 'I want a good company with a good culture', 'Sounds interesting overall', 'Every client says this. It tells you nothing about this one.'],
-      [5, 3, 'I want a role where I can grow', "I'm keen to see what you have", 'Every client says this. It tells you nothing about this one.'],
+      // [P107 · owner, Prompt 100, 24 Dec] moved: "I'm keen to see what you have" was itself stored as a want in 1 claim-check run of 3, so swapped again
+      [5, 3, 'I want a role where I can grow', "It's been a busy few months", 'Small talk. Nothing to act on.'],
+      [5, 3, "I'm keen to see what you have", "It's been a busy few months", 'Small talk. Nothing to act on.'],
     ];
     for (const [g, c, old, now, why] of swaps) {
       expect(GAMES[g]!.chats[c], now).toContainEqual({ t: now, why });
